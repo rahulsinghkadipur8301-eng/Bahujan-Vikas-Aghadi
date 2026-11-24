@@ -1,291 +1,353 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import { BvaEmblem } from './BvaEmblem';
-import { Menu, X, Sparkles, MapPin, ShieldCheck } from 'lucide-react';
-import { PRIMARY_NAV_LINKS } from '../data/navSections';
+import { Lang, RouteId, t } from '../data/dossier/types';
+import { PRIMARY_NAV_MENU } from '../data/dossier/newsMediaLocalities';
 
 interface NavbarProps {
-  currentLang: 'mr' | 'en' | 'hi';
-  onSelectLang: (lang: 'mr' | 'en' | 'hi') => void;
-  activeSection: string;
-  onNavigate: (sectionId: string) => void;
-  onOpenAdmin: () => void;
-  onOpenSearch?: () => void;
-  onOpenCorrections: () => void;
-  onOpenDocuments?: () => void;
+  currentLang: Lang;
+  onSelectLang: (lang: Lang) => void;
+  activeRoute: RouteId;
+  activeHomeSection?: RouteId;
+  onNavigate: (route: RouteId, subTab?: string, originSectionId?: string) => void;
+  onJumpHomeSection?: (route: RouteId) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentLang,
   onSelectLang,
-  activeSection,
+  activeRoute,
+  activeHomeSection = 'home',
   onNavigate,
-  onOpenAdmin,
-  onOpenCorrections,
-  onOpenDocuments
+  onJumpHomeSection
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<RouteId | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState<RouteId | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20);
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    const onScroll = () => setIsScrolled(window.scrollY > 18);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Prevent body scroll when mobile menu is open
   useEffect(() => {
-    if (mobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenDropdown(null);
+        setMobileMenuOpen(false);
+      }
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = mobileMenuOpen ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
   }, [mobileMenuOpen]);
 
-  // Handle escape key to close menu
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && mobileMenuOpen) {
-        setMobileMenuOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen]);
-
-  const handleLinkClick = (id: string) => {
-    onNavigate(id);
+  const handleLinkClick = (route: RouteId, subTab?: string) => {
+    setOpenDropdown(null);
     setMobileMenuOpen(false);
+    onNavigate(route, subTab);
+  };
+
+  const handleTopSectionClick = (route: RouteId) => {
+    setOpenDropdown(null);
+    setMobileMenuOpen(false);
+    if (onJumpHomeSection) {
+      onJumpHomeSection(route);
+    } else {
+      onNavigate(route);
+    }
+  };
+
+  const effectiveActiveRoute: RouteId = activeRoute === 'home' ? activeHomeSection : activeRoute;
+
+  const isParentActive = (item: (typeof PRIMARY_NAV_MENU)[number]) => {
+    if (activeRoute === 'home') {
+      return activeHomeSection === item.id;
+    }
+    if (activeRoute === 'jansampark-karyalay') {
+      return item.id === 'leadership';
+    }
+    if (activeRoute === item.id) return true;
+    if (item.children?.some((c) => c.route === activeRoute)) return true;
+    return false;
   };
 
   return (
-    <>
-      {/* Top Civic Identity Strip aligned identically with main navbar container */}
-      <div className="bg-[#0220A8] text-white text-[11px] sm:text-xs font-medium py-1.5 sm:py-2 border-b border-blue-900 tracking-wide select-none">
-        <div className="bva-container max-sm:px-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 mx-auto md:mx-0 text-center md:text-left">
-            <span className="w-2 h-2 rounded-full bg-[#FDF219] ring-2 ring-white/40 animate-pulse shrink-0" />
-            <span className="font-sans font-semibold leading-snug">
-              {currentLang === 'mr'
-                ? 'बहुजन विकास आघाडी (BVA) · अधिकृत सार्वजनिक नोंदी व प्रत्यक्ष विकास कार्यावर आधारित'
-                : 'Bahujan Vikas Aaghadi (BVA) · Independent Research & Public Governance Archive'}
-            </span>
+    <header
+      ref={navRef}
+      data-testid="bva-navbar"
+      data-active-section={effectiveActiveRoute}
+      className={`sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md pt-safe transition-shadow duration-300 ${
+        isScrolled
+          ? 'shadow-[0_6px_26px_rgba(10,27,66,0.08)] border-b border-[#E2E8F0]'
+          : 'border-b border-[#E2E8F0]'
+      }`}
+    >
+      {/* Crisp Light Ivory Top Institutional Strip (Zero Blue Background!) */}
+      <div className="bg-[#FAF9F5] text-[#0A1B42] text-[11px] font-medium py-1.5 border-b border-[#E6E9F2]">
+        <div className="bva-container max-sm:px-3 flex items-center justify-between gap-2">
+          <p className="font-sans font-semibold tracking-wide truncate text-[#0A1B42]/85">
+            {currentLang === 'mr'
+              ? 'वसई · विरार · नालासोपारा · पालघर — प्रमाणित प्रादेशिक अभिलेखागार'
+              : currentLang === 'hi'
+              ? 'वसई · विरार · नालासोपारा · पालघर — प्रमाणित क्षेत्रीय अभिलेखागार'
+              : 'Vasai · Virar · Nalasopara · Palghar — Verified Regional Portal'}
+          </p>
+
+          {/* Compact iOS/Android mobile language selector in top bar */}
+          <div
+            className="flex sm:hidden items-center gap-1 shrink-0"
+            role="group"
+            aria-label="Mobile Language Switcher"
+          >
+            {(
+              [
+                { code: 'mr', label: 'मराठी' },
+                { code: 'en', label: 'ENG' },
+                { code: 'hi', label: 'हिंदी' }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => onSelectLang(opt.code)}
+                aria-pressed={currentLang === opt.code}
+                className={`px-2 py-1 rounded-md text-[10px] font-extrabold cursor-pointer whitespace-nowrap transition-colors ${
+                  currentLang === opt.code
+                    ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/30'
+                    : 'bg-white text-[#526075] border border-[#E2E8F0]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
-          <div className="hidden md:flex items-center gap-4 text-blue-100 text-xs shrink-0">
-            <span className="flex items-center gap-1.5 font-medium whitespace-nowrap">
-              <MapPin className="w-3.5 h-3.5 text-[#FDF219]" />
-              <span>Palghar District · Vasai-Virar</span>
-            </span>
-            <span className="text-white/20">|</span>
-            <button
-              onClick={onOpenCorrections}
-              className="text-white hover:text-[#FDF219] flex items-center gap-1.5 font-bold cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span>{currentLang === 'mr' ? 'तथ्य पडताळणी' : 'Evidence'}</span>
-            </button>
-            {onOpenDocuments && (
-              <>
-                <span className="text-white/20">|</span>
-                <button
-                  onClick={onOpenDocuments}
-                  className="text-white hover:text-[#FDF219] flex items-center gap-1.5 font-bold cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <span>{currentLang === 'mr' ? 'राजपत्रे' : 'Gazettes'}</span>
-                </button>
-              </>
-            )}
-            <span className="text-white/20">|</span>
-            <button
-              onClick={onOpenAdmin}
-              className="text-[#FDF219] hover:underline flex items-center gap-1.5 font-bold cursor-pointer whitespace-nowrap"
-            >
-              <Sparkles className="w-4 h-4 text-[#FDF219]" />
-              <span>Demo CMS</span>
-            </button>
-          </div>
+
+          <span className="hidden md:inline-block font-mono text-[10px] font-bold text-[#073997] uppercase tracking-widest shrink-0">
+            {currentLang === 'mr'
+              ? 'स्वतंत्र संकल्पना सादरीकरण'
+              : currentLang === 'hi'
+              ? 'स्वतंत्र अवधारणा प्रस्तुति'
+              : 'Independent Concept Presentation'}
+          </span>
         </div>
       </div>
 
-      {/* Main Sticky Crisp White Navigation Bar */}
-      <header
-        className={`sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md transition-all duration-300 ${
-          isScrolled
-            ? 'shadow-[0_6px_28px_rgba(2,32,168,0.10)] border-b border-slate-200 py-2.5 sm:py-3'
-            : 'border-b border-slate-200 py-3 sm:py-4 lg:py-4'
+      {/* Main Navigation Row */}
+      <div
+        className={`bva-container-wide max-sm:px-3 flex items-center justify-between gap-2 sm:gap-4 transition-all duration-200 ${
+          isScrolled ? 'py-2 sm:py-2.5' : 'py-2.5 sm:py-3.5'
         }`}
       >
-        <div className="bva-container max-sm:px-3 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Left: Authentic Logo and Exact 3-Line Party Name Format (Consistent across Mobile & Desktop) */}
-          <button
-            onClick={() => handleLinkClick('hero')}
-            className="flex items-center gap-2 sm:gap-3.5 text-left group transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0220A8] cursor-pointer shrink-0"
-            aria-label="Bahujan Vikas Aaghadi Home"
-          >
-            <div className="transition-transform group-hover:scale-105 shrink-0 hidden sm:block">
-              <BvaEmblem
-                variant="navbar"
-                size={isScrolled ? 64 : 76}
-                priority={true}
-              />
-            </div>
-            <div className="transition-transform group-hover:scale-105 shrink-0 sm:hidden">
-              <BvaEmblem
-                variant="navbar"
-                size={isScrolled ? 32 : 36}
-                priority={true}
-              />
-            </div>
-            <div className="flex flex-col justify-center">
-              <span className="font-black text-slate-900 text-[15px] sm:text-xl lg:text-[24px] tracking-tight leading-none font-marathi group-hover:text-[#0220A8] transition-colors whitespace-nowrap">
-                बहुजन विकास आघाडी
-              </span>
-              <span className="text-[9px] sm:text-xs lg:text-[13px] font-black text-[#0220A8] tracking-[0.10em] sm:tracking-widest font-sans uppercase mt-0.5 sm:mt-1 whitespace-nowrap leading-none">
-                BAHUJAN VIKAS AAGHADI
-              </span>
-              <span className="text-[6.8px] sm:text-[10px] lg:text-[11px] text-slate-500 font-bold tracking-[0.03em] sm:tracking-wider uppercase mt-0.5 sm:mt-1 whitespace-nowrap leading-none">
-                VASAI · VIRAR · NALASOPARA · PALGHAR
-              </span>
-            </div>
-          </button>
+        {/* LEFT: Preserved Logo + Exact 3-Line Format */}
+        <button
+          type="button"
+          onClick={() => handleTopSectionClick('home')}
+          className="flex items-center gap-2.5 sm:gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] cursor-pointer shrink-0 min-w-0 min-h-[44px]"
+          aria-label="Bahujan Vikas Aaghadi Home"
+        >
+          <div className="shrink-0 hidden sm:block transition-transform group-hover:scale-105">
+            <BvaEmblem variant="navbar" size={isScrolled ? 48 : 54} priority={true} />
+          </div>
+          <div className="shrink-0 sm:hidden">
+            <BvaEmblem variant="navbar" size={40} priority={true} />
+          </div>
+          <div className="flex flex-col justify-center">
+            <span className="font-black text-[#0A1B42] text-[16px] sm:text-xl lg:text-[21px] tracking-tight leading-tight font-marathi group-hover:text-[#073997] transition-colors whitespace-nowrap">
+              बहुजन विकास आघाडी
+            </span>
+            <span className="text-[10px] sm:text-xs lg:text-[12.5px] font-black text-[#073997] tracking-[0.09em] sm:tracking-widest font-display uppercase leading-tight whitespace-nowrap mt-0.5">
+              BAHUJAN VIKAS AAGHADI
+            </span>
+            <span className="text-[8.5px] sm:text-[10px] lg:text-[10.5px] text-[#5F6D83] font-bold tracking-[0.04em] sm:tracking-wider uppercase leading-tight whitespace-nowrap mt-0.5">
+              VASAI · VIRAR · NALASOPARA · PALGHAR
+            </span>
+          </div>
+        </button>
 
-          {/* Center: Desktop Navigation Links cleanly balanced */}
-          <nav className="hidden xl:flex items-center justify-center gap-5 2xl:gap-7" aria-label="Main Navigation">
-            {PRIMARY_NAV_LINKS.map((link) => {
-              const isActive = activeSection === link.id;
-              return (
+        {/* CENTER: Desktop Navigation — Direct Section Jump + Smooth Scroll-Spy Moving Yellow Underline */}
+        <nav
+          className="hidden xl:flex items-center justify-center gap-1 2xl:gap-2"
+          aria-label="Main Navigation"
+        >
+          {PRIMARY_NAV_MENU.map((item, idx) => {
+            const active = isParentActive(item);
+            const hasChildren = Boolean(item.children && item.children.length > 0);
+            const isOpen = openDropdown === item.id;
+            const alignRight = idx >= PRIMARY_NAV_MENU.length - 2;
+
+            return (
+              <div
+                key={item.id}
+                className="relative"
+                onMouseEnter={() => hasChildren && setOpenDropdown(item.id)}
+                onMouseLeave={() => hasChildren && setOpenDropdown(null)}
+              >
                 <button
-                  key={link.id}
-                  onClick={() => handleLinkClick(link.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`text-[14px] 2xl:text-[15px] font-extrabold tracking-wide transition-all py-1.5 relative uppercase cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? 'text-[#0220A8]'
-                      : 'text-slate-600 hover:text-[#0220A8]'
+                  type="button"
+                  data-nav-id={item.id}
+                  data-active={active ? 'true' : 'false'}
+                  onClick={() => handleTopSectionClick(item.id)}
+                  aria-expanded={hasChildren ? isOpen : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  className={`px-2 2xl:px-2.5 py-2 text-[12px] 2xl:text-[13px] font-extrabold uppercase tracking-wide inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 relative ${
+                    active ? 'text-[#073997]' : 'text-slate-700 hover:text-[#073997]'
                   }`}
                 >
-                  {currentLang === 'mr' ? link.labelMr : link.labelEn}
-                  {isActive && (
-                    <span className="absolute -bottom-1.5 left-0 w-full h-[3.5px] bg-[#FDF219] rounded-full shadow-[0_2px_8px_rgba(253,242,25,0.9)]" />
+                  <span>{t(item.label, currentLang)}</span>
+                  {hasChildren && (
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                    />
+                  )}
+                  {active && (
+                    <motion.span
+                      layoutId="navbar-active-yellow-bar"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      className="absolute bottom-0 left-2 right-2 h-[3px] bg-[#FFF033] ring-1 ring-[#0A1B42]/25 rounded-full"
+                    />
                   )}
                 </button>
+
+                {hasChildren && isOpen && (
+                  <div className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full pt-1.5 z-50`}>
+                    <div className="w-64 rounded-xl bg-white border border-slate-200 shadow-2xl p-2 space-y-0.5">
+                      {item.children!.map((sub, subIdx) => (
+                        <button
+                          key={`${sub.route}-${sub.subTab || subIdx}`}
+                          type="button"
+                          onClick={() => handleLinkClick(sub.route, sub.subTab)}
+                          className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-bold text-[#0A1B42] hover:bg-[#FAF9F5] hover:text-[#073997] transition-colors cursor-pointer"
+                        >
+                          {t(sub.label, currentLang)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* RIGHT: Desktop/Tablet Trilingual Selector (मराठी | ENG | हिंदी) + Mobile Menu Trigger */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div
+            className="hidden sm:flex items-center p-0.5 rounded-lg border border-slate-200 bg-[#FAF9F5]"
+            role="group"
+            aria-label="Language Switcher"
+          >
+            {(
+              [
+                { code: 'mr', label: 'मराठी' },
+                { code: 'en', label: 'ENG' },
+                { code: 'hi', label: 'हिंदी' }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => onSelectLang(opt.code)}
+                aria-pressed={currentLang === opt.code}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[34px] ${
+                  currentLang === opt.code
+                    ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/25 shadow-2xs'
+                    : 'text-slate-700 hover:text-[#073997]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="xl:hidden p-2 rounded-xl border border-slate-200 bg-[#FAF9F5] text-[#0A1B42] hover:border-[#073997] cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+            aria-label="Toggle navigation menu"
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5 text-[#073997]" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* iOS & Android Safe-Area Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="xl:hidden fixed inset-x-0 top-[94px] sm:top-[112px] bottom-0 bg-white z-50 border-t border-slate-200 overflow-y-auto px-4 py-5 pb-28">
+          <div className="max-w-lg mx-auto space-y-2">
+            {PRIMARY_NAV_MENU.map((item) => {
+              const hasChildren = Boolean(item.children && item.children.length > 0);
+              const expanded = mobileExpanded === item.id;
+              const active = isParentActive(item);
+
+              return (
+                <div key={item.id} className="border-b border-slate-100 pb-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleTopSectionClick(item.id)}
+                      className={`flex-1 text-left px-3.5 py-3 min-h-[46px] rounded-xl text-sm font-extrabold transition-colors ${
+                        active
+                          ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/25'
+                          : 'text-[#0A1B42] hover:bg-[#FAF9F5]'
+                      }`}
+                    >
+                      {t(item.label, currentLang)}
+                    </button>
+                    {hasChildren && (
+                      <button
+                        type="button"
+                        onClick={() => setMobileExpanded(expanded ? null : item.id)}
+                        aria-label={`Expand ${item.label.en}`}
+                        className="p-3 min-h-[46px] min-w-[46px] rounded-xl bg-[#FAF9F5] border border-slate-200 text-[#0A1B42] flex items-center justify-center"
+                      >
+                        <ChevronDown
+                          className={`w-4 h-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                    )}
+                  </div>
+
+                  {hasChildren && expanded && (
+                    <div className="pl-4 pt-2 pb-1 space-y-1.5">
+                      {item.children!.map((sub, idx) => (
+                        <button
+                          key={`${sub.route}-${sub.subTab || idx}`}
+                          type="button"
+                          onClick={() => handleLinkClick(sub.route, sub.subTab)}
+                          className="w-full text-left px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold text-slate-700 hover:bg-[#FAF9F5] hover:text-[#073997]"
+                        >
+                          {t(sub.label, currentLang)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               );
             })}
-          </nav>
-
-          {/* Right Controls: Language Switcher & Mobile Hamburger Menu (Search button removed) */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            {/* Language Selector: Marathi and English Primary Toggle */}
-            <div className="flex items-center p-0.5 sm:p-1 rounded-xl border border-slate-200 bg-slate-100 text-xs font-bold shadow-2xs">
-              <button
-                onClick={() => onSelectLang('mr')}
-                aria-label="मराठी भाषा निवडा"
-                className={`px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-bold text-[10.5px] sm:text-[13px] transition-all cursor-pointer min-h-[34px] sm:min-h-[38px] whitespace-nowrap ${
-                  currentLang === 'mr' ? 'bg-[#0220A8] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
-                }`}
-              >
-                मराठी
-              </button>
-              <button
-                onClick={() => onSelectLang('en')}
-                aria-label="Select English Language"
-                className={`px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-bold text-[10.5px] sm:text-[13px] transition-all cursor-pointer min-h-[34px] sm:min-h-[38px] whitespace-nowrap ${
-                  currentLang === 'en' ? 'bg-[#0220A8] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
-                }`}
-              >
-                ENG
-              </button>
-            </div>
-
-            {/* Mobile Hamburger Menu Button */}
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="xl:hidden p-2 rounded-xl text-slate-800 hover:text-[#0220A8] hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0220A8] cursor-pointer min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center border border-slate-200"
-              aria-label="Toggle navigation menu"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-navigation-drawer"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6 text-[#0220A8]" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
-            </button>
           </div>
         </div>
-
-        {/* Mobile Nav Drawer */}
-        {mobileMenuOpen && (
-          <div
-            id="mobile-navigation-drawer"
-            className="xl:hidden fixed inset-x-0 top-[calc(44px+68px)] sm:top-[calc(44px+88px)] bottom-0 bg-white/98 backdrop-blur-md z-50 border-b border-slate-200 shadow-2xl px-4 py-5 overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200"
-          >
-            <div className="flex flex-col space-y-1 max-w-md mx-auto">
-              <div className="pb-2 mb-2 border-b border-slate-100 flex items-center justify-between text-xs font-bold text-slate-500 uppercase tracking-wider">
-                <span>{currentLang === 'mr' ? 'विभाग सूची' : 'NAVIGATION SECTIONS'}</span>
-                <span className="text-[10px] font-mono text-slate-400">Esc to close</span>
-              </div>
-
-              {PRIMARY_NAV_LINKS.map((link) => {
-                const isActive = activeSection === link.id;
-                return (
-                  <button
-                    key={link.id}
-                    onClick={() => handleLinkClick(link.id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`text-left px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-colors cursor-pointer min-h-[48px] flex items-center justify-between ${
-                      isActive
-                        ? 'bg-[#0220A8] text-white shadow-xs'
-                        : 'text-slate-800 hover:bg-slate-100 active:bg-slate-200'
-                    }`}
-                  >
-                    <span>{currentLang === 'mr' ? link.labelMr : link.labelEn}</span>
-                    <span className="text-[10px] font-mono opacity-60">
-                      {currentLang === 'mr' ? link.descriptionMr : link.descriptionEn}
-                    </span>
-                  </button>
-                );
-              })}
-
-              <div className="pt-4 mt-3 border-t border-slate-200 flex flex-col gap-2">
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenCorrections();
-                  }}
-                  className="flex items-center justify-center gap-2 text-xs font-bold text-slate-800 px-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer min-h-[44px]"
-                >
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>{currentLang === 'mr' ? 'तथ्य पडताळणी व पुरावा नोंद' : 'Fact Audit & Evidence Registry'}</span>
-                </button>
-
-                {onOpenDocuments && (
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenDocuments();
-                    }}
-                    className="flex items-center justify-center gap-2 text-xs font-bold text-slate-800 px-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer min-h-[44px]"
-                  >
-                    <span>{currentLang === 'mr' ? 'अधिकृत राजपत्रे व दस्तऐवज' : 'Official Gazettes & Documents'}</span>
-                  </button>
-                )}
-
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenAdmin();
-                  }}
-                  className="px-3.5 py-3 bg-[#0220A8] text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px]"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#FDF219]" />
-                  <span>{currentLang === 'mr' ? 'डेमो सीएमएस पोर्टल' : 'Demo CMS Console'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </header>
-    </>
+      )}
+    </header>
   );
 };

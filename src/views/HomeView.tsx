@@ -1,0 +1,1907 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { motion, useScroll, useSpring } from 'motion/react';
+import {
+  Activity,
+  ArrowRight,
+  Award,
+  Building2,
+  Droplets,
+  Flame,
+  GraduationCap,
+  Landmark,
+  MapPin,
+  Medal,
+  Navigation,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  Users
+} from 'lucide-react';
+import { Hero } from '../components/Hero';
+import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
+import { SectionHeader } from '../components/common/SectionHeader';
+import { Whistle3DCanvas } from '../components/three/Whistle3DCanvas';
+import { LeaderPortraitFrame } from '../components/leadership/LeaderPortraitFrame';
+import { DiscoverVasaiVirarExplorer } from '../components/explore/DiscoverVasaiVirarExplorer';
+import { AppaAmcheVideoCard } from '../components/media/AppaAmcheVideoCard';
+import { BvaVideoGallery } from '../components/media/BvaVideoGallery';
+import { KshitijPodium3DShowcase } from '../components/KshitijPodium3DShowcase';
+import { EditorialAttributionLine, ProjectStatusTag } from '../components/common/SourceAttribution';
+import { Lang, RouteId, t } from '../data/dossier/types';
+import {
+  HISTORICAL_TIMELINE,
+  ORGANISATION_STRUCTURE,
+  PARTY_IDENTITY
+} from '../data/dossier/partyAndHistory';
+import { PRINCIPAL_LEADERS } from '../data/dossier/leadersDossier';
+import { WORK_CATEGORIES } from '../data/dossier/workDossier';
+import { DEVELOPMENT_PROJECTS, SURYA_ALLOCATION_DATA } from '../data/dossier/developmentDossier';
+import {
+  ELECTION_CHART_SERIES,
+  FUTURE_PROPOSALS,
+  VVCMC_BUDGET_2026_27
+} from '../data/dossier/visionAndElections';
+import { BVA_HEAD_OFFICE, JANSAMPARK_OFFICES } from '../data/dossier/jansamparkOffices';
+import { VASAI_VIRAR_DESTINATIONS } from '../data/destinations';
+
+interface HomeViewProps {
+  currentLang: Lang;
+  onNavigate: (route: RouteId, subTab?: string, originSectionId?: string) => void;
+}
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
+export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) => {
+  // Default to Sports & Kala-Krida so the VVCMC International Sports Complex Poster + motion graphics shine immediately
+  const [activeWorkId, setActiveWorkId] = useState<string>(
+    WORK_CATEGORIES.find((c) => c.id === 'sports')?.id || WORK_CATEGORIES[0].id
+  );
+  const timelineRef = useRef<HTMLDivElement | null>(null);
+
+  const { scrollYProgress: timelineScrollProgress } = useScroll({
+    target: timelineRef,
+    offset: ['start 78%', 'end 62%']
+  });
+  const timelineProgressScale = useSpring(timelineScrollProgress, {
+    stiffness: 140,
+    damping: 26,
+    mass: 0.4
+  });
+
+  const activeWorkCategory =
+    WORK_CATEGORIES.find((cat) => cat.id === activeWorkId) || WORK_CATEGORIES[0];
+
+  const homeElectionSeries = useMemo(
+    () => ELECTION_CHART_SERIES.filter((series) => series.bvaSeats > 0),
+    []
+  );
+
+  // Curated flagship cards for balanced homepage pacing
+  const featuredDevProjects = useMemo(() => DEVELOPMENT_PROJECTS.slice(1, 4), []);
+  const featuredVisionProposals = useMemo(() => FUTURE_PROPOSALS.slice(0, 3), []);
+
+  const suryaVvcmcPct = Math.round(
+    (SURYA_ALLOCATION_DATA.vvcmcMld / SURYA_ALLOCATION_DATA.totalMld) * 100
+  );
+  const suryaMbmcPct = Math.round(
+    (SURYA_ALLOCATION_DATA.mbmcMld / SURYA_ALLOCATION_DATA.totalMld) * 100
+  );
+  const suryaVillagesPct = 100 - suryaVvcmcPct - suryaMbmcPct;
+
+  const budgetConstructionPct = Math.round(
+    (VVCMC_BUDGET_2026_27.constructionAllocationCrore / VVCMC_BUDGET_2026_27.totalBudgetCrore) * 100
+  );
+
+  const verifiedOfficesCount = JANSAMPARK_OFFICES.filter(
+    (o) => o.verificationStatus === 'officially_verified'
+  ).length;
+  const publiclyListedOfficesCount = JANSAMPARK_OFFICES.filter(
+    (o) => o.verificationStatus === 'publicly_listed'
+  ).length;
+
+  const conceptualTag =
+    currentLang === 'mr'
+      ? 'संकल्पनात्मक चित्र'
+      : currentLang === 'hi'
+      ? 'संकल्पनात्मक चित्र'
+      : 'Conceptual Illustration';
+
+  const youthTelemetry = [
+    {
+      icon: Flame,
+      value: '35+ Yrs',
+      label: {
+        mr: 'वसई कला-क्रीडा वारसा (१९९० पासून)',
+        en: 'Vasai Kala-Krida Legacy (Since ~1990)',
+        hi: 'वसई कला-क्रीडा परंपरा (1990 से)'
+      },
+      sub: {
+        mr: '४०+ क्रीडा व सांस्कृतिक स्पर्धा',
+        en: '40+ Athletic & Performing-Arts Disciplines',
+        hi: '40+ खेल एवं सांस्कृतिक स्पर्धाएं'
+      },
+      pct: 92
+    },
+    {
+      icon: Activity,
+      value: '400m · 8-Lane',
+      label: {
+        mr: 'ऑलिम्पिक दर्जाचा IAAF सिंथेटिक ट्रॅक',
+        en: 'IAAF Olympics-Standard Synthetic Track',
+        hi: 'IAAF ओलंपिक मानक सिंथेटिक ट्रैक'
+      },
+      sub: {
+        mr: 'आंतरराष्ट्रीय क्रीडा संकुल आराखडा',
+        en: 'VVCMC International Sports Complex Vision',
+        hi: 'VVCMC अंतर्राष्ट्रीय खेल परिसर विजन'
+      },
+      pct: 84
+    },
+    {
+      icon: Trophy,
+      value: '8 / 12',
+      label: {
+        mr: 'विकसित VVCMC महापालिका मैदाने',
+        en: 'VVCMC Municipal Grounds Developed',
+        hi: 'विकसित VVCMC नगर निगम मैदान'
+      },
+      sub: {
+        mr: '६६.७% पूर्ण · ४ मैदाने प्रगतीपथावर',
+        en: '66.7% Developed · 4 Grounds In Progress',
+        hi: '66.7% पूर्ण · 4 निर्माणाधीन'
+      },
+      pct: 67
+    },
+    {
+      icon: Medal,
+      value: '₹5K – ₹40L',
+      label: {
+        mr: 'मनपा खेळाडू रोख प्रोत्साहन निधी',
+        en: 'VVCMC Tiered Athlete Cash Incentives',
+        hi: 'VVCMC खिलाड़ी नकद प्रोत्साहन निधि'
+      },
+      sub: {
+        mr: 'जिल्हा · राज्य · राष्ट्रीय · आंतरराष्ट्रीय',
+        en: 'District · State · National · International',
+        hi: 'जिला · राज्य · राष्ट्रीय · अंतर्राष्ट्रीय'
+      },
+      pct: 100
+    }
+  ];
+
+  const youthPillars = [
+    {
+      icon: Trophy,
+      stat: '40+ Events',
+      title: {
+        mr: 'वसई कला-क्रीडा महोत्सव',
+        en: 'Vasai Kala-Krida Mahotsav',
+        hi: 'वसई कला-क्रीडा महोत्सव'
+      },
+      detail: {
+        mr: 'दशकांपासून वसई–विरारच्या हजारो शालेय व खुल्या गटातील खेळाडू, नर्तक आणि कलाकारांना राज्य व राष्ट्रीय स्तरावर घडवणारे प्रादेशिक व्यासपीठ.',
+        en: 'Decades-running civic arts and athletics festival spanning swimming, kabaddi, athletics, cricket, folk dance, and theatre for local youth.',
+        hi: 'दशकों से वसई–विरार के हजारों खिलाड़ियों और युवाओं को मंच देने वाला भव्य कला-क्रीडा महोत्सव।'
+      }
+    },
+    {
+      icon: GraduationCap,
+      stat: 'Mira Rd – Dahanu',
+      title: {
+        mr: 'स्थानिक बहुशाखीय उच्च शिक्षण',
+        en: 'Accessible Regional Higher Education',
+        hi: 'स्थानीय बहु-संकाय उच्च शिक्षा'
+      },
+      detail: {
+        mr: 'विरार–वसई परिसरात अभियांत्रिकी, विधी, वास्तुकला, व्यवस्थापन व कला-विज्ञान महाविद्यालयांमुळे रोजच्या मुंबई प्रवासाविना गुणवत्तापूर्ण शिक्षण.',
+        en: 'Multi-stream colleges in Virar–Vasai enabling students across the Palghar belt to earn degrees and technical qualifications closer to home.',
+        hi: 'विरार–वसई में इंजीनियरिंग, विधि एवं विज्ञान महाविद्यालयों से विद्यार्थियों को स्थानीय स्तर पर उच्च शिक्षा।'
+      }
+    },
+    {
+      icon: Award,
+      stat: '12 VVCMC Grounds',
+      title: {
+        mr: 'ऑलिम्पिक दर्जाच्या क्रीडा सुविधा',
+        en: 'Olympic-Standard Sports Infrastructure',
+        hi: 'ओलंपिक मानक खेल अवसंरचना'
+      },
+      detail: {
+        mr: '४०० मी. ८-लेन IAAF सिंथेटिक ट्रॅक आराखडा, १२ महापालिका मैदाने (८ विकसित, ४ प्रगतीपथावर) व ₹५ हजार ते ₹४० लाख खेळाडू प्रोत्साहन योजना.',
+        en: '400m 8-lane IAAF synthetic track vision, 12 listed municipal sports grounds (8 developed, 4 in progress), and ₹5K–₹40L athlete cash awards.',
+        hi: '400 मी. सिंथेटिक ट्रैक विजन, 12 नगर निगम खेल मैदान और खिलाड़ियों हेतु ₹5 हजार से ₹40 लाख प्रोत्साहन।'
+      }
+    }
+  ];
+
+  const incentiveTiers = [
+    {
+      label: { mr: 'जिल्हा स्तर', en: 'District Level', hi: 'जिला स्तर' },
+      range: '₹5,000+',
+      pct: 25
+    },
+    {
+      label: { mr: 'राज्य स्तर', en: 'State Level', hi: 'राज्य स्तर' },
+      range: '₹25,000+',
+      pct: 48
+    },
+    {
+      label: { mr: 'राष्ट्रीय स्तर', en: 'National Level', hi: 'राष्ट्रीय स्तर' },
+      range: '₹1L – ₹10L',
+      pct: 74
+    },
+    {
+      label: { mr: 'आंतरराष्ट्रीय / ऑलिम्पिक', en: 'International / Olympic', hi: 'अंतर्राष्ट्रीय / ओलंपिक' },
+      range: 'Up to ₹40L',
+      pct: 100
+    }
+  ];
+
+  return (
+    <div className="w-full overflow-x-clip bg-[#FAF9F5]">
+      {/* 1. HOME — Gallery-Grade 3-Zone Leadership Hero with Living Motion */}
+      <div id="home-hero">
+        <Hero currentLang={currentLang} onNavigate={onNavigate} />
+      </div>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 2. ABOUT — Pure Light Gallery Canvas + Centered Animated Header + Equal Top/Bottom Split */}
+      <section id="home-about" className="bva-section scroll-mt-24 bg-white">
+        <AmbientMotionBackdrop variant="crisp" />
+        <div className="bva-container relative z-10">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? 'बविआ परिचय · अधिकृत नोंदणी ६ मार्च २००७'
+                : currentLang === 'hi'
+                ? 'बविआ परिचय · औपचारिक पंजीकरण 6 मार्च 2007'
+                : 'ABOUT BVA · REGISTERED 6 MARCH 2007'
+            }
+            title={
+              currentLang === 'mr'
+                ? 'वसई–विरारच्या मातीत रुजलेला लोकशाही व विकासाचा प्रवास'
+                : currentLang === 'hi'
+                ? 'वसई–विरार की धरती से जुड़ी लोकतांत्रिक व विकास यात्रा'
+                : 'A Regional Civic Journey Rooted in Vasai–Virar'
+            }
+            summary={t(PARTY_IDENTITY.introParagraph, currentLang)}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+            {/* LEFT 6 COLS: Identity Crest, KPIs, APPA AMCHE Loop Video & CTAs */}
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: false, amount: 0.2 }}
+              transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+              className="lg:col-span-6 h-full rounded-3xl bg-[#FAF9F5] border border-[#E2E8F0] p-6 sm:p-7 flex flex-col justify-between gap-6 shadow-2xs"
+            >
+              <div className="space-y-5">
+                {/* Compact Integrated Royal Golden Emblem Identity Header */}
+                <div className="flex items-center gap-3.5">
+                  <img
+                    src="/images/verified/bva_golden_emblem_kshitij.png"
+                    data-testid="golden-emblem-crest"
+                    alt={
+                      currentLang === 'mr'
+                        ? 'बहुजन विकास आघाडी सुवर्ण मानचिन्ह'
+                        : currentLang === 'hi'
+                        ? 'बहुजन विकास आघाडी स्वर्ण प्रतीक'
+                        : 'Bahujan Vikas Aaghadi Golden Emblem'
+                    }
+                    loading="lazy"
+                    className="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-sm shrink-0"
+                  />
+                  <div className="border-l-2 border-[#D4A000]/60 pl-3.5">
+                    <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#073997] font-display">
+                      {currentLang === 'mr'
+                        ? 'बहुजन विकास आघाडी · मानचिन्ह'
+                        : currentLang === 'hi'
+                        ? 'बहुजन विकास आघाडी · प्रतीक'
+                        : 'BAHUJAN VIKAS AAGHADI · CREST'}
+                    </p>
+                    <p className="text-xs text-[#526075] font-marathi mt-0.5">
+                      {currentLang === 'mr'
+                        ? 'वसई–विरार–पालघर प्रादेशिक लोकचळवळ · निवडणूक चिन्ह: शिट्टी'
+                        : currentLang === 'hi'
+                        ? 'वसई–विरार–पालघर क्षेत्रीय जनसंगठन · चुनाव चिन्ह: सीटी'
+                        : 'Regional Civic Movement of Vasai–Virar–Palghar · Symbol: Whistle'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Hairline Editorial KPI Bar */}
+                <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] rounded-2xl bg-white border border-[#E2E8F0] py-4 px-2">
+                  {[
+                    {
+                      value: '6 Mar 2007',
+                      label:
+                        currentLang === 'mr'
+                          ? 'अधिकृत ECI नोंदणी'
+                          : currentLang === 'hi'
+                          ? 'औपचारिक ECI पंजीकरण'
+                          : 'ECI Registration'
+                    },
+                    {
+                      value: '71 / 115',
+                      label:
+                        currentLang === 'mr'
+                          ? '२०२६ VVCMC बहुमत'
+                          : currentLang === 'hi'
+                          ? '2026 VVCMC बहुमत'
+                          : '2026 VVCMC Mandate'
+                    },
+                    {
+                      value: '403 MLD',
+                      label:
+                        currentLang === 'mr'
+                          ? 'MMRDA सूर्य योजना'
+                          : currentLang === 'hi'
+                          ? 'MMRDA सूर्य योजना'
+                          : 'MMRDA Surya Scheme'
+                    }
+                  ].map((kpi) => (
+                    <div key={kpi.value} className="px-2 sm:px-3 text-center">
+                      <p className="text-base sm:text-xl font-black text-[#0A1B42] font-display tabular-nums">
+                        {kpi.value}
+                      </p>
+                      <p className="text-[11px] font-medium text-[#526075] mt-0.5 leading-tight">
+                        {kpi.label}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* High-Quality Autoplay Loop Video ("APPA AMCHE") */}
+                <AppaAmcheVideoCard currentLang={currentLang} />
+              </div>
+
+              <div className="pt-2 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('about', 'identity', 'home-about')}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
+                >
+                  <span>
+                    {currentLang === 'mr'
+                      ? 'सविस्तर परिचय व इतिहास'
+                      : currentLang === 'hi'
+                      ? 'संपूर्ण परिचय एवं इतिहास'
+                      : 'Read Full Party Profile'}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-[#0A1B42]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('jansampark-karyalay', undefined, 'home-about')}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#0A1B42]/20 hover:border-[#0A1B42] text-[#0A1B42] text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+                >
+                  <Building2 className="w-4 h-4 text-[#073997]" />
+                  <span>
+                    {currentLang === 'mr'
+                      ? 'जनसंपर्क कार्यालय निर्देशिका'
+                      : currentLang === 'hi'
+                      ? 'जनसंपर्क कार्यालय निर्देशिका'
+                      : 'Jansampark Directory'}
+                  </span>
+                </button>
+              </div>
+            </motion.div>
+
+            {/* RIGHT 6 COLS: Equal-Height Studio Frame Hosting "Aaple Appa" Portrait */}
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: false, amount: 0.2 }}
+              transition={{ duration: 0.6, ease: EASE_OUT_EXPO }}
+              className="lg:col-span-6 h-full rounded-3xl bg-gradient-to-b from-[#FFFDF4] via-[#FAF9F5] to-[#F5F1E2] border border-[#E2E8F0] p-6 sm:p-7 relative flex flex-col items-center justify-between overflow-hidden shadow-2xs"
+            >
+              <div
+                aria-hidden="true"
+                className="bva-halo-breathe pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[310px] h-[310px] sm:w-[400px] sm:h-[400px] rounded-full"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(255, 240, 51, 0.28) 0%, rgba(212, 160, 0, 0.14) 48%, rgba(255, 255, 255, 0) 74%)'
+                }}
+              />
+              <motion.div
+                aria-hidden="true"
+                animate={{ rotate: 360 }}
+                transition={{ duration: 60, repeat: Infinity, ease: 'linear' }}
+                className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] sm:w-[380px] sm:h-[380px] rounded-full border border-dashed border-[#0A1B42]/12"
+              />
+
+              <p className="relative z-10 text-[11px] font-bold uppercase tracking-[0.22em] text-[#073997] font-display text-center">
+                {currentLang === 'mr'
+                  ? 'आपले अप्पा · लोकनेते हितेंद्र ठाकूर'
+                  : currentLang === 'hi'
+                  ? 'आपले अप्पा · लोकनेता हितेंद्र ठाकुर'
+                  : 'AAPLE APPA · PRINCIPAL LEADER HITENDRA THAKUR'}
+              </p>
+
+              <motion.img
+                src="/images/verified/aaple_appa_political_poster.png"
+                data-testid="aaple-appa-poster"
+                alt={
+                  currentLang === 'mr'
+                    ? 'आपले अप्पा — वसई-विरार-पालघरचे लाडके लोकनेते हितेंद्र ठाकूर'
+                    : currentLang === 'hi'
+                    ? 'आपले अप्पा — वसई-विरार-पालघर के लोकनेता हितेंद्र ठाकुर'
+                    : 'Aaple Appa — Hitendra Thakur addressing Vasai–Virar–Palghar'
+                }
+                animate={{ y: [0, -6, 0] }}
+                transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
+                className="relative z-10 w-full max-w-[310px] sm:max-w-[375px] aspect-[3/4] object-contain drop-shadow-[0_22px_38px_rgba(10,27,66,0.18)] select-none my-2"
+              />
+
+              <p className="relative z-10 text-xs font-semibold text-[#526075] font-marathi text-center pt-3 border-t border-[#0A1B42]/10 w-full">
+                {currentLang === 'mr'
+                  ? 'वसई–विरार–पालघरच्या सर्वांगीण प्रगतीचा लोकसंपर्क विकासाचा ध्यास'
+                  : currentLang === 'hi'
+                  ? 'वसई–विरार–पालघर के सर्वांगीण विकास व जनसंपर्क का नेतृत्व'
+                  : 'Decades of grassroots regional representation across Vasai–Virar–Palghar'}
+              </p>
+            </motion.div>
+          </div>
+        </div>
+      </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 3. BVA VIDEO GALLERY — Light Gallery Canvas Right After About */}
+      <BvaVideoGallery
+        currentLang={currentLang}
+        variant="homepage"
+        onOpenMediaPage={() => onNavigate('media', undefined, 'home-videos')}
+      />
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 4. LEADERSHIP — Centered Animated Header + Equal-Height 3-Leader Cards + Light Horizontal Org Band */}
+      <section id="home-leadership" className="bva-section scroll-mt-24 bg-white">
+        <AmbientMotionBackdrop variant="crisp" />
+        <div className="bva-container relative z-10 space-y-10">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? 'प्रमुख राजकीय नेतृत्व · वसई · नालासोपारा · बोईसर'
+                : currentLang === 'hi'
+                ? 'प्रमुख राजनीतिक नेतृत्व · वसई · नालासोपारा · बोईसर'
+                : 'PRINCIPAL LEADERSHIP · VASAI · NALASOPARA · BOISAR'
+            }
+            title={
+              currentLang === 'mr'
+                ? 'बविआचे तीन प्रमुख लोकप्रतिनिधी व नेते'
+                : currentLang === 'hi'
+                ? 'बविआ के तीन प्रमुख जनप्रतिनिधि एवं नेता'
+                : 'Three Verified Pillars of BVA Leadership'
+            }
+            summary={
+              currentLang === 'mr'
+                ? 'वसई, नालासोपारा आणि बोईसर मतदारसंघांतील बविआच्या प्रमुख लोकप्रतिनिधींचे प्रमाणित चरित्र, विधीमंडळ कार्य व सविस्तर व्हिडिओ अभिलेख.'
+                : currentLang === 'hi'
+                ? 'वसई, नालासोपारा और बोईसर के प्रमुख बविआ जनप्रतिनिधियों के प्रमाणित अभिलेख, विधायी कार्य एवं संपूर्ण परिचय।'
+                : 'Explore verified legislative dossiers, regional milestones, and documented public-service profiles for BVA’s three principal leaders across Vasai, Nalasopara, and Boisar.'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => onNavigate('leadership', undefined, 'home-leadership')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              <span>
+                {currentLang === 'mr'
+                  ? 'सर्व नेतृत्व चरित्रे पहा'
+                  : currentLang === 'hi'
+                  ? 'सभी नेतृत्व विवरण देखें'
+                  : 'Explore All Profiles'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </SectionHeader>
+
+          {/* Equal-Height Ultra-Scannable 3-Leader Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+            {PRINCIPAL_LEADERS.map((leader, idx) => (
+              <motion.article
+                key={leader.id}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.18 }}
+                transition={{ duration: 0.5, delay: idx * 0.08, ease: EASE_OUT_EXPO }}
+                className="group h-full rounded-2xl border border-[#E2E8F0] bg-[#FAF9F5] hover:bg-white overflow-hidden flex flex-col justify-between hover:border-[#0A1B42]/60 hover:shadow-[0_18px_42px_rgba(10,27,66,0.09)] hover:-translate-y-1 transition-all duration-300"
+              >
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('leadership', leader.id, 'home-leadership')}
+                    className="w-full text-left cursor-pointer block"
+                    aria-label={`Open full dossier for ${t(leader.name, currentLang)}`}
+                  >
+                    <LeaderPortraitFrame
+                      leaderId={leader.id}
+                      src={leader.portraitSrc}
+                      alt={t(leader.name, currentLang)}
+                      kicker={t(leader.constituency, currentLang)}
+                      title={t(leader.name, currentLang)}
+                      heightClass="h-[320px]"
+                    />
+                  </button>
+
+                  <div className="p-5 space-y-3">
+                    <p className="text-xs font-bold text-[#073997] line-clamp-1">
+                      {t(leader.designation, currentLang)}
+                    </p>
+
+                    <div className="grid grid-cols-2 divide-x divide-[#E2E8F0] pt-2.5 border-t border-[#E2E8F0]">
+                      {leader.verifiedMetrics.slice(0, 2).map((metric, mIdx) => (
+                        <div key={mIdx} className={mIdx === 0 ? 'pr-3' : 'pl-3'}>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                            {t(metric.label, currentLang)}
+                          </p>
+                          <p className="text-xs font-extrabold text-[#0A1B42] font-marathi mt-0.5">
+                            {t(metric.value, currentLang)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-5 py-3.5 border-t border-[#E2E8F0] bg-white flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#64748B]">
+                    {currentLang === 'mr' ? 'व्हिडिओ व संपूर्ण अभिलेख' : 'Video & Full Record'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('leadership', leader.id, 'home-leadership')}
+                    className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#073997] hover:text-[#0A1B42] cursor-pointer min-h-[36px]"
+                  >
+                    <span>
+                      {currentLang === 'mr'
+                        ? 'पूर्ण चरित्र'
+                        : currentLang === 'hi'
+                        ? 'संपूर्ण परिचय'
+                        : 'Full Dossier'}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </button>
+                </div>
+              </motion.article>
+            ))}
+          </div>
+
+          {/* HIGHLIGHTED SPOTLIGHT BAND: JANSAMPARK & ORGANISATION · 1 HQ + 17 OFFICES (Central Head Office, Virar West) */}
+          <motion.div
+            id="home-organisation"
+            data-testid="jansampark-hq-highlight"
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.14 }}
+            transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+            className="rounded-3xl bg-gradient-to-br from-[#FFFDF2] via-[#FDF5D7] to-[#F9EDC4] text-[#0A1B42] border-2 border-[#D4A000] overflow-hidden shadow-[0_22px_52px_rgba(212,160,0,0.16),0_6px_18px_rgba(10,27,66,0.06)] relative"
+          >
+            {/* Golden-Navy Signature Highlight Bar */}
+            <div
+              aria-hidden="true"
+              className="h-[5px] w-full bg-gradient-to-r from-[#0A1B42] via-[#D4A000] via-50% to-[#0A1B42]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(255, 240, 51, 0.42) 0%, rgba(212, 160, 0, 0.12) 55%, transparent 74%)'
+              }}
+            />
+
+            <div className="relative z-10 p-6 sm:p-8 space-y-6">
+              {/* Top Highlight Status Bar + 3 Metric Medallions */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#D4A000]/35">
+                <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-white/90 border border-[#D4A000]/55 shadow-2xs w-fit">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#D4A000] opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#0A1B42]" />
+                  </span>
+                  <ShieldCheck className="w-4 h-4 text-[#073997]" />
+                  <span className="text-[11px] font-black uppercase tracking-[0.18em] text-[#0A1B42] font-display">
+                    {currentLang === 'mr'
+                      ? `जनसंपर्क व संघटना · 1 मुख्यालय + ${JANSAMPARK_OFFICES.length} कार्यालये`
+                      : currentLang === 'hi'
+                      ? `जनसंपर्क एवं संगठन · 1 मुख्यालय + ${JANSAMPARK_OFFICES.length} कार्यालय`
+                      : `JANSAMPARK & ORGANISATION · 1 HQ + ${JANSAMPARK_OFFICES.length} OFFICES`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                  {[
+                    {
+                      val: '01',
+                      lbl: currentLang === 'mr' ? 'केंद्रीय मुख्यालय' : currentLang === 'hi' ? 'केंद्रीय मुख्यालय' : 'Central HQ'
+                    },
+                    {
+                      val: String(JANSAMPARK_OFFICES.length),
+                      lbl: currentLang === 'mr' ? 'जनसंपर्क केंद्रे' : currentLang === 'hi' ? 'जनसंपर्क कार्यालय' : 'Offices'
+                    },
+                    {
+                      val: String(ORGANISATION_STRUCTURE.length),
+                      lbl: currentLang === 'mr' ? 'संघटना विभाग' : currentLang === 'hi' ? 'संगठन प्रकोष्ठ' : 'Org Wings'
+                    }
+                  ].map((stat) => (
+                    <div
+                      key={stat.lbl}
+                      className="rounded-xl bg-white/95 border border-[#D4A000]/45 px-3 py-2 text-center shadow-2xs"
+                    >
+                      <p className="text-base sm:text-lg font-black text-[#0A1B42] font-display leading-none tabular-nums">
+                        {stat.val}
+                      </p>
+                      <p className="text-[10px] font-bold text-[#526075] font-marathi mt-0.5 whitespace-nowrap">
+                        {stat.lbl}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Core 12-Col Highlight Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="lg:col-span-5 space-y-2.5">
+                  <h3 className="text-xl sm:text-2xl font-black font-marathi leading-snug text-[#0A1B42]">
+                    {t(BVA_HEAD_OFFICE.name, currentLang)}
+                  </h3>
+                  <div className="rounded-2xl bg-white/90 border border-[#0A1B42]/14 p-3.5 flex items-start gap-2.5 shadow-2xs">
+                    <MapPin className="w-4 h-4 text-[#073997] shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="text-xs sm:text-[13px] font-semibold text-[#1E293B] leading-relaxed">
+                        {t(BVA_HEAD_OFFICE.address, currentLang)}
+                      </p>
+                      <p className="text-[11px] font-mono font-bold text-[#073997]">
+                        {verifiedOfficesCount} Verified · {publiclyListedOfficesCount} Publicly Listed
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4 grid grid-cols-2 gap-3 border-y lg:border-y-0 lg:border-x border-[#D4A000]/35 py-4 lg:py-0 lg:px-5">
+                  {ORGANISATION_STRUCTURE.map((unit, idx) => (
+                    <div
+                      key={unit.id}
+                      className="rounded-xl bg-white/85 border border-[#0A1B42]/10 p-2.5 space-y-0.5"
+                    >
+                      <p className="text-[10px] font-mono text-[#9B7400] font-black">0{idx + 1}</p>
+                      <p className="text-xs font-extrabold text-[#0A1B42] font-marathi leading-snug line-clamp-1">
+                        {t(unit.title, currentLang)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="lg:col-span-3 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('jansampark-karyalay', undefined, 'home-leadership')}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[46px] rounded-xl bg-[#0A1B42] hover:bg-[#073997] text-[#FFF033] border border-[#0A1B42] text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-sm"
+                  >
+                    <Building2 className="w-4 h-4" />
+                    <span>{currentLang === 'mr' ? 'कार्यालय नकाशा पहा' : 'Open Office Map'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                  <a
+                    href={BVA_HEAD_OFFICE.directionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-[#FFF033] border-2 border-[#0A1B42]/25 hover:border-[#0A1B42] text-[#0A1B42] text-xs font-extrabold tracking-wide transition-colors"
+                  >
+                    <Navigation className="w-3.5 h-3.5 text-[#073997]" />
+                    <span>{currentLang === 'mr' ? 'Google Maps मार्ग' : 'Head Office Directions'}</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 5. HISTORICAL MILESTONES — Centered Animated Header + Scroll-Driven Rail + Equal-Height Grid */}
+      <section id="home-history" className="bva-section scroll-mt-24 bg-[#FAF9F5] text-[#0A1B42]">
+        <AmbientMotionBackdrop variant="warm" />
+        <div ref={timelineRef} className="bva-container relative z-10 space-y-7">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? `ऐतिहासिक प्रवास · १९९०–२०२६ · ${HISTORICAL_TIMELINE.length} प्रमुख टप्पे`
+                : currentLang === 'hi'
+                ? `ऐतिहासिक यात्रा · 1990–2026 · ${HISTORICAL_TIMELINE.length} प्रमुख पड़ाव`
+                : 'KEY HISTORICAL MILESTONES · 1990–2026'
+            }
+            title={
+              currentLang === 'mr'
+                ? 'नोंदणीपूर्व कार्यापासून २०२६ महापालिका बहुमतापर्यंत'
+                : currentLang === 'hi'
+                ? 'क्षेत्रीय जनसंगठन से 2026 नगर निगम बहुमत तक'
+                : 'From Grassroots Roots to the 2026 Municipal Mandate'
+            }
+            summary={
+              currentLang === 'mr'
+                ? 'वसई–विरारमधील स्थानिक संघटन, ६ मार्च २००७ रोजी निवडणूक आयोग नोंदणी, महापालिका स्थापना आणि २०२६ च्या ७१ जागांच्या निर्णायक बहुमतापर्यंतचा प्रमाणित कालक्रम.'
+                : currentLang === 'hi'
+                ? 'वसई–विरार के स्थानीय जनसंगठन, 6 मार्च 2007 के निर्वाचन आयोग पंजीकरण और 2026 के 71-सीट नगर निगम बहुमत तक का प्रमाणित कालक्रम।'
+                : 'Trace six cited regional milestones spanning 1990s community roots, formal 6 March 2007 ECI registration, municipal governance, and the 2026 VVCMC mandate.'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => onNavigate('about', 'timeline', 'home-history')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-[#FFF033] text-[#0A1B42] border border-[#0A1B42]/20 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              <span>
+                {currentLang === 'mr'
+                  ? 'संपूर्ण इतिहास पहा'
+                  : currentLang === 'hi'
+                  ? 'संपूर्ण इतिहास देखें'
+                  : 'Open Cited Timeline'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </SectionHeader>
+
+          {/* Scroll-Driven Golden Progress Rail */}
+          <div className="relative pt-1 pb-1">
+            <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+              <motion.div
+                style={{ scaleX: timelineProgressScale, transformOrigin: 'left' }}
+                className="h-full w-full bg-gradient-to-r from-[#0A1B42] via-[#D4A000] to-[#FFF033]"
+              />
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
+              {HISTORICAL_TIMELINE.map((item) => (
+                <button
+                  key={`tick-${item.id}`}
+                  type="button"
+                  onClick={() => onNavigate(item.relatedRoute || 'about', 'timeline', 'home-history')}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-[#0A1B42] hover:text-[#073997] cursor-pointer shrink-0 tabular-nums"
+                >
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#FFF033] ring-2 ring-[#0A1B42]" />
+                  <span>{item.year}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+            {HISTORICAL_TIMELINE.map((item, idx) => (
+              <motion.article
+                key={item.id}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.2 }}
+                whileHover={{ y: -4 }}
+                transition={{
+                  duration: 0.45,
+                  delay: Math.min((idx % 3) * 0.07, 0.2),
+                  ease: EASE_OUT_EXPO
+                }}
+                onClick={() => onNavigate(item.relatedRoute || 'about', 'timeline', 'home-history')}
+                className="group h-full cursor-pointer rounded-2xl border border-[#E2E8F0] hover:border-[#0A1B42]/55 bg-white overflow-hidden flex flex-col justify-between transition-all duration-300 hover:shadow-[0_14px_34px_rgba(10,27,66,0.08)]"
+              >
+                <div>
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#EAEDF5]">
+                    {item.imageSrc && (
+                      <img
+                        src={item.imageSrc}
+                        alt={t(item.imageCaption, currentLang)}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        loading="lazy"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                    <span className="absolute bottom-2.5 left-3.5 text-2xl font-black text-[#FFF033] font-mono tabular-nums leading-none drop-shadow">
+                      {item.year}
+                    </span>
+                  </div>
+
+                  <div className="p-4 sm:p-5 space-y-1.5">
+                    <h3 className="text-base font-black text-[#0A1B42] group-hover:text-[#073997] font-marathi leading-snug line-clamp-2 transition-colors">
+                      {t(item.title, currentLang)}
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-[#526075] leading-relaxed line-clamp-2">
+                      {t(item.summary, currentLang)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-4 sm:px-5 py-3 border-t border-[#E2E8F0] bg-[#FCFBF8] flex items-center justify-between text-[11px] font-bold text-[#073997]">
+                  <span className="text-[10px] font-medium text-[#64748B]">
+                    {item.exactDate || item.year} · {item.sourceIds.length}{' '}
+                    {currentLang === 'mr' ? 'संदर्भ' : 'Sources'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#0A1B42]">
+                    <span>{currentLang === 'mr' ? 'तपशील' : 'Inspect'}</span>
+                    <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
+                </div>
+              </motion.article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 6. EDUCATION & KALA-KRIDA — MAJOR OVERHAUL: Motion Graphics + Richer Information + Light-Canvas Kshitij Dada Aligned Top & Bottom */}
+      <section id="home-work" className="bva-section scroll-mt-24 bg-white">
+        <AmbientMotionBackdrop variant="sports" />
+        <div className="bva-container relative z-10 space-y-8">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? 'युवा, शिक्षण व क्रीडा सशक्तीकरण · वसई–विरार'
+                : currentLang === 'hi'
+                ? 'युवा, शिक्षा एवं क्रीडा सशक्तिकरण · वसई–विरार'
+                : 'YOUTH, EDUCATION & SPORTS · VASAI–VIRAR'
+            }
+            title={
+              currentLang === 'mr'
+                ? 'शिक्षण व कला-क्रीडा'
+                : currentLang === 'hi'
+                ? 'शिक्षा एवं कला-क्रीडा'
+                : 'Education & Kala-Krida'
+            }
+            summary={
+              currentLang === 'mr'
+                ? '३५+ वर्षांचा वसई कला-क्रीडा महोत्सव, मीरा रोड–डहाणू पट्ट्यातील स्थानिक उच्च शिक्षण संधी, ऑलिम्पिक दर्जाचा IAAF ४०० मी. सिंथेटिक ट्रॅक व १२ महापालिका क्रीडा मैदानांचा सविस्तर व गतिमान आढावा.'
+                : currentLang === 'hi'
+                ? '35+ वर्षों का वसई कला-क्रीडा महोत्सव, स्थानीय उच्च शिक्षा अवसर, ओलंपिक मानक IAAF 400 मी. सिंथेटिक ट्रैक और 12 नगर निगम खेल मैदानों का संपूर्ण गतिमान विवरण।'
+                : 'Discover Vasai–Virar’s 35+ year Kala-Krida legacy, multi-stream higher-education access, the Olympics-standard IAAF 400m synthetic track vision, and VVCMC’s 12 municipal sports grounds & ₹5K–₹40L athlete incentives.'
+            }
+          >
+            {WORK_CATEGORIES.map((cat) => {
+              const isSelected = cat.id === activeWorkCategory.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveWorkId(cat.id)}
+                  aria-pressed={isSelected}
+                  className={`px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-extrabold font-marathi transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#FFF033] text-[#0A1B42] border-2 border-[#0A1B42] shadow-sm'
+                      : 'bg-[#FAF9F5] border border-[#E2E8F0] text-[#0A1B42] hover:border-[#0A1B42]'
+                  }`}
+                >
+                  {t(cat.title, currentLang)}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => onNavigate('work', activeWorkCategory.id, 'home-work')}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-white border border-[#0A1B42]/20 hover:border-[#0A1B42] text-xs font-extrabold uppercase tracking-wider text-[#073997] hover:text-[#0A1B42] cursor-pointer transition-colors"
+            >
+              <span>{currentLang === 'mr' ? 'संपूर्ण पृष्ठ' : 'Full Dossier'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </SectionHeader>
+
+          {/* KINETIC MOTION GRAPHICS TELEMETRY STRIP (4 Animated Youth/Sports/Education Metric Cards) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+            {youthTelemetry.map((metric, idx) => {
+              const Icon = metric.icon;
+              return (
+                <motion.div
+                  key={metric.value}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: false, amount: 0.2 }}
+                  transition={{ duration: 0.45, delay: idx * 0.06, ease: EASE_OUT_EXPO }}
+                  className="h-full rounded-2xl bg-[#FAF9F5] border border-[#E2E8F0] hover:border-[#0A1B42]/45 p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all shadow-2xs"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#FFF033] ring-1 ring-[#0A1B42]/25 text-[#0A1B42] flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="text-xl sm:text-2xl font-black text-[#0A1B42] font-display tabular-nums leading-none">
+                      {metric.value}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-extrabold text-[#0A1B42] font-marathi leading-snug">
+                      {t(metric.label, currentLang)}
+                    </p>
+                    <p className="text-[11px] text-[#526075] leading-snug">
+                      {t(metric.sub, currentLang)}
+                    </p>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      whileInView={{ width: `${metric.pct}%` }}
+                      viewport={{ once: false, amount: 0.25 }}
+                      transition={{ duration: 0.9, delay: idx * 0.08, ease: EASE_OUT_EXPO }}
+                      className="h-full rounded-full bg-gradient-to-r from-[#0A1B42] via-[#073997] to-[#D4A000]"
+                    />
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+
+          {/* MAIN 12-COL EQUAL-HEIGHT SPLIT (Top & Bottom Flush Alignment — items-stretch!) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
+            {/* LEFT 7 COLS: Active Category Poster + Animated Running Track Graphic + Symmetrical 2x2 Documented Highlights */}
+            <motion.div
+              key={activeWorkCategory.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
+              className="lg:col-span-7 h-full flex flex-col justify-between gap-5"
+            >
+              <figure className="relative rounded-3xl overflow-hidden border border-[#E2E8F0] bg-[#FAF9F5] shadow-sm">
+                {/* Animated Kinetic Track Accent Strip at Top */}
+                <div className="px-4 py-2.5 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#073997] font-display">
+                    <span className="w-2 h-2 rounded-full bg-[#FFF033] ring-2 ring-[#0A1B42]" />
+                    <span>{t(activeWorkCategory.title, currentLang)}</span>
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-[#526075] uppercase">
+                    {activeWorkCategory.highlights.length}{' '}
+                    {currentLang === 'mr' ? 'प्रमाणित नोंदी' : 'Documented Records'}
+                  </span>
+                </div>
+
+                {activeWorkCategory.imageSrc && (
+                  <div
+                    className={`w-full overflow-hidden ${
+                      activeWorkCategory.id === 'sports'
+                        ? 'bg-[#FAF9F5]'
+                        : 'aspect-[16/9] bg-[#EAEDF5]'
+                    }`}
+                  >
+                    <img
+                      src={activeWorkCategory.imageSrc}
+                      data-testid={
+                        activeWorkCategory.id === 'sports'
+                          ? 'sports-complex-poster'
+                          : 'education-campus-photo'
+                      }
+                      alt={t(activeWorkCategory.imageCaption, currentLang)}
+                      className={
+                        activeWorkCategory.id === 'sports'
+                          ? 'w-full h-auto block'
+                          : 'w-full h-full object-cover'
+                      }
+                    />
+                  </div>
+                )}
+
+                <figcaption className="px-4 py-3 bg-white border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <p className="text-xs text-[#1E293B] font-semibold leading-snug">
+                    {t(activeWorkCategory.imageCaption, currentLang)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('work', activeWorkCategory.id, 'home-work')}
+                    className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#073997] hover:text-[#0A1B42] shrink-0 cursor-pointer"
+                  >
+                    <span>{currentLang === 'mr' ? 'सविस्तर पहा' : 'View Details'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </figcaption>
+              </figure>
+
+              {/* Symmetrical 2x2 Grid of 4 Documented Highlights (Zero Orphan Cards!) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 items-stretch">
+                {activeWorkCategory.highlights.map((hl, idx) => (
+                  <motion.article
+                    key={hl.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: false, amount: 0.2 }}
+                    transition={{ duration: 0.42, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                    className="h-full rounded-2xl border border-[#E2E8F0] bg-[#FAF9F5] hover:bg-white p-4 sm:p-5 flex flex-col justify-between gap-3 hover:border-[#0A1B42]/50 hover:shadow-sm transition-all"
+                  >
+                    <div className="space-y-2">
+                      <EditorialAttributionLine status={hl.contentStatus} lang={currentLang} />
+                      <h4 className="text-sm sm:text-[15px] font-black text-[#0A1B42] font-marathi leading-snug">
+                        {t(hl.title, currentLang)}
+                      </h4>
+                      <p className="text-xs sm:text-[13px] text-[#475569] leading-relaxed">
+                        {t(hl.description, currentLang)}
+                      </p>
+                    </div>
+                    <p className="text-[11px] font-semibold text-[#64748B] pt-2.5 border-t border-[#E2E8F0]">
+                      {t(hl.organizer, currentLang)}
+                    </p>
+                  </motion.article>
+                ))}
+              </div>
+            </motion.div>
+
+            {/* RIGHT 5 COLS: HIGHLIGHTED Aaple Dada · Youth Leadership Spotlight with Cinematic Multilingual 3D Podium Typography */}
+            <aside
+              data-testid="kshitij-dada-side-panel"
+              className="lg:col-span-5 h-full relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#FFFDF5] via-[#FBF3DA] to-[#F3E5BE] text-[#0A1B42] border-2 border-[#D8AD58] shadow-[0_24px_54px_rgba(216,173,88,0.22),0_8px_20px_rgba(56,12,22,0.08)] flex flex-col justify-between gap-4 p-5 sm:p-6"
+            >
+              {/* Top Metallic Gold / Deep Maroon Accent Hairline */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 inset-x-0 h-[5px] bg-gradient-to-r from-[#380C16] via-[#FFD77A] via-50% to-[#380C16]"
+              />
+
+              {/* Highlighted Header Badge & Leader Name */}
+              <div className="relative z-20 text-center space-y-2 pt-1">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 border border-[#D8AD58] shadow-2xs">
+                  <Sparkles className="w-3.5 h-3.5 text-[#E58A19]" />
+                  <p className="text-[11px] font-black tracking-wide text-[#380C16] font-marathi">
+                    {currentLang === 'en'
+                      ? 'Aaple Dada · Youth Leadership'
+                      : currentLang === 'hi'
+                      ? 'आपले दादा · युवा नेतृत्व'
+                      : 'आपले दादा · युवा नेतृत्व'}
+                  </p>
+                </div>
+                <h3 className="text-2xl sm:text-[29px] font-black text-[#0A1B42] font-marathi tracking-normal leading-tight">
+                  {currentLang === 'en'
+                    ? 'Kshitij Thakur (Dada)'
+                    : currentLang === 'hi'
+                    ? 'क्षितिज ठाकुर (दादा)'
+                    : 'क्षितिज ठाकूर (दादा)'}
+                </h3>
+                <div className="w-24 h-[3px] bg-gradient-to-r from-[#380C16] via-[#D8AD58] to-[#380C16] mx-auto rounded-full" />
+              </div>
+
+              {/* Flanking Single-Language Youth Taglines */}
+              <div className="relative z-20 w-full grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-white/92 border border-[#D8AD58]/55 px-3 py-2 text-left shadow-2xs">
+                  <p className="text-xs sm:text-[13px] font-black text-[#0A1B42] font-marathi leading-snug">
+                    {currentLang === 'en'
+                      ? 'Yuva Neta · Voice of Youth'
+                      : currentLang === 'hi'
+                      ? 'युवा नेता · युवाओं की आवाज़'
+                      : 'युवा नेते · युवकांचा नेता'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white/92 border border-[#D8AD58]/55 px-3 py-2 text-right shadow-2xs">
+                  <p className="text-xs sm:text-[13px] font-black text-[#073997] font-marathi leading-snug">
+                    {currentLang === 'en'
+                      ? 'Dedicated to Youth Progress'
+                      : currentLang === 'hi'
+                      ? 'युवाओं के लिए कार्यरत नेता'
+                      : 'युवांसाठी काम करणारा नेता'}
+                  </p>
+                </div>
+              </div>
+
+              {/* PREMIUM CINEMATIC 3D MULTILINGUAL PODIUM STAGE (GSAP ScrollTrigger · Bearded Speaker at a Wooden Podium.png) */}
+              <div className="relative z-10 flex-1 flex items-center">
+                <KshitijPodium3DShowcase currentLang={currentLang} />
+              </div>
+
+              {/* BOTTOM TYPOGRAPHY + KEY YOUTH METRICS + DOSSIER CTA */}
+              <div className="relative z-20 space-y-3 pt-3.5 border-t border-[#D8AD58]/45 text-center">
+                <p className="text-sm sm:text-[15px] font-extrabold text-[#0A1B42] font-marathi leading-snug">
+                  {currentLang === 'en'
+                    ? 'Aaple Dada — Championing Education, Kala-Krida & Youth Empowerment'
+                    : currentLang === 'hi'
+                    ? 'आपले दादा — शिक्षा, कला-क्रीडा और युवा सशक्तिकरण के प्रेरक नेतृत्व'
+                    : 'आपले दादा — शिक्षण, कला-क्रीडा व युवा प्रगतीसाठी अहोरात्र कार्यरत नेतृत्व!'}
+                </p>
+                <p className="text-xs text-[#475569] font-marathi leading-relaxed">
+                  {currentLang === 'en'
+                    ? 'Three-term MLA (132-Nalasopara, 2009–2024) · Patron of regional youth sports, higher education access & civic dialogue.'
+                    : currentLang === 'hi'
+                    ? 'पूर्व तीन बार विधायक (132-नालासोपारा, 2009–2024) · युवाओं के खेल, शिक्षा व संवाद का सशक्त नेतृत्व।'
+                    : 'माजी तीनवेळा आमदार (१३२-नालासोपारा, २००९–२०२४) · तरुणाईचे प्रश्न, क्रीडा व शिक्षणाचा खंबीर आधार.'}
+                </p>
+
+                {/* Highlighted Verified Youth Impact Row */}
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  {[
+                    {
+                      k: currentLang === 'mr' ? '३ वेळा' : currentLang === 'hi' ? '3 बार' : '3 Terms',
+                      v: currentLang === 'mr' ? 'आमदार (०९–२४)' : currentLang === 'hi' ? 'विधायक (09–24)' : 'MLA (09–24)'
+                    },
+                    {
+                      k: '132',
+                      v: currentLang === 'mr' ? 'नालासोपारा' : currentLang === 'hi' ? 'नालासोपारा' : 'Nalasopara'
+                    },
+                    {
+                      k: currentLang === 'mr' ? 'युवा' : currentLang === 'hi' ? 'युवा' : 'Yuva',
+                      v: currentLang === 'mr' ? 'कला-क्रीडा आधार' : currentLang === 'hi' ? 'क्रीडा-शिक्षा' : 'Sports Patron'
+                    }
+                  ].map((item) => (
+                    <div
+                      key={item.k}
+                      className="rounded-xl bg-white/95 border border-[#D8AD58]/50 py-2 px-1.5 shadow-2xs"
+                    >
+                      <p className="text-xs font-black text-[#0A1B42] font-display">{item.k}</p>
+                      <p className="text-[10px] font-semibold text-[#526075] font-marathi truncate">
+                        {item.v}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-1 flex justify-center">
+                  <button
+                    type="button"
+                    data-testid="open-kshitij-dossier-btn"
+                    onClick={() => onNavigate('leadership', 'kshitij-thakur', 'home-work')}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-gradient-to-r from-[#380C16] via-[#4F1320] to-[#380C16] hover:from-[#0A1B42] hover:to-[#073997] text-[#FFD77A] border border-[#D8AD58] text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-all shadow-md"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>
+                      {currentLang === 'mr'
+                        ? 'क्षितिज दादा संपूर्ण चरित्र पहा'
+                        : currentLang === 'hi'
+                        ? 'क्षितिज दादा संपूर्ण परिचय'
+                        : 'Open Kshitij Dada Dossier'}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          {/* 3-COLUMN EQUAL-HEIGHT YOUTH ECOSYSTEM STRIP */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch pt-1">
+            {youthPillars.map((pillar, idx) => {
+              const Icon = pillar.icon;
+              return (
+                <motion.div
+                  key={pillar.title.en}
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: false, amount: 0.2 }}
+                  transition={{ duration: 0.45, delay: idx * 0.07, ease: EASE_OUT_EXPO }}
+                  className="h-full rounded-2xl bg-[#FAF9F5] border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3 hover:border-[#0A1B42]/45 hover:bg-white transition-all"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFF033] ring-1 ring-[#0A1B42]/25 text-[#0A1B42] flex items-center justify-center">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span className="text-[11px] font-mono font-bold text-[#073997] bg-white px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                        {pillar.stat}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-black text-[#0A1B42] font-marathi">
+                      {t(pillar.title, currentLang)}
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-[#475569] leading-relaxed">
+                      {t(pillar.detail, currentLang)}
+                    </p>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+
+          {/* UPGRADED LIGHT-CANVAS VVCMC MUNICIPAL SPORTS MOTION GRAPHIC SHOWCASE (ZERO Blue Background!) */}
+          {activeWorkCategory.separateMunicipalBox && (
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: false, amount: 0.18 }}
+              transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+              className="rounded-3xl bg-[#FAF9F5] text-[#0A1B42] border border-[#0A1B42]/16 overflow-hidden shadow-[0_14px_36px_rgba(10,27,66,0.06)]"
+            >
+              <div
+                aria-hidden="true"
+                className="h-[3px] w-full bg-gradient-to-r from-[#0A1B42] via-[#FFF033] to-[#0A1B42]"
+              />
+              <div className="p-6 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
+                {/* Left 7 Cols: Animated Progress Gauge + Tiered Incentive Motion Bars */}
+                <div className="lg:col-span-7 flex flex-col justify-between gap-5">
+                  <div className="space-y-2">
+                    <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#073997] font-display">
+                      <Trophy className="w-3.5 h-3.5 text-[#D4A000]" />
+                      <span>{t(activeWorkCategory.separateMunicipalBox.authority, currentLang)}</span>
+                    </div>
+                    <h4 className="text-xl sm:text-2xl font-black font-marathi leading-snug text-[#0A1B42]">
+                      {t(activeWorkCategory.separateMunicipalBox.title, currentLang)}
+                    </h4>
+                    <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                      {t(activeWorkCategory.separateMunicipalBox.summary, currentLang)}
+                    </p>
+                  </div>
+
+                  {/* Animated Motion Graphics: Circular 8/12 Progress Ring + Tiered ₹5K-₹40L Bars */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center rounded-2xl bg-white border border-[#E2E8F0] p-4 sm:p-5">
+                    {/* Animated SVG Ring Gauge */}
+                    <div className="sm:col-span-5 flex items-center gap-4">
+                      <div className="relative w-24 h-24 shrink-0">
+                        <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                          <circle
+                            cx="50"
+                            cy="50"
+                            r="40"
+                            fill="none"
+                            stroke="#E2E8F0"
+                            strokeWidth="10"
+                          />
+                          <motion.circle
+                            cx="50"
+                            cy="50"
+                            r="40"
+                            fill="none"
+                            stroke="#0A1B42"
+                            strokeWidth="10"
+                            strokeLinecap="round"
+                            strokeDasharray="251.2"
+                            initial={{ strokeDashoffset: 251.2 }}
+                            whileInView={{ strokeDashoffset: 251.2 * (1 - 8 / 12) }}
+                            viewport={{ once: false, amount: 0.3 }}
+                            transition={{ duration: 1.0, ease: EASE_OUT_EXPO }}
+                          />
+                          <circle
+                            cx="50"
+                            cy="50"
+                            r="31"
+                            fill="none"
+                            stroke="#D4A000"
+                            strokeWidth="2"
+                            strokeDasharray="4 5"
+                          />
+                        </svg>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center">
+                          <span className="text-lg font-black text-[#0A1B42] font-display tabular-nums leading-none">
+                            8/12
+                          </span>
+                          <span className="text-[9px] font-mono font-bold text-[#073997] mt-0.5">
+                            66.7%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-xs font-extrabold text-[#0A1B42] font-marathi">
+                          {currentLang === 'mr' ? 'मनपा मैदाने प्रगती' : 'Municipal Grounds'}
+                        </p>
+                        <p className="text-[11px] text-[#475569]">
+                          <strong className="text-[#0A1B42]">8</strong>{' '}
+                          {currentLang === 'mr' ? 'विकसित' : 'Developed'} ·{' '}
+                          <strong className="text-[#9B7400]">4</strong>{' '}
+                          {currentLang === 'mr' ? 'प्रगतीपथावर' : 'In Progress'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Animated Athlete Incentive Tier Bars */}
+                    <div className="sm:col-span-7 space-y-2 border-t sm:border-t-0 sm:border-l border-[#E2E8F0] pt-3 sm:pt-0 sm:pl-4">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#073997] font-display">
+                        {currentLang === 'mr'
+                          ? 'खेळाडू प्रोत्साहन श्रेणी (₹5K – ₹40L)'
+                          : 'Athlete Incentive Tiers (₹5K – ₹40L)'}
+                      </p>
+                      {incentiveTiers.map((tier, tIdx) => (
+                        <div key={tier.range} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-[#334155] font-marathi">
+                              {t(tier.label, currentLang)}
+                            </span>
+                            <span className="font-mono font-extrabold text-[#0A1B42] tabular-nums">
+                              {tier.range}
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              whileInView={{ width: `${tier.pct}%` }}
+                              viewport={{ once: false, amount: 0.3 }}
+                              transition={{ duration: 0.85, delay: tIdx * 0.08, ease: EASE_OUT_EXPO }}
+                              className="h-full rounded-full bg-gradient-to-r from-[#0A1B42] to-[#D4A000]"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right 5 Cols: Equal-Height Conceptual Illustration + 4 Stat Chips */}
+                <div className="lg:col-span-5 flex flex-col justify-between gap-4">
+                  {activeWorkCategory.separateMunicipalBox.imageSrc && (
+                    <figure className="rounded-2xl overflow-hidden border border-[#E2E8F0] bg-white flex-1 flex flex-col justify-between">
+                      <img
+                        src={activeWorkCategory.separateMunicipalBox.imageSrc}
+                        alt={
+                          activeWorkCategory.separateMunicipalBox.imageCaption
+                            ? t(activeWorkCategory.separateMunicipalBox.imageCaption, currentLang)
+                            : t(activeWorkCategory.separateMunicipalBox.title, currentLang)
+                        }
+                        className="w-full aspect-[16/10] object-cover"
+                        loading="lazy"
+                      />
+                      <figcaption className="px-4 py-2.5 text-[11px] font-medium text-[#526075] border-t border-[#E2E8F0]">
+                        {conceptualTag} · VVCMC Sports Department
+                      </figcaption>
+                    </figure>
+                  )}
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
+                    {activeWorkCategory.separateMunicipalBox.metrics.map((m, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl bg-white border border-[#E2E8F0] px-3 py-2.5 text-center"
+                      >
+                        <p className="text-base sm:text-lg font-black text-[#0A1B42] font-display tabular-nums">
+                          {m.value}
+                        </p>
+                        <p className="text-[10px] font-semibold text-[#526075] leading-tight mt-0.5">
+                          {t(m.label, currentLang)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </div>
+      </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 7. DEVELOPMENT — Centered Animated Header + Light Surya 403 MLD Bar + Equal-Height Cards */}
+      <section id="home-development" className="bva-section scroll-mt-24 bg-[#FAF9F5]">
+        <AmbientMotionBackdrop variant="warm" />
+        <div className="bva-container relative z-10 space-y-7">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? `वसई–विरार पायाभूत विकास · ${DEVELOPMENT_PROJECTS.length} प्रकल्प`
+                : currentLang === 'hi'
+                ? `वसई–विरार बुनियादी ढांचा विकास · ${DEVELOPMENT_PROJECTS.length} परियोजनाएं`
+                : `INFRASTRUCTURE & CIVIC DEVELOPMENT · ${DEVELOPMENT_PROJECTS.length} PROJECTS`
+            }
+            title={
+              currentLang === 'mr'
+                ? 'पाणीपुरवठा, महामार्ग, रुग्णालये व नागरी विकास'
+                : currentLang === 'hi'
+                ? 'जलापूर्ति, राजमार्ग, अस्पताल एवं शहरी विकास'
+                : 'Water Security, Highways, Hospitals & Urban Works'
+            }
+            summary={
+              currentLang === 'mr'
+                ? 'MMRDA ४०३ MLD सूर्य प्रादेशिक पाणीपुरवठा योजना, मुख्य रस्ते, नागरी आरोग्य सुविधा आणि पायाभूत प्रकल्पांचा प्राधिकरण-निहाय प्रमाणित आढावा.'
+                : currentLang === 'hi'
+                ? 'MMRDA 403 MLD सूर्य क्षेत्रीय जलापूर्ति योजना, प्रमुख राजमार्ग, स्वास्थ्य एवं शहरी बुनियादी ढांचे का प्रमाणित अभिलेख।'
+                : 'Verified regional infrastructure dossiers covering the 403 MLD MMRDA Surya Water Scheme, arterial corridors, healthcare, and municipal works with agency attribution.'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => onNavigate('development', 'surya-water-supply', 'home-development')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              <Droplets className="w-4 h-4 text-[#0A1B42]" />
+              <span>{currentLang === 'mr' ? 'सूर्य पाणीप्रकल्प आढावा' : 'Surya Water Dossier'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('development', undefined, 'home-development')}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#0A1B42]/20 text-xs font-extrabold uppercase tracking-wider text-[#0A1B42] cursor-pointer transition-colors"
+            >
+              <span>
+                {currentLang === 'mr'
+                  ? `सर्व ${DEVELOPMENT_PROJECTS.length} प्रकल्प पहा`
+                  : `View All ${DEVELOPMENT_PROJECTS.length} Projects`}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </SectionHeader>
+
+          {/* Light-Canvas Architectural Surya 403 MLD Allocation Bar (ZERO Blue Background!) */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: false, amount: 0.2 }}
+            transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+            className="rounded-3xl bg-white text-[#0A1B42] p-5 sm:p-6 border border-[#0A1B42]/16 shadow-xs space-y-4"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#073997] font-display">
+                  MMRDA SURYA REGIONAL WATER SUPPLY · VERIFIED 403 MLD ALLOCATION
+                </p>
+                <p className="text-lg sm:text-xl font-black mt-0.5 font-marathi text-[#0A1B42]">
+                  {SURYA_ALLOCATION_DATA.vvcmcMld} MLD (VVCMC) + {SURYA_ALLOCATION_DATA.mbmcMld}{' '}
+                  MLD (MBMC) + {SURYA_ALLOCATION_DATA.enRouteVillagesMld} MLD (44 Villages) ={' '}
+                  <span className="text-[#073997] underline decoration-[#FFF033] decoration-4">
+                    {SURYA_ALLOCATION_DATA.totalMld} MLD
+                  </span>
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono font-bold text-[#334155]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#0A1B42]" />
+                  VVCMC {suryaVvcmcPct}%
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#073997]" />
+                  MBMC {suryaMbmcPct}%
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#D4A000]" />
+                  Villages {suryaVillagesPct}%
+                </span>
+              </div>
+            </div>
+
+            <div className="w-full h-3.5 rounded-full bg-[#EAEDF5] overflow-hidden flex p-0.5 gap-0.5">
+              <motion.div
+                initial={{ width: 0 }}
+                whileInView={{ width: `${suryaVvcmcPct}%` }}
+                viewport={{ once: false, amount: 0.3 }}
+                transition={{ duration: 0.85, ease: EASE_OUT_EXPO }}
+                className="bg-[#0A1B42] h-full rounded-l-full"
+              />
+              <motion.div
+                initial={{ width: 0 }}
+                whileInView={{ width: `${suryaMbmcPct}%` }}
+                viewport={{ once: false, amount: 0.3 }}
+                transition={{ duration: 0.85, delay: 0.12, ease: EASE_OUT_EXPO }}
+                className="bg-[#073997] h-full"
+              />
+              <motion.div
+                initial={{ width: 0 }}
+                whileInView={{ width: `${suryaVillagesPct}%` }}
+                viewport={{ once: false, amount: 0.3 }}
+                transition={{ duration: 0.85, delay: 0.24, ease: EASE_OUT_EXPO }}
+                className="bg-[#D4A000] h-full rounded-r-full"
+              />
+            </div>
+          </motion.div>
+
+          {/* Featured Hero Project + Equal-Height 3-Card Highlight Row */}
+          <div className="space-y-5">
+            {DEVELOPMENT_PROJECTS[0] && (
+              <motion.button
+                type="button"
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.18 }}
+                transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+                onClick={() =>
+                  onNavigate('development', DEVELOPMENT_PROJECTS[0].id, 'home-development')
+                }
+                className="group w-full text-left rounded-2xl overflow-hidden border border-[#E2E8F0] hover:border-[#0A1B42]/55 bg-white shadow-xs hover:shadow-[0_18px_40px_rgba(10,27,66,0.09)] transition-all duration-300 grid grid-cols-1 lg:grid-cols-12 items-stretch cursor-pointer"
+              >
+                <div className="lg:col-span-5 relative aspect-square sm:aspect-[4/3] lg:aspect-square overflow-hidden bg-[#FAF9F5] flex items-center justify-center p-2 sm:p-3">
+                  {DEVELOPMENT_PROJECTS[0].imageSrc && (
+                    <img
+                      src={DEVELOPMENT_PROJECTS[0].imageSrc}
+                      data-testid="home-surya-project-image"
+                      alt={t(DEVELOPMENT_PROJECTS[0].imageCaption, currentLang)}
+                      className="w-full h-full object-contain rounded-xl group-hover:scale-[1.02] transition-transform duration-500"
+                      loading="lazy"
+                    />
+                  )}
+                </div>
+
+                <div className="lg:col-span-7 p-6 sm:p-7 flex flex-col justify-between gap-4">
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#073997]">
+                        01 · {t(DEVELOPMENT_PROJECTS[0].sectorLabel, currentLang)}
+                      </span>
+                      <ProjectStatusTag
+                        status={DEVELOPMENT_PROJECTS[0].projectStatus}
+                        lang={currentLang}
+                      />
+                    </div>
+                    <h3 className="text-xl sm:text-2xl font-black text-[#0A1B42] font-marathi leading-snug">
+                      {t(DEVELOPMENT_PROJECTS[0].title, currentLang)}
+                    </h3>
+                    <p className="bva-body-text">
+                      {t(DEVELOPMENT_PROJECTS[0].shortSummary, currentLang)}
+                    </p>
+                  </div>
+                  <div className="pt-3.5 border-t border-[#E2E8F0] flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[#64748B] truncate">
+                      {t(DEVELOPMENT_PROJECTS[0].implementingAuthority, currentLang)}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#073997] shrink-0">
+                      <span>{currentLang === 'mr' ? 'पूर्ण प्रकल्प पहा' : 'Inspect Dossier'}</span>
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </div>
+                </div>
+              </motion.button>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+              {featuredDevProjects.map((proj, idx) => (
+                <motion.button
+                  key={proj.id}
+                  type="button"
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: false, amount: 0.16 }}
+                  transition={{ duration: 0.45, delay: idx * 0.06, ease: EASE_OUT_EXPO }}
+                  onClick={() => onNavigate('development', proj.id, 'home-development')}
+                  className="group h-full text-left rounded-2xl bg-white border border-[#E2E8F0] overflow-hidden flex flex-col justify-between cursor-pointer hover:border-[#0A1B42]/55 hover:shadow-[0_14px_34px_rgba(10,27,66,0.08)] hover:-translate-y-1 transition-all duration-300"
+                >
+                  <div>
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#EAEDF5]">
+                      {proj.imageSrc && (
+                        <img
+                          src={proj.imageSrc}
+                          alt={t(proj.imageCaption, currentLang)}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          loading="lazy"
+                        />
+                      )}
+                    </div>
+
+                    <div className="p-5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#073997]">
+                          0{idx + 2} · {t(proj.sectorLabel, currentLang)}
+                        </span>
+                        <ProjectStatusTag status={proj.projectStatus} lang={currentLang} />
+                      </div>
+                      <h3 className="text-base font-black text-[#0A1B42] font-marathi leading-snug line-clamp-2">
+                        {t(proj.title, currentLang)}
+                      </h3>
+                      <p className="text-xs sm:text-[13px] text-[#526075] leading-relaxed line-clamp-2">
+                        {t(proj.shortSummary, currentLang)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="px-5 py-3 border-t border-[#E2E8F0] bg-[#FCFBF8] flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-[#073997]">
+                    <span className="text-[10px] font-medium text-[#64748B] truncate max-w-[68%] normal-case">
+                      {t(proj.implementingAuthority, currentLang)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 shrink-0 text-[#0A1B42]">
+                      <span>{currentLang === 'mr' ? 'तपशील' : 'Inspect'}</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 8. VISION — Centered Animated Header + VVCMC 2026–27 Budget + Equal-Height 3 Priorities */}
+      <section id="home-vision" className="bva-section scroll-mt-24 bg-white">
+        <AmbientMotionBackdrop variant="crisp" />
+        <div className="bva-container relative z-10 space-y-7">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? `भविष्यदृष्टी · ${FUTURE_PROPOSALS.length} नियोजित प्राधान्ये`
+                : currentLang === 'hi'
+                ? `हमारा दृष्टिकोण · ${FUTURE_PROPOSALS.length} नियोजित प्राथमिकताएं`
+                : `OUR VISION · ${FUTURE_PROPOSALS.length} PLANNED PRIORITIES`
+            }
+            title={
+              currentLang === 'mr'
+                ? 'VVCMC २०२६–२७ अर्थसंकल्प व शाश्वत शहरी नियोजन'
+                : currentLang === 'hi'
+                ? 'VVCMC 2026–27 बजट एवं सतत शहरी रोडमैप'
+                : 'VVCMC 2026–27 Budget & Future Urban Roadmap'
+            }
+            summary={
+              currentLang === 'mr'
+                ? '₹४,२०६.८७ कोटींच्या २०२६–२७ नागरी अर्थसंकल्पातील पायाभूत सुविधा, रुग्णालये, पाणी निचरा, हरित उद्याने व रस्ते आराखड्याचा पारदर्शक स्थिती-निहाय आढावा.'
+                : currentLang === 'hi'
+                ? '₹4,206.87 करोड़ के 2026–27 नगर निगम बजट के अंतर्गत स्वास्थ्य, सड़क, जल निकासी एवं शहरी योजनाओं का पारदर्शी रोडमैप।'
+                : 'Transparently tracks the ₹4,206.87 crore VVCMC 2026–27 civic budget and nine planned urban priorities across healthcare, roads, drainage, parks, and transit.'
+            }
+          />
+
+          {/* Centered Wide Budget Context Card */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: false, amount: 0.2 }}
+            transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+            className="rounded-3xl bg-[#FAF9F5] border border-[#E2E8F0] p-5 sm:p-6 space-y-3.5 shadow-2xs"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] font-display">
+                  VVCMC 2026–27 Civic Budget
+                </p>
+                <p className="text-2xl sm:text-3xl font-black text-[#0A1B42] font-display tabular-nums">
+                  {t(VVCMC_BUDGET_2026_27.totalLabel, currentLang)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('vision', undefined, 'home-vision')}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider cursor-pointer shrink-0 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#0A1B42]" />
+                <span>
+                  {currentLang === 'mr'
+                    ? `सर्व ${FUTURE_PROPOSALS.length} प्राधान्ये`
+                    : `All ${FUTURE_PROPOSALS.length} Priorities`}
+                </span>
+              </button>
+            </div>
+            <div className="w-full h-3 rounded-full bg-[#E2E8F0] overflow-hidden flex">
+              <motion.div
+                initial={{ width: 0 }}
+                whileInView={{ width: `${budgetConstructionPct}%` }}
+                viewport={{ once: false, amount: 0.3 }}
+                transition={{ duration: 0.85, ease: EASE_OUT_EXPO }}
+                className="h-full bg-[#0A1B42]"
+              />
+              <div className="h-full flex-1 bg-[#D4A000]" />
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 text-xs font-semibold text-[#475569]">
+              <span>
+                ■ {t(VVCMC_BUDGET_2026_27.constructionLabel, currentLang)} ({budgetConstructionPct}%)
+              </span>
+              <span>■ Civic Services ({100 - budgetConstructionPct}%)</span>
+            </div>
+          </motion.div>
+
+          {/* Equal-Height 3 Flagship Future Priorities */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+            {featuredVisionProposals.map((prop, idx) => (
+              <motion.button
+                key={prop.id}
+                type="button"
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.16 }}
+                transition={{ duration: 0.45, delay: idx * 0.06, ease: EASE_OUT_EXPO }}
+                onClick={() => onNavigate('vision', undefined, 'home-vision')}
+                className="group h-full text-left rounded-2xl bg-[#FAF9F5] hover:bg-white border border-[#E2E8F0] overflow-hidden flex flex-col justify-between hover:border-[#0A1B42]/55 hover:shadow-[0_14px_34px_rgba(10,27,66,0.08)] hover:-translate-y-1 transition-all duration-300 cursor-pointer"
+              >
+                <div>
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#EAEDF5]">
+                    {prop.imageSrc && (
+                      <img
+                        src={prop.imageSrc}
+                        alt={
+                          prop.imageCaption
+                            ? t(prop.imageCaption, currentLang)
+                            : t(prop.title, currentLang)
+                        }
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        loading="lazy"
+                      />
+                    )}
+                  </div>
+
+                  <div className="p-5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[10px] font-bold text-[#073997] uppercase tracking-wider">
+                        0{idx + 1} · {t(prop.pillarLabel, currentLang)}
+                      </span>
+                      <ProjectStatusTag status={prop.status} lang={currentLang} />
+                    </div>
+                    <h3 className="text-base font-black text-[#0A1B42] font-marathi leading-snug line-clamp-2">
+                      {t(prop.title, currentLang)}
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-[#526075] leading-relaxed line-clamp-2">
+                      {t(prop.description, currentLang)}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="px-5 py-3 text-[11px] font-medium text-[#64748B] bg-white border-t border-[#E2E8F0] truncate">
+                  {t(prop.authority, currentLang)}
+                </p>
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 9. ELECTIONS — LUMINOUS LIGHT CANVAS (ZERO Blue Background!) + #FFF033 & Dark-Blue Bordered 3D Whistle + Equal-Height Mandate Cards */}
+      <section id="home-elections" className="bva-section scroll-mt-24 bg-[#FAF9F5] text-[#0A1B42]">
+        <AmbientMotionBackdrop variant="warm" />
+        <div className="bva-container relative z-10 space-y-9">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? 'लोकशाही जनादेश · निवडणूक चिन्ह: शिट्टी (3D)'
+                : currentLang === 'hi'
+                ? 'लोकतांत्रिक जनादेश · चुनाव चिन्ह: सीटी (3D)'
+                : 'ELECTORAL MANDATE & PARTY SYMBOL · 3D WHISTLE'
+            }
+            title={
+              currentLang === 'mr'
+                ? 'वसई–विरार महापालिका व प्रादेशिक जनादेश'
+                : currentLang === 'hi'
+                ? 'वसई–विरार नगर निगम एवं क्षेत्रीय जनादेश'
+                : 'Civic Mandates & Verified Electoral Archive'
+            }
+            summary={
+              currentLang === 'mr'
+                ? 'शिट्टी (Whistle) या ओळख चिन्हावर लढवलेल्या सर्व प्रमुख महापालिका व प्रादेशिक निवडणुकांचा प्रमाणित आढावा. गडद पिवळ्या व गडद निळ्या किनारीच्या ३डी शिट्टीवर क्लिक करा किंवा फिरवून पहा.'
+                : currentLang === 'hi'
+                ? 'सीटी (Whistle) चुनाव चिन्ह के साथ वसई–विरार नगर निगम व क्षेत्रीय चुनावों का प्रमाणित अभिलेख। गहरे पीले रंग व नीली किनारी वाली 3D सीटी पर क्लिक करें या घुमाकर देखें।'
+                : 'Verified civic mandates anchored by the iconic BVA Whistle symbol. Click the Dark Yellow & Dark-Blue bordered 3D Whistle to celebrate or drag to inspect all angles.'
+            }
+          />
+
+          {/* Equal-Height 12-Col Feature Card: Left Electoral Summary + Right 3D Whistle Stage */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: false, amount: 0.2 }}
+              transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+              className="lg:col-span-7 h-full rounded-3xl bg-white border border-[#E2E8F0] p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-xs"
+            >
+              <div className="space-y-4">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#FEFCE8] border border-[#0A1B42]/20 text-[11px] font-mono font-bold text-[#0A1B42]">
+                  <Landmark className="w-3.5 h-3.5 text-[#073997]" />
+                  <span>ECI REGISTERED · 6 MARCH 2007 · SYMBOL: WHISTLE (शिट्टी)</span>
+                </span>
+
+                <h3 className="text-2xl sm:text-3xl font-black text-[#0A1B42] font-marathi leading-snug">
+                  {currentLang === 'mr'
+                    ? 'जानेवारी २०२६ VVCMC महापालिका निवडणुकीत ७१ / ११५ जागांसह निर्णायक बहुमत'
+                    : currentLang === 'hi'
+                    ? 'जनवरी 2026 VVCMC नगर निगम चुनाव में 71 / 115 सीटों के साथ निर्णायक बहुमत'
+                    : 'Decisive 71 / 115 Seat Majority in the January 2026 VVCMC Municipal Election'}
+                </h3>
+
+                <p className="bva-body-text">
+                  {currentLang === 'mr'
+                    ? '२०१५ मधील १०६/११५ जागांचा ऐतिहासिक महापालिका जनादेश, २०१९ मधील तीन विधानसभा जागा आणि जानेवारी २०२६ मधील ७१/११५ जागांचे बहुमत—सर्व अधिकृत निवडणूक आयोगाच्या नोंदींसह संकलित.'
+                    : currentLang === 'hi'
+                    ? '2015 का 106/115 सीटों का नगर निगम जनादेश, 2019 की 3 विधानसभा सीटें और जनवरी 2026 का 71/115 बहुमत—सभी आधिकारिक निर्वाचन अभिलेखों सहित।'
+                    : 'Documenting verified municipal and assembly milestones from the 2015 VVCMC sweep (106/115), 2019 three-seat Assembly victory, through the January 2026 municipal majority (71/115).'}
+                </p>
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('elections', undefined, 'home-elections')}
+                  className="inline-flex items-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/30 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
+                >
+                  <Landmark className="w-4 h-4" />
+                  <span>
+                    {currentLang === 'mr'
+                      ? 'संपूर्ण निवडणूक अभिलेख (२००७–२०२६)'
+                      : currentLang === 'hi'
+                      ? 'संपूर्ण चुनाव अभिलेख (2007–2026)'
+                      : 'Open Complete Electoral Archive'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </motion.div>
+
+            {/* Rebuilt Dark Yellow (#D4A000) + Dark-Blue (#0A1B42) Fine-Line Bordered 3D Whistle on Luminous Studio Stage */}
+            <div className="lg:col-span-5 h-full rounded-3xl bg-gradient-to-b from-white via-[#FFFDF2] to-[#F7F3E3] border-2 border-[#0A1B42]/16 p-4 sm:p-6 relative flex flex-col items-center justify-center overflow-visible shadow-xs">
+              <div
+                aria-hidden="true"
+                className="bva-halo-breathe pointer-events-none absolute w-[250px] h-[250px] sm:w-[320px] sm:h-[320px] rounded-full"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(212, 160, 0, 0.28) 0%, rgba(10, 27, 66, 0.08) 55%, transparent 74%)'
+                }}
+              />
+              <Whistle3DCanvas lang={currentLang} variant="about" />
+              <p className="relative z-10 text-[11px] font-mono font-bold text-[#0A1B42]/80 text-center mt-1">
+                {currentLang === 'mr'
+                  ? '३डी शिट्टी फिरवा किंवा क्लिक करा · गडद पिवळा + गडद निळी किनार'
+                  : 'Drag to inspect 360° or click to celebrate · Dark Yellow & Blue Border'}
+              </p>
+            </div>
+          </div>
+
+          {/* Unified Equal-Height 3-Column Electoral Mandate Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+            {homeElectionSeries.map((series, idx) => {
+              const pct =
+                series.totalSeats > 0
+                  ? Math.round((series.bvaSeats / series.totalSeats) * 100)
+                  : 0;
+              return (
+                <motion.button
+                  key={`${series.body}-${series.year}`}
+                  type="button"
+                  onClick={() => onNavigate('elections', undefined, 'home-elections')}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: false, amount: 0.2 }}
+                  transition={{ duration: 0.45, delay: idx * 0.08, ease: EASE_OUT_EXPO }}
+                  className="h-full text-left rounded-2xl bg-white hover:bg-[#FFFDF5] border border-[#E2E8F0] hover:border-[#0A1B42]/55 p-6 flex flex-col justify-between gap-3.5 transition-all cursor-pointer shadow-2xs"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#073997] font-display">
+                        {t(series.label, currentLang)}
+                      </span>
+                      <span className="text-3xl font-black text-[#0A1B42] font-display tabular-nums">
+                        {series.bvaSeats}/{series.totalSeats}
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        whileInView={{ width: `${pct}%` }}
+                        viewport={{ once: false, amount: 0.3 }}
+                        transition={{ duration: 0.85, delay: idx * 0.08, ease: EASE_OUT_EXPO }}
+                        className="h-full rounded-full bg-gradient-to-r from-[#0A1B42] via-[#073997] to-[#D4A000]"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs sm:text-[13px] text-[#475569] leading-relaxed">
+                    {t(series.note, currentLang)}
+                  </p>
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 10. EXPLORE VASAI–VIRAR — Centered Animated Header + Interactive Google Maps Explorer */}
+      <section id="home-explore" className="bva-section scroll-mt-24 bg-white">
+        <AmbientMotionBackdrop variant="crisp" />
+        <div className="bva-container relative z-10 space-y-7">
+          <SectionHeader
+            eyebrow={
+              currentLang === 'mr'
+                ? `वसई–विरार पर्यटन व वारसा शोधक · ${VASAI_VIRAR_DESTINATIONS.length} स्थळे · GOOGLE MAPS`
+                : currentLang === 'hi'
+                ? `वसई–विरार पर्यटन एवं विरासत खोज · ${VASAI_VIRAR_DESTINATIONS.length} स्थल · GOOGLE MAPS`
+                : `DISCOVER VASAI–VIRAR · ${VASAI_VIRAR_DESTINATIONS.length} DESTINATIONS · GOOGLE MAPS`
+            }
+            title={
+              currentLang === 'mr'
+                ? 'मंदिरे, समुद्रकिनारे, ऐतिहासिक किल्ले, निसर्ग व धबधबे'
+                : currentLang === 'hi'
+                ? 'मंदिर, समुद्र तट, ऐतिहासिक किले, प्रकृति और झरने'
+                : 'Explore Temples, Coastal Forts, Beaches & Wildlife'
+            }
+            summary={
+              currentLang === 'mr'
+                ? 'जीवदानी देवी मंदिर, वसई व अर्नाळा किल्ले, तुंगारेश्वर वन्यजीव अभयारण्य आणि निसर्गसंपन्न समुद्रकिनाऱ्यांचा थेट Google Maps सह सविस्तर शोधक.'
+                : currentLang === 'hi'
+                ? 'जीवदानी माता मंदिर, वसई व अर्नाला किले, तुंगारेश्वर अभयारण्य और समुद्र तटों का इंटरैक्टिव Google Maps एक्सप्लोरर।'
+                : 'Browse 47+ verified temples, Portuguese-Maratha coastal forts, Arabian Sea beaches, and Tungareshwar wildlife trails synchronized live with Google Maps.'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => onNavigate('explore', undefined, 'home-explore')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              <span>
+                {currentLang === 'mr'
+                  ? 'पूर्ण पर्यटन नकाशा उघडा'
+                  : currentLang === 'hi'
+                  ? 'पूर्ण पर्यटन मानचित्र खोलें'
+                  : 'Open Full-Screen Explorer'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </SectionHeader>
+
+          <DiscoverVasaiVirarExplorer
+            currentLang={currentLang}
+            mode="embedded"
+            onOpenFullPage={() => onNavigate('explore', undefined, 'home-explore')}
+          />
+        </div>
+      </section>
+    </div>
+  );
+};

@@ -1,0 +1,71 @@
+# BVA Portal — Automated Image Audit & Zero-Global-Duplication Ledger
+
+Generated: `2026-11-24T21:27:39.548Z`
+Registered Canonical Assets: **48**
+Verified Regional / Institutional / Tourism Photos (`/images/verified/*`): **28**
+Conceptual Editorial Illustrations (`/images/conceptual/*`): **16**
+Authentic Leadership Portraits: **8**
+Audit Status: **PASS — 0 DUPLICATES, 0 VIOLATIONS**
+
+## Policy Enforced
+- **One Visual Asset = One Unique Website Placement** across all views, data dossiers, timeline cards, work chapters, infrastructure projects, vision proposals, and tourism destinations.
+- Brand identity assets (BVA emblem, 3D whistle symbol, UI icons) and typographic statutory publication cover facsimiles are exempt from photographic repetition rules.
+- Official leadership portraits (`hitendra_thakur.png`, `kshitij_thakur.png`, `rajesh_patil_clean.png`) are scoped exclusively to Leadership profile framing (`LeaderPortraitFrame`) and are never duplicated elsewhere.
+- Joint hero portrait (`bva_leaders_clean.png`) is used exclusively in the Homepage Hero (`src/components/Hero.tsx`).
+- Every conceptual architectural/editorial illustration (`/images/conceptual/*`) is rendered with an explicit localized `"Conceptual Illustration"` label and honest attribution so proposed or historical scenes are never misrepresented as real photographs.
+
+## Detected Issues
+- None. Zero exact SHA-256 duplicates, zero perceptual dHash near-duplicates (Hamming <= 4), zero duplicate source URLs, zero repeated code references, zero orphan files, and zero low-resolution images.
+
+## Complete Verified & Conceptual Asset Registry
+
+| Asset ID | File | Dimensions | SHA-256 (short) | Perceptual dHash | Assigned Section / Placement | Status | Code Reference | License |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `BVA-LDR-001` | `/bva_leaders_clean.png` | 1431×1099 | `ed996f0ac04f` | `245d4d9dd4b8396a` | Hero · `hero-joint-leadership` | official-leadership-asset | src/components/Hero.tsx | Provided editorial leadership portrait for BVA portal concept |
+| `BVA-LDR-002` | `/hitendra_thakur.png` | 1298×1212 | `2119404df009` | `30706ec64e8c0050` | Leadership · `leader-card-hitendra-thakur` | official-leadership-asset | Registry / Leader Frame | Provided editorial leadership portrait |
+| `BVA-LDR-003` | `/kshitij_thakur.png` | 1053×1493 | `d31fa704d771` | `78b20eceec99cbcf` | Leadership · `leader-card-kshitij-thakur` | official-leadership-asset | Registry / Leader Frame | Provided editorial leadership portrait |
+| `BVA-LDR-004` | `/rajesh_patil_clean.png` | 1241×1268 | `fae915d80e2a` | `7474b40e8de1880e` | Leadership · `leader-card-rajesh-patil` | official-leadership-asset | Registry / Leader Frame | Provided editorial leadership portrait |
+| `BVA-LDR-005` | `/images/verified/bva_golden_emblem_kshitij.png` | 1254×1254 | `22da2061f04b` | `c74cc8e8cccc928a` | About · `home-about-golden-emblem-crest` | official-leadership-asset | src/views/HomeView.tsx:284 | Provided official leadership & golden emblem graphic for BVA portal |
+| `BVA-LDR-006` | `/images/verified/aaple_appa_political_poster.png` | 1086×1448 | `5b02ad7d4a84` | `a9ae86ff6757d6fc` | About · `home-about-aaple-appa-poster` | official-leadership-asset | src/views/HomeView.tsx:424 | Provided official leadership poster graphic for BVA portal |
+| `BVA-LDR-007` | `/images/verified/kshitij_dada_podium_full.png` | 1024×1536 | `b6d3495b265c` | `908cc0809374bc7c` | HomeWork · `home-work-kshitij-dada-3d-podium` | official-leadership-asset | src/components/KshitijPodium3DShowcase.tsx:407 | Provided official leadership full-length podium cutout for BVA portal 3D typography showcase |
+| `BVA-REG-001` | `/images/verified/vasai_coast.jpg` | 1280×853 | `091a5b024d37` | `0d1c1c1d190ef7c6` | AboutHistory · `about-history-regional-identity` | verified-exact | src/views/AboutHistoryView.tsx:148 | CC BY-SA 2.0 |
+| `BVA-HIS-001` | `/images/conceptual/timeline_1990s_roots.jpg` | 1376×768 | `ff0555d36a96` | `43c1c4cec6d2d82c` | AboutHistory · `timeline-1990s-grassroots` | conceptual-illustration | src/data/dossier/partyAndHistory.ts:101 | Original conceptual editorial illustration (labeled clearly) |
+| `BVA-HIS-002` | `/images/conceptual/timeline_2007_registration.jpg` | 1376×768 | `67a362eabe58` | `c88c97674f3f9dc9` | AboutHistory · `timeline-eci-registration-2007` | conceptual-illustration | src/data/dossier/partyAndHistory.ts:132 | Original conceptual editorial illustration (labeled clearly) |
+| `BVA-HIS-003` | `/images/conceptual/timeline_2013_employment.jpg` | 1376×768 | `3ea8d7e9d995` | `351353494d47281b` | AboutHistory · `timeline-employment-2013` | conceptual-illustration | src/data/dossier/partyAndHistory.ts:163 | Original conceptual editorial illustration (labeled clearly) |
+| `BVA-REG-002` | `/images/verified/vasai_road_station.jpg` | 1280×960 | `facebcac28ad` | `73cac830b0d33070` | AboutHistory · `timeline-vvcmc-2009` | verified-exact | src/data/dossier/partyAndHistory.ts:199 | CC0 Public Domain |
+| `BVA-REG-003` | `/images/verified/nalasopara_station.jpg` | 1280×960 | `441f49700219` | `d2f28d2663e1c0c8` | AboutHistory · `timeline-assembly-2019` | verified-exact | src/data/dossier/partyAndHistory.ts:229 | CC BY-SA 3.0 |
+| `BVA-HIS-005` | `/images/conceptual/timeline_2026_civic_mandate.jpg` | 1376×768 | `cf1db70555f1` | `73541d7c3cb6b025` | AboutHistory · `timeline-vvcmc-2026` | conceptual-illustration | src/data/dossier/partyAndHistory.ts:264 | Original conceptual editorial illustration (labeled clearly) |
+| `BVA-WRK-001` | `/images/verified/viva_college_virar.png` | 960×350 | `bc3860c5361f` | `01c060332b322bf0` | Work · `work-education-viva-campus` | verified-exact | src/data/dossier/workDossier.ts:26 | Official public institutional campus photograph (attributed to VIVA Thakur Charitable Trust) |
+| `BVA-WRK-002` | `/images/verified/international_sports_complex_poster.png` | 1205×1306 | `effe2c8b3cff` | `d46ad1928e715752` | Work · `work-sports-kala-krida` | official-leadership-asset | src/data/dossier/workDossier.ts:179 | Provided official sports infrastructure vision poster for BVA portal |
+| `BVA-WRK-003` | `/images/conceptual/vvcmc_sports_ground_concept.jpg` | 1376×768 | `088bff0b7cac` | `76f01a78fce8a8fc` | Work · `work-sports-vvcmc-municipal-box` | conceptual-illustration | src/data/dossier/workDossier.ts:324 | Original conceptual editorial illustration (credited clearly to VVCMC municipal civic facilities) |
+| `BVA-DEV-001` | `/images/verified/surya_regional_water_supply_project.png` | 1266×1242 | `208e080c44d7` | `97b2468ee493a6dc` | Development · `dev-surya-water` | verified-exact | src/data/dossier/developmentDossier.ts:86 | Provided regional water infrastructure graphic for BVA Development Dossier |
+| `BVA-DEV-008` | `/images/verified/surya_aerial_treatment_plant.png` | 1668×943 | `6867837ebe86` | `f39a68e49e4a4924` | Development · `dev-surya-aerial-stage-viewer` | verified-exact | src/components/three/SuryaWater3D.tsx:145 | Provided high-resolution aerial water treatment plant landscape for interactive stage viewer |
+| `BVA-DEV-002` | `/images/conceptual/dev_flyover_roads_concept.jpg` | 1376×768 | `e8e0553eb243` | `fce1836d5a3a7a53` | Development · `dev-flyovers-roads` | conceptual-illustration | src/data/dossier/developmentDossier.ts:157 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-DEV-003` | `/images/conceptual/dev_achole_hospital_concept.jpg` | 1376×768 | `8760ed14dc78` | `10060e8e9cb8ace6` | Development · `dev-achole-hospital` | conceptual-illustration | src/data/dossier/developmentDossier.ts:228 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-DEV-004` | `/images/conceptual/dev_civic_parks_concept.jpg` | 1376×768 | `c258ff4d9f53` | `c0c89097821c0c0e` | Development · `dev-civic-parks` | conceptual-illustration | src/data/dossier/developmentDossier.ts:299 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-DEV-005` | `/images/conceptual/dev_solar_utilities_concept.jpg` | 1376×768 | `095d4235441e` | `0580cca3a1c992c4` | Development · `dev-solar-utilities` | conceptual-illustration | src/data/dossier/developmentDossier.ts:370 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-DEV-006` | `/images/verified/vasai_skywalk.jpg` | 800×533 | `35570a3cfc0d` | `4b4b644870e1d426` | Development · `dev-vvcmc-governance` | verified-exact | src/data/dossier/developmentDossier.ts:441 | CC BY-SA 4.0 |
+| `BVA-DEV-007` | `/images/verified/virar_monsoon_rain.jpg` | 1280×960 | `78ac20004fed` | `c8b43b7bdcd0cdd9` | Development · `dev-monsoon-drainage` | verified-exact | src/data/dossier/developmentDossier.ts:512 | CC BY-SA 3.0 |
+| `BVA-VIS-001` | `/images/conceptual/vision_water_reservoir.jpg` | 1376×768 | `d73a67d79715` | `70048485d0c444da` | Vision · `vision-water-expansion` | conceptual-illustration | src/data/dossier/visionAndElections.ts:52 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-VIS-002` | `/images/verified/maharashtra_highway.jpg` | 1280×960 | `9f6465a63e67` | `9838f069eccc4e8b` | Vision · `vision-roads-72km` | illustrative-regional | src/data/dossier/visionAndElections.ts:86 | CC BY-SA 4.0 |
+| `BVA-VIS-003` | `/images/conceptual/vision_arogyavardhini_health.jpg` | 1376×768 | `7a60564c1074` | `c1f4764bce4f186a` | Vision · `vision-arogyavardhini-health` | conceptual-illustration | src/data/dossier/visionAndElections.ts:120 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-VIS-004` | `/images/conceptual/vision_underground_drainage.jpg` | 1376×768 | `3504039774a8` | `74390f0f2d511796` | Vision · `vision-underground-drainage` | conceptual-illustration | src/data/dossier/visionAndElections.ts:149 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-VIS-005` | `/images/conceptual/vision_sports_complex.jpg` | 1376×768 | `dcfe104d7815` | `0020819b9be6c4cc` | Vision · `vision-sports-complex` | conceptual-illustration | src/data/dossier/visionAndElections.ts:178 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-VIS-006` | `/images/conceptual/vision_divyang_solar_park.jpg` | 1376×768 | `8fad64732af0` | `c8e0ccc296cc6061` | Vision · `vision-divyang-solar-park` | conceptual-illustration | src/data/dossier/visionAndElections.ts:207 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-VIS-007` | `/images/conceptual/vision_university_campus.jpg` | 1376×768 | `9e00e95f9d32` | `f4703a9ed4bd5061` | Vision · `vision-university-campus` | conceptual-illustration | src/data/dossier/visionAndElections.ts:236 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-VIS-008` | `/images/conceptual/vision_ring_road_urban.jpg` | 1376×768 | `fc97e2b9bf3a` | `fefedeced0e4c89a` | Vision · `vision-ring-road-urban` | conceptual-illustration | src/data/dossier/visionAndElections.ts:265 | Original conceptual architectural illustration (labeled clearly) |
+| `BVA-VIS-009` | `/images/verified/vasai_creek_bridge.jpg` | 1280×2276 | `e420abbf62e8` | `fc1cfc7e92ff2fda` | Vision · `vision-transport-corridor` | verified-exact | src/data/dossier/visionAndElections.ts:294 | CC BY-SA 4.0 |
+| `BVA-TRM-001` | `/images/verified/jivdani_virar.jpg` | 1280×718 | `c9af35aa78ee` | `82c0882862e6e416` | ExploreTourism · `dest-jivdani-mata-temple` | verified-exact | src/data/destinations.ts:129 | CC BY-SA 4.0 |
+| `BVA-TRM-002` | `/images/verified/tungareshwar_temple.jpg` | 1280×960 | `8e4c48775d13` | `c4c4c6c333318131` | ExploreTourism · `dest-tungareshwar-temple` | verified-exact | src/data/destinations.ts:165 | CC BY-SA 4.0 |
+| `BVA-TRM-003` | `/images/verified/tungareshwar_vasai.jpg` | 1280×960 | `73e710eac0cf` | `d39393d34848d8d8` | ExploreTourism · `dest-tungareshwar-sanctuary` | verified-exact | src/data/destinations.ts:995 | CC BY-SA 4.0 |
+| `BVA-TRM-004` | `/images/verified/vasai_fort.jpg` | 1280×853 | `b2146d243a38` | `38fc7e6f6f2f8bdb` | ExploreTourism · `dest-vasai-fort` | verified-exact | src/data/destinations.ts:752 | CC BY-SA 4.0 |
+| `BVA-TRM-005` | `/images/verified/vasai_fort_arch.jpg` | 1280×1707 | `76064892f6e8` | `9d1e0f0f0b01b318` | ExploreTourism · `dest-vasai-fort-churches` | verified-exact | src/data/destinations.ts:899 | CC BY-SA 3.0 |
+| `BVA-TRM-006` | `/images/verified/arnala_fort.jpg` | 1280×1707 | `385aa02a3bb0` | `cc1364e062e0ecd0` | ExploreTourism · `dest-arnala-fort` | verified-exact | src/data/destinations.ts:801 | CC BY-SA 4.0 |
+| `BVA-TRM-007` | `/images/verified/sopara_stupa.jpg` | 1280×960 | `128e2ae93d26` | `37887031d8360308` | ExploreTourism · `dest-sopara-stupa` | verified-exact | src/data/destinations.ts:850 | CC BY-SA 4.0 |
+| `BVA-TRM-008` | `/images/verified/arnala_beach.jpg` | 1280×960 | `e5dcc69a58cb` | `8081e0c88080800c` | ExploreTourism · `dest-arnala-beach` | verified-exact | src/data/destinations.ts:538 | CC BY-SA 4.0 |
+| `BVA-TRM-009` | `/images/verified/rajodi_beach.jpg` | 1280×1280 | `197725297f49` | `f8f8f8f8f8f09000` | ExploreTourism · `dest-rajodi-beach` | verified-exact | src/data/destinations.ts:570 | CC BY-SA 4.0 |
+| `BVA-TRM-010` | `/images/verified/kelva_beach.jpg` | 1280×720 | `43be58609b7d` | `010400033f191901` | ExploreTourism · `dest-kelva-beach` | verified-exact | src/data/destinations.ts:1455 | CC BY-SA 4.0 |
+| `BVA-TRM-011` | `/images/verified/vajreshwari_temple.jpg` | 1280×1707 | `2fd065848431` | `80c8d99db66679d9` | ExploreTourism · `dest-vajreshwari-temple` | verified-exact | src/data/destinations.ts:1393 | CC BY 3.0 |
+| `BVA-TRM-012` | `/images/verified/st_gonsalo_church_vasai.jpg` | 1280×918 | `0aa3295715e3` | `0e6c69293925272a` | ExploreTourism · `dest-st-gonsalo-garcia-vasai` | verified-exact | src/data/destinations.ts:473 | CC BY-SA 4.0 |
+| `BVA-TRM-013` | `/images/verified/vasai_citadel_entrance.jpg` | 1280×853 | `0c657c819fe0` | `f8c8cdcfd63469e4` | ExploreTourism · `dest-chimaji-appa-memorial` | verified-exact | src/data/destinations.ts:930 | CC BY-SA 4.0 |
+| `BVA-TRM-014` | `/images/verified/shirgaon_fort.jpg` | 1280×853 | `338854b24ec8` | `f0c8c95103920410` | ExploreTourism · `dest-shirgaon-fort` | verified-exact | src/data/destinations.ts:1487 | CC BY-SA 2.0 |

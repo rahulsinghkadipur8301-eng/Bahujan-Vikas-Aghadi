@@ -1,28 +1,60 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
+import { ArrowLeft } from 'lucide-react';
+
+gsap.registerPlugin(ScrollTrigger);
 import { ScrollProgress } from './components/ScrollProgress';
 import { Navbar } from './components/Navbar';
-import { Hero } from './components/Hero';
-import { AboutSection } from './components/AboutSection';
-import { LeadershipSection } from './components/LeadershipSection';
-import { InteractiveTimelineSection } from './components/InteractiveTimelineSection';
-import { ConstituencyMap } from './components/ConstituencyMap';
-import { InitiativesSection } from './components/InitiativesSection';
-import { NewsContactSection } from './components/NewsContactSection';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { HomeView } from './views/HomeView';
+import { AboutHistoryView } from './views/AboutHistoryView';
+import { LeadershipOrgView } from './views/LeadershipOrgView';
+import { WorkView } from './views/WorkView';
+import { DevelopmentView } from './views/DevelopmentView';
+import { VisionView } from './views/VisionView';
+import { ElectionsView } from './views/ElectionsView';
+import { NewsMediaPubsView } from './views/NewsMediaPubsView';
+import { ExploreRegionView } from './views/ExploreRegionView';
+import { ContactView } from './views/ContactView';
+import { JansamparkKaryalayView } from './views/JansamparkKaryalayView';
+import { Lang, RouteId } from './data/dossier/types';
+import {
+  HOME_SECTION_LABELS,
+  NavigationHistoryEntry,
+  buildHashFromRoute,
+  createHistoryReturnEntry,
+  isHomeSectionId,
+  parseRouteFromLocation
+} from './utils/dossierRules';
+import {
+  HOME_SECTION_ANCHORS,
+  detectActiveHomeSection,
+  getHomeSectionIdForRoute
+} from './utils/scrollSpyRules';
 
-// Secondary Modals & Workflows (Preserving verified databases without cluttering the homepage)
-import { MemberProfileModal } from './components/MemberProfileModal';
-import { MemberDirectoryModal } from './components/MemberDirectoryModal';
-import { EditorialCorrectionsModal } from './components/EditorialCorrectionsModal';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { AdminCMSModal } from './components/AdminCMSModal';
-import { DocumentsModal } from './components/DocumentsModal';
-import { MemberProfile, ALL_MEMBERS_DATA } from './data/membersData';
+const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
+  home: { mr: 'मुख्यपृष्ठ', en: 'Home', hi: 'मुखपृष्ठ' },
+  about: { mr: 'बविआ विषयी', en: 'About BVA', hi: 'बविआ परिचय' },
+  leadership: { mr: 'नेतृत्व', en: 'Leadership', hi: 'नेतृत्व' },
+  organisation: { mr: 'संघटना', en: 'Organisation', hi: 'संगठन' },
+  'jansampark-karyalay': { mr: 'जनसंपर्क कार्यालय', en: 'Jansampark Karyalay', hi: 'जनसंपर्क कार्यालय' },
+  work: { mr: 'शिक्षण व कला-क्रीडा', en: 'Education & Kala-Krida', hi: 'शिक्षा एवं कला-क्रीडा' },
+  development: { mr: 'विकास', en: 'Development', hi: 'विकास' },
+  vision: { mr: 'भविष्यदृष्टी', en: 'Vision', hi: 'दृष्टिकोण' },
+  elections: { mr: 'निवडणुका', en: 'Elections', hi: 'चुनाव' },
+  news: { mr: 'बातम्या', en: 'News', hi: 'समाचार' },
+  media: { mr: 'माध्यम संग्रह', en: 'Media', hi: 'मीडिया' },
+  publications: { mr: 'प्रकाशने', en: 'Publications', hi: 'प्रकाशन' },
+  explore: { mr: 'वसई–विरार पर्यटन नकाशा', en: 'Explore Vasai–Virar', hi: 'वसई–विरार पर्यटन मानचित्र' },
+  contact: { mr: 'संपर्क', en: 'Contact', hi: 'संपर्क' }
+};
 
 export default function App() {
-  const [currentLang, setCurrentLang] = useState<'mr' | 'en' | 'hi'>(() => {
+  const [currentLang, setCurrentLang] = useState<Lang>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('bva_lang_pref');
       if (saved === 'mr' || saved === 'en' || saved === 'hi') return saved;
@@ -30,250 +62,484 @@ export default function App() {
     return 'mr';
   });
 
-  const [activeSection, setActiveSection] = useState('hero');
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [isCorrectionsOpen, setIsCorrectionsOpen] = useState(false);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
-  const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
-  const [selectedMember, setSelectedMember] = useState<MemberProfile | null>(null);
+  const initialParsed =
+    typeof window !== 'undefined'
+      ? parseRouteFromLocation(window.location.pathname, window.location.hash)
+      : { route: 'home' as RouteId };
+
+  const [navState, setNavState] = useState<{ route: RouteId; subTab?: string }>({
+    route: initialParsed.route,
+    subTab: initialParsed.subTab
+  });
+
+  // Tracks whichever homepage section is currently in view so the navbar & mobile bottom bar highlight accurately
+  const [activeHomeSection, setActiveHomeSection] = useState<RouteId>('home');
+  const pendingScrollSectionRef = useRef<string | null>(initialParsed.sectionId || null);
+  const pendingScrollYRef = useRef<number | null>(null);
+
+  // History stack storing exact previous page + sub-section anchor + scrollY for true sub-section Back restoration
+  const [routeHistory, setRouteHistory] = useState<NavigationHistoryEntry[]>([]);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const lenisRef = useRef<Lenis | null>(null);
 
-  // Initialize best-in-class Lenis smooth scroll engine
+  // Listen for Google Maps Platform Demo Key quota exhaustion events
   useEffect(() => {
-    // Respect user's prefers-reduced-motion preference
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) return;
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
+
+  // Sync HTML lang attribute for accessibility and Marathi-first default
+  useEffect(() => {
+    document.documentElement.lang = currentLang;
+  }, [currentLang]);
+
+  // Lightweight smooth scrolling via Lenis on desktop wheel (native momentum scrolling preserved on iOS/Android touch)
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    if (prefersReduced || isCoarsePointer) return;
 
     const lenis = new Lenis({
-      duration: 1.25,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // Apple-grade exponential ease-out
+      duration: 0.9,
+      easing: (x) => Math.min(1, 1.001 - Math.pow(2, -10 * x)),
       orientation: 'vertical',
       gestureOrientation: 'vertical',
       smoothWheel: true,
-      wheelMultiplier: 1.05,
-      touchMultiplier: 1.2,
-      infinite: false
+      wheelMultiplier: 1.0
     });
-
     lenisRef.current = lenis;
-    (window as any).__lenis = lenis;
+    lenis.on('scroll', ScrollTrigger.update);
 
-    let rafId: number;
-    function raf(time: number) {
+    let rafId = 0;
+    const raf = (time: number) => {
       lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
-    rafId = requestAnimationFrame(raf);
+      rafId = window.requestAnimationFrame(raf);
+    };
+    rafId = window.requestAnimationFrame(raf);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(rafId);
+      lenis.off('scroll', ScrollTrigger.update);
       lenis.destroy();
       lenisRef.current = null;
-      (window as any).__lenis = null;
     };
   }, []);
 
-  const handleSelectLang = (lang: 'mr' | 'en' | 'hi') => {
+  const scrollTopImmediate = useCallback(() => {
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(0, { immediate: true });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const scrollToElementById = useCallback((sectionId: string, immediate = false) => {
+    if (sectionId === 'home-hero') {
+      if (lenisRef.current) {
+        lenisRef.current.scrollTo(0, { immediate, duration: immediate ? 0 : 0.85 });
+      } else {
+        window.scrollTo({ top: 0, behavior: immediate ? 'auto' : 'smooth' });
+      }
+      return;
+    }
+    const target = document.getElementById(sectionId);
+    if (!target) return;
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(target, {
+        offset: -102,
+        immediate,
+        duration: immediate ? 0 : 0.9
+      });
+    } else {
+      const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 102);
+      window.scrollTo({ top, behavior: immediate ? 'auto' : 'smooth' });
+    }
+  }, []);
+
+  // Route sync for browser Back/Forward & hash navigation (preserves exact sub-section return on popstate!)
+  useEffect(() => {
+    const syncRoute = (event?: PopStateEvent) => {
+      const parsed = parseRouteFromLocation(window.location.pathname, window.location.hash);
+      const stateData = (event?.state || window.history.state) as
+        | { returnSectionId?: string; scrollY?: number }
+        | null;
+
+      if (parsed.route === 'home') {
+        if (parsed.sectionId) {
+          pendingScrollSectionRef.current = parsed.sectionId;
+          pendingScrollYRef.current = null;
+        } else if (stateData?.returnSectionId) {
+          pendingScrollSectionRef.current = stateData.returnSectionId;
+          pendingScrollYRef.current = stateData.scrollY ?? null;
+        } else if (typeof stateData?.scrollY === 'number') {
+          pendingScrollSectionRef.current = null;
+          pendingScrollYRef.current = stateData.scrollY;
+        } else {
+          pendingScrollSectionRef.current = null;
+          pendingScrollYRef.current = 0;
+        }
+      } else {
+        pendingScrollSectionRef.current = null;
+        pendingScrollYRef.current = 0;
+      }
+
+      setNavState({ route: parsed.route, subTab: parsed.subTab });
+    };
+
+    const onPopState = (e: PopStateEvent) => syncRoute(e);
+    const onHashChange = () => syncRoute();
+
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, []);
+
+  // Live Homepage Scroll-Spy: shifts Navbar yellow underline & mobile tab bar to active viewport section
+  useEffect(() => {
+    if (navState.route !== 'home') return;
+
+    let rafId: number | null = null;
+    const measureActiveSection = () => {
+      rafId = null;
+      const samples = HOME_SECTION_ANCHORS.map((anchor) => {
+        const el = document.getElementById(anchor.sectionId);
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        return { route: anchor.route, top: rect.top, bottom: rect.bottom };
+      }).filter((item): item is { route: RouteId; top: number; bottom: number } => Boolean(item));
+
+      const nextSection = detectActiveHomeSection(samples, 220, window.scrollY);
+      setActiveHomeSection((prev) => (prev === nextSection ? prev : nextSection));
+    };
+
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(measureActiveSection);
+    };
+
+    window.addEventListener('scroll', scheduleMeasure, { passive: true });
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    scheduleMeasure();
+
+    const refreshTimer = window.setTimeout(() => {
+      scheduleMeasure();
+    }, 180);
+
+    return () => {
+      window.removeEventListener('scroll', scheduleMeasure);
+      window.removeEventListener('resize', scheduleMeasure);
+      window.clearTimeout(refreshTimer);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [navState.route]);
+
+  // Execute deferred exact sub-section or scrollY restoration whenever Home mounts or returns from a sub-page
+  useEffect(() => {
+    if (navState.route === 'home') {
+      const targetSection = pendingScrollSectionRef.current;
+      const targetScrollY = pendingScrollYRef.current;
+      if (targetSection || targetScrollY !== null) {
+        pendingScrollSectionRef.current = null;
+        pendingScrollYRef.current = null;
+        const timer = window.setTimeout(() => {
+          if (targetSection && document.getElementById(targetSection)) {
+            scrollToElementById(targetSection, false);
+          } else if (typeof targetScrollY === 'number') {
+            if (lenisRef.current) {
+              lenisRef.current.scrollTo(targetScrollY, { immediate: true });
+            } else {
+              window.scrollTo({ top: targetScrollY, behavior: 'auto' });
+            }
+          }
+        }, 90);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [navState.route, scrollToElementById]);
+
+  const handleSelectLang = (lang: Lang) => {
     setCurrentLang(lang);
     try {
       localStorage.setItem('bva_lang_pref', lang);
     } catch {
-      // storage unavailable
+      // ignore storage errors
     }
   };
 
-  // Ultra-smooth scroll navigation with section alias mapping and custom easing
-  const scrollToSection = (sectionId: string) => {
-    // Map legacy / secondary aliases to the 7 core primary sections
-    const aliasMap: Record<string, string> = {
-      history: 'journey',
-      map: 'constituencies',
-      initiatives: 'work',
-      news: 'contact',
-      numbers: 'about'
-    };
+  const handleNavigate = useCallback(
+    (route: RouteId, subTab?: string, originSectionId?: string) => {
+      const currentScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
+      const inferredSectionId =
+        navState.route === 'home'
+          ? originSectionId || getHomeSectionIdForRoute(activeHomeSection) || 'home-hero'
+          : undefined;
 
-    const targetId = aliasMap[sectionId] || sectionId;
-    setActiveSection(targetId);
+      // Save returnSectionId & scrollY onto the CURRENT browser history entry so browser Back also lands cleanly
+      if (typeof window !== 'undefined' && navState.route === 'home') {
+        const currentUrl = buildHashFromRoute('home', undefined, inferredSectionId);
+        window.history.replaceState(
+          { returnSectionId: inferredSectionId, scrollY: currentScrollY },
+          '',
+          currentUrl
+        );
+      }
 
-    const element = document.getElementById(targetId) || document.getElementById(sectionId);
-    if (element) {
-      if (lenisRef.current) {
-        lenisRef.current.scrollTo(element, {
-          offset: -95,
-          duration: 1.35,
-          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t))
-        });
+      const historyEntry = createHistoryReturnEntry({
+        currentRoute: navState.route,
+        currentSubTab: navState.subTab,
+        originSectionId: inferredSectionId,
+        scrollY: currentScrollY
+      });
+
+      if (navState.route !== route || navState.subTab !== subTab) {
+        setRouteHistory((hist) => [...hist.slice(-15), historyEntry]);
+      }
+
+      setNavState({ route, subTab });
+
+      const nextUrl = buildHashFromRoute(route, subTab);
+      const currentUrl = `${window.location.pathname}${window.location.hash}`;
+      if (currentUrl !== nextUrl) {
+        window.history.pushState({ route, subTab }, '', nextUrl);
+      }
+      scrollTopImmediate();
+    },
+    [navState.route, navState.subTab, activeHomeSection, scrollTopImmediate]
+  );
+
+  /**
+   * Top Navbar & Mobile Bottom Nav Direct Section Redirection:
+   * Jumps smoothly to that exact Homepage section AND updates the URL cleanly (/#home-work, /#home-leadership, etc.).
+   */
+  const handleJumpHomeSection = useCallback(
+    (route: RouteId) => {
+      const sectionId = getHomeSectionIdForRoute(route);
+      if (!sectionId) {
+        handleNavigate(route);
+        return;
+      }
+
+      setActiveHomeSection(route);
+      const sectionUrl = buildHashFromRoute('home', undefined, sectionId);
+
+      if (navState.route === 'home') {
+        window.history.replaceState({ returnSectionId: sectionId }, '', sectionUrl);
+        scrollToElementById(sectionId, false);
       } else {
-        const navOffset = 95;
-        const elementPosition = element.getBoundingClientRect().top + window.pageYOffset;
-        window.scrollTo({
-          top: elementPosition - navOffset,
-          behavior: 'smooth'
+        const historyEntry = createHistoryReturnEntry({
+          currentRoute: navState.route,
+          currentSubTab: navState.subTab
         });
+        setRouteHistory((hist) => [...hist.slice(-15), historyEntry]);
+        pendingScrollSectionRef.current = sectionId;
+        pendingScrollYRef.current = null;
+        setNavState({ route: 'home' });
+        window.history.pushState({ returnSectionId: sectionId }, '', sectionUrl);
       }
-    }
-  };
+    },
+    [navState.route, navState.subTab, handleNavigate, scrollToElementById]
+  );
 
-  const handleLeaderExplore = (leaderId: string) => {
-    const member = ALL_MEMBERS_DATA.find((m) => m.id === leaderId);
-    if (member) {
-      setSelectedMember(member);
+  /**
+   * Exact Sub-Section Back-Navigation:
+   * Returns directly to the exact Homepage sub-section (e.g. #home-work, #home-leadership) or previous view
+   * from which the user opened the sub-page.
+   */
+  const handleGoBack = useCallback(() => {
+    const fallbackSection = getHomeSectionIdForRoute(navState.route) || 'home-hero';
+    const previous: NavigationHistoryEntry =
+      routeHistory.length > 0
+        ? routeHistory[routeHistory.length - 1]
+        : { route: 'home', returnSectionId: fallbackSection };
+
+    setRouteHistory((hist) => hist.slice(0, -1));
+
+    if (previous.route === 'home') {
+      const targetSection = previous.returnSectionId || fallbackSection;
+      pendingScrollSectionRef.current = targetSection;
+      pendingScrollYRef.current = previous.scrollY ?? null;
+      setNavState({ route: 'home' });
+      const prevUrl = buildHashFromRoute('home', undefined, targetSection);
+      window.history.replaceState(
+        { returnSectionId: targetSection, scrollY: previous.scrollY },
+        '',
+        prevUrl
+      );
     } else {
-      scrollToSection('leadership');
+      pendingScrollSectionRef.current = null;
+      pendingScrollYRef.current = previous.scrollY ?? 0;
+      setNavState({ route: previous.route, subTab: previous.subTab });
+      const prevUrl = buildHashFromRoute(previous.route, previous.subTab);
+      window.history.replaceState({ route: previous.route, subTab: previous.subTab }, '', prevUrl);
+      scrollTopImmediate();
+    }
+  }, [navState.route, routeHistory, scrollTopImmediate]);
+
+  const fallbackSectionId = getHomeSectionIdForRoute(navState.route);
+  const previousRouteEntry: NavigationHistoryEntry =
+    routeHistory.length > 0
+      ? routeHistory[routeHistory.length - 1]
+      : { route: 'home', returnSectionId: fallbackSectionId || undefined };
+
+  const previousRouteLabel =
+    previousRouteEntry.route === 'home' && isHomeSectionId(previousRouteEntry.returnSectionId)
+      ? HOME_SECTION_LABELS[previousRouteEntry.returnSectionId][currentLang]
+      : ROUTE_TITLES[previousRouteEntry.route][currentLang];
+
+  const renderActiveView = () => {
+    switch (navState.route) {
+      case 'home':
+        return <HomeView currentLang={currentLang} onNavigate={handleNavigate} />;
+      case 'about':
+        return (
+          <AboutHistoryView
+            currentLang={currentLang}
+            initialSubTab={navState.subTab}
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'leadership':
+        return (
+          <LeadershipOrgView
+            currentLang={currentLang}
+            mode="leadership"
+            initialLeaderId={navState.subTab}
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'organisation':
+        return (
+          <LeadershipOrgView
+            currentLang={currentLang}
+            mode="organisation"
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'jansampark-karyalay':
+        return <JansamparkKaryalayView currentLang={currentLang} />;
+      case 'work':
+        return <WorkView currentLang={currentLang} initialSubTab={navState.subTab} />;
+      case 'development':
+        return (
+          <DevelopmentView currentLang={currentLang} initialProjectId={navState.subTab} />
+        );
+      case 'vision':
+        return <VisionView currentLang={currentLang} />;
+      case 'elections':
+        return <ElectionsView currentLang={currentLang} />;
+      case 'news':
+        return (
+          <NewsMediaPubsView
+            currentLang={currentLang}
+            mode="news"
+            onNavigate={(r) => handleNavigate(r)}
+          />
+        );
+      case 'media':
+        return (
+          <NewsMediaPubsView
+            currentLang={currentLang}
+            mode="media"
+            onNavigate={(r) => handleNavigate(r)}
+          />
+        );
+      case 'publications':
+        return (
+          <NewsMediaPubsView
+            currentLang={currentLang}
+            mode="publications"
+            onNavigate={(r) => handleNavigate(r)}
+          />
+        );
+      case 'explore':
+        return <ExploreRegionView currentLang={currentLang} />;
+      case 'contact':
+        return <ContactView currentLang={currentLang} />;
+      default:
+        return <HomeView currentLang={currentLang} onNavigate={handleNavigate} />;
     }
   };
-
-  // Keyboard shortcut: Cmd+K / Ctrl+K opens global search
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setIsSearchOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  // Track scroll position to update active navbar link
-  useEffect(() => {
-    const handleScroll = () => {
-      const sections = ['hero', 'about', 'leadership', 'journey', 'constituencies', 'work', 'contact'];
-      const scrollPosition = window.scrollY + 120;
-
-      for (const section of sections) {
-        const el = document.getElementById(section);
-        if (el) {
-          const top = el.offsetTop;
-          const height = el.offsetHeight;
-          if (scrollPosition >= top && scrollPosition < top + height) {
-            setActiveSection(section);
-            break;
-          }
-        }
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans selection:bg-[#0220A8] selection:text-[#FDF219]">
-      {/* 0. Top Scroll Progress Indicator */}
-      <ScrollProgress />
+    <div className="min-h-[100dvh] bg-[#FAF9F5] text-[#0A1B42] flex flex-col font-sans selection:bg-[#FFF033] selection:text-[#0A1B42]">
+      {/* Non-intrusive Google Maps Platform Demo Key Quota Banner */}
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
 
-      {/* 1. Sticky Navigation Bar */}
+      <ScrollProgress />
       <Navbar
         currentLang={currentLang}
         onSelectLang={handleSelectLang}
-        activeSection={activeSection}
-        onNavigate={scrollToSection}
-        onOpenAdmin={() => setIsAdminOpen(true)}
-        onOpenSearch={() => setIsSearchOpen(true)}
-        onOpenCorrections={() => setIsCorrectionsOpen(true)}
-        onOpenDocuments={() => setIsDocumentsOpen(true)}
+        activeRoute={navState.route}
+        activeHomeSection={activeHomeSection}
+        onNavigate={handleNavigate}
+        onJumpHomeSection={handleJumpHomeSection}
       />
 
-      {/* Main Content Area: Exactly the 7 Primary Minimalist Sections */}
-      <main className="flex-1">
-        {/* SECTION 1: HOME — Powerful leadership hero with minimal text */}
-        <Hero
-          currentLang={currentLang}
-          onExploreStory={() => scrollToSection('about')}
-          onExploreLeader={handleLeaderExplore}
-          onExploreConstituency={() => scrollToSection('constituencies')}
-        />
+      {/* Light Alabaster Sub-Page Back Bar (Restores Exact Origin Sub-Section — Zero Blue Background!) */}
+      {navState.route !== 'home' && (
+        <div
+          data-testid="subpage-back-bar"
+          className="w-full bg-[#FAF9F5] border-b border-[#E2E8F0]"
+        >
+          <div className="bva-container py-2.5 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              data-testid="subpage-back-button"
+              onClick={handleGoBack}
+              className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl bg-white hover:bg-[#FFF033] text-[#0A1B42] border border-[#0A1B42]/20 hover:border-[#0A1B42] text-xs font-extrabold tracking-wide transition-colors cursor-pointer group shadow-2xs"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
+              <span>
+                {currentLang === 'mr'
+                  ? `मागे जा · ${previousRouteLabel}`
+                  : currentLang === 'hi'
+                  ? `वापस जाएं · ${previousRouteLabel}`
+                  : `Back to ${previousRouteLabel}`}
+              </span>
+            </button>
 
-        {/* SECTION 2: ABOUT BVA — Short party introduction and essential history */}
-        <AboutSection
-          currentLang={currentLang}
-          onExploreHistory={() => scrollToSection('journey')}
-        />
+            <span className="text-[11px] font-mono font-semibold text-[#526075] hidden sm:inline">
+              {ROUTE_TITLES[navState.route][currentLang]}
+            </span>
+          </div>
+        </div>
+      )}
 
-        {/* SECTION 3: LEADERSHIP — Prominent leaders and concise profiles */}
-        <LeadershipSection
-          currentLang={currentLang}
-          onSelectMember={(member) => setSelectedMember(member)}
-          onOpenFullDirectory={() => setIsDirectoryOpen(true)}
-        />
+      <main className="flex-1 w-full">{renderActiveView()}</main>
 
-        {/* SECTION 4: OUR JOURNEY — Minimal animated historical timeline */}
-        <InteractiveTimelineSection currentLang={currentLang} />
+      <Footer currentLang={currentLang} onNavigate={handleNavigate} />
 
-        {/* SECTION 5: CONSTITUENCIES — Interactive Nalasopara and Vasai explorer */}
-        <ConstituencyMap currentLang={currentLang} />
-
-        {/* SECTION 6: OUR WORK — Selected, verifiable public initiatives */}
-        <InitiativesSection currentLang={currentLang} />
-
-        {/* SECTION 7: NEWS & CONTACT — Important updates and contact samvaad */}
-        <NewsContactSection currentLang={currentLang} />
-      </main>
-
-      {/* Editorial Footer */}
-      <Footer
+      {/* iOS & Android Safe-Area Bottom Quick-Nav */}
+      <MobileBottomNav
         currentLang={currentLang}
-        onNavigate={scrollToSection}
-        onOpenCorrections={() => setIsCorrectionsOpen(true)}
-        onOpenDocuments={() => setIsDocumentsOpen(true)}
-        onOpenAdmin={() => setIsAdminOpen(true)}
-      />
-
-      {/* =========================================================
-          SECONDARY MODALS & WORKFLOWS
-          (Preserves all verified data, election records, and search)
-          ========================================================= */}
-      {/* 1. Dynamic Member Profile Modal */}
-      <MemberProfileModal
-        member={selectedMember}
-        isOpen={!!selectedMember}
-        onClose={() => setSelectedMember(null)}
-        currentLang={currentLang}
-      />
-
-      {/* 2. Full 28+ Leadership & Members Directory Modal */}
-      <MemberDirectoryModal
-        isOpen={isDirectoryOpen}
-        onClose={() => setIsDirectoryOpen(false)}
-        onSelectMember={(member) => {
-          setIsDirectoryOpen(false);
-          setSelectedMember(member);
-        }}
-        currentLang={currentLang}
-      />
-
-      {/* 3. Editorial Corrections & Evidence Registry Modal */}
-      <EditorialCorrectionsModal
-        isOpen={isCorrectionsOpen}
-        onClose={() => setIsCorrectionsOpen(false)}
-        currentLang={currentLang}
-      />
-
-      {/* 4. Official Gazettes & Government Documents Modal */}
-      <DocumentsModal
-        isOpen={isDocumentsOpen}
-        onClose={() => setIsDocumentsOpen(false)}
-        currentLang={currentLang}
-      />
-
-      {/* 5. Global Archive Search Modal (Cmd+K) */}
-      <GlobalSearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectMember={(member) => setSelectedMember(member)}
-        onNavigateSection={scrollToSection}
-        currentLang={currentLang}
-      />
-
-      {/* 6. Admin CMS Demonstration Modal */}
-      <AdminCMSModal
-        isOpen={isAdminOpen}
-        onClose={() => setIsAdminOpen(false)}
-        currentLang={currentLang}
+        activeRoute={navState.route}
+        activeHomeSection={activeHomeSection}
+        onJumpHomeSection={handleJumpHomeSection}
+        onNavigate={handleNavigate}
       />
     </div>
   );

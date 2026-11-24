@@ -1,396 +1,422 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { HeroBackground } from './HeroBackground';
-import { BvaEmblem } from './BvaEmblem';
-import { ArrowRight, CheckCircle2, MapPin } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { ArrowRight, MapPin, Pause, Play } from 'lucide-react';
+import { Lang, RouteId } from '../data/dossier/types';
+import { AmbientMotionBackdrop } from './AmbientMotionBackdrop';
+
+const HERO_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 interface HeroProps {
-  currentLang: 'mr' | 'en' | 'hi';
-  onExploreStory: () => void;
-  onExploreLeader: (leaderId: string) => void;
-  onExploreConstituency?: () => void;
+  currentLang: Lang;
+  onNavigate: (route: RouteId, subTab?: string, originSectionId?: string) => void;
 }
 
 /**
- * Hero Component:
- * Upgraded to balanced 3-Zone Composition:
- * - Left Side: HITENDRA THAKUR (Bold typography, role, verified badge, description, primary CTA)
- * - Centre: Prominent leadership photograph (/bva_leaders_clean.png) with orbital lines & ambient glows
- * - Right Side: KSHITIJ THAKUR (Balanced typography, role, verified badge, description, secondary CTA)
- * - Cinematic scroll transition coordinated with high-performance native RAF
- * - Dedicated responsive mobile layout
- * - Fixed navbar headroom to prevent clipping
+ * Refined Gallery-Grade 3-Zone Leadership Hero:
+ * - Preserves exact leader placement: LEFT -> Kshitij Thakur (Dada), CENTER -> Joint Portrait, RIGHT -> Hitendra Thakur (Appa)
+ * - Living GPU-composited ambient backdrop (drifting gold/ice orbs + coastal contours) + breathing halo
+ * - Warm archival alabaster canvas (#FAF9F5) with iOS/Android 100dvh viewport framing
  */
-export const Hero: React.FC<HeroProps> = ({
-  currentLang,
-  onExploreStory,
-  onExploreLeader,
-  onExploreConstituency
-}) => {
+export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
   const heroRef = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [videoPlaying, setVideoPlaying] = useState(true);
+  const [mounted, setMounted] = useState(false);
 
-  // High performance RAF scroll listener for cinematic hero transitions
   useEffect(() => {
-    let ticking = false;
-    const handleScroll = () => {
-      if (!ticking) {
-        requestAnimationFrame(() => {
-          if (heroRef.current) {
-            const rect = heroRef.current.getBoundingClientRect();
-            const total = heroRef.current.offsetHeight || window.innerHeight;
-            // Progress goes from 0 (at top) to 1 (when scrolled out of view)
-            const progress = Math.min(1, Math.max(0, -rect.top / total));
-            setScrollProgress(progress);
-          }
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
+    setMounted(true);
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced && videoRef.current) {
+      videoRef.current.pause();
+      setVideoPlaying(false);
+    }
   }, []);
 
-  // Desktop Scroll-driven Transforms (Stage 2 & Stage 3 specifications)
-  const sp = scrollProgress;
-  const leftTextX = -sp * 45;
-  const leftTextOpacity = Math.max(0, 1 - sp * 1.6);
-
-  const rightTextX = sp * 45;
-  const rightTextOpacity = Math.max(0, 1 - sp * 1.6);
-
-  const photoScale = 1 - sp * 0.07;
-  const photoY = -sp * 32;
-  const photoOpacity = Math.max(0.15, 1 - sp * 1.1);
-
-  const indicatorOpacity = Math.max(0, 1 - sp * 4.5);
-  const progressLineWidth = `${Math.min(100, Math.round(sp * 100))}%`;
-
-  const content = {
-    regionTag: 'Vasai · Virar · Nalasopara · Palghar',
-    hitendra: {
-      nameEn: 'Hitendra (Appa) Thakur',
-      nameMr: 'हितेंद्र (अप्पा) ठाकूर',
-      roleEn: 'Founder · Former 5-Term MLA (Vasai)',
-      roleMr: 'संस्थापक · माजी ५-वेळा आमदार (वसई)'
-    },
-    kshitij: {
-      nameEn: 'Kshitij Thakur',
-      nameMr: 'क्षितिज ठाकूर',
-      roleEn: 'Former 3-Term MLA (2009–2024)',
-      roleMr: 'माजी ३-वेळा आमदार (२००९–२०२४)'
-    },
-    tagline: {
-      en: 'Regional Voice & Sustainable Progress',
-      mr: 'स्थानिक जनतेचा आवाज, शाश्वत विकासाची परंपरा.'
-    },
-    description: {
-      en: 'Over three decades of dedicated grassroots representation across Vasai, Virar, Nalasopara, and Palghar district.',
-      mr: 'गेली तीन दशके वसई, विरार, नालासोपारा आणि पालघर जिल्ह्याच्या सर्वांगीण प्रगतीसाठी समर्पित लोकप्रतिनिधित्व.'
-    },
-    ctaPrimary: {
-      en: 'EXPLORE OUR JOURNEY',
-      mr: 'आमचा प्रवास'
-    },
-    ctaSecondary: {
-      en: 'CONSTITUENCIES',
-      mr: 'मतदारसंघ माहिती'
+  const toggleAmbientVideo = () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (vid.paused) {
+      vid.play().catch(() => {});
+      setVideoPlaying(true);
+    } else {
+      vid.pause();
+      setVideoPlaying(false);
     }
   };
 
-  const handleConstituencyClick = () => {
-    if (onExploreConstituency) {
-      onExploreConstituency();
-    } else {
-      const el = document.getElementById('constituencies') || document.getElementById('map');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth' });
-      }
+  useEffect(() => {
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        if (heroRef.current) {
+          const rect = heroRef.current.getBoundingClientRect();
+          const h = heroRef.current.offsetHeight || window.innerHeight;
+          setScrollProgress(Math.min(1, Math.max(0, -rect.top / h)));
+        }
+        ticking = false;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const sp = scrollProgress;
+  const leftX = -sp * 28;
+  const rightX = sp * 28;
+  const sideOpacity = Math.max(0.12, 1 - sp * 1.25);
+  const photoScale = 1 - sp * 0.04;
+  const photoY = -sp * 16;
+
+  const copy = {
+    slogan: {
+      mr: 'स्थानिक जनतेचा आवाज · वसई–विरारच्या शाश्वत विकासाचा प्रवास',
+      en: 'Rooted in Vasai–Virar · A Verified Public-Service & Development Journey',
+      hi: 'वसई–विरार की जन-आवाज़ · प्रमाणित जनसेवा एवं क्षेत्रीय विकास यात्रा'
+    },
+    leftRole: {
+      mr: 'बविआ नेते · माजी तीनवेळा आमदार, नालासोपारा (२००९–२०२४)',
+      en: 'BVA Leader · Former 3-Term MLA, Nalasopara (2009–2024)',
+      hi: 'बविआ नेता · पूर्व 3 बार विधायक, नालासोपारा (2009–2024)'
+    },
+    leftSummary: {
+      mr: 'नालासोपारा मतदारसंघातील तीन कार्यकाळांचे प्रतिनिधित्व, शहरी सुविधा व युवा संवादाशी निगडित नेतृत्व.',
+      en: 'Represented 132-Nalasopara across three terms with focus on suburban infrastructure and youth engagement.',
+      hi: '132-नालासोपारा के तीन कार्यकालों तक प्रतिनिधि; शहरी अवसंरचना एवं युवा संवाद से जुड़ा नेतृत्व।'
+    },
+    rightRole: {
+      mr: 'प्रमुख नेते · माजी बहुकार्यकाळ आमदार, वसई',
+      en: 'Principal BVA Leader · Former Multi-Term MLA, Vasai',
+      hi: 'प्रमुख बविआ नेता · पूर्व बहु-कार्यकाल विधायक, वसई'
+    },
+    rightSummary: {
+      mr: 'वसई–विरार प्रादेशिक राजकारण, शैक्षणिक विस्तार, सांस्कृतिक उपक्रम आणि पाणीपुरवठा पाठपुराव्याचे मध्यवर्ती नेतृत्व.',
+      en: 'Central figure in Vasai–Virar’s public life, associated with regional education, cultural festivals, and water advocacy.',
+      hi: 'वसई–विरार की क्षेत्रीय राजनीति, शैक्षणिक विस्तार, सांस्कृतिक उत्सव और जल अभियान के केंद्रीय व्यक्तित्व।'
+    },
+    ctaJourney: {
+      mr: 'आमचा प्रवास जाणून घ्या',
+      en: 'Explore Our Journey',
+      hi: 'हमारी यात्रा जानें'
+    },
+    ctaDiscover: {
+      mr: 'वसई–विरार पर्यटन नकाशा',
+      en: 'Discover Vasai–Virar',
+      hi: 'वसई–विरार की खोज करें'
     }
   };
 
   return (
     <section
-      id="hero"
       ref={heroRef}
-      className="relative w-full bg-white overflow-hidden flex flex-col justify-between pt-4 sm:pt-6 lg:pt-8 pb-4 select-none scroll-mt-24"
+      id="hero"
+      className="relative w-full bg-[#FAF9F5] overflow-hidden pt-4 sm:pt-6 lg:pt-7 pb-8 select-none"
     >
-      {/* 1. Multi-Layered Premium Animated Background System */}
-      <HeroBackground scrollProgress={scrollProgress} />
+      {/* Living Atmospheric Motion Layer (Documentary Video + Ambient Orbs + Coastal Contours) */}
+      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        <video
+          ref={videoRef}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          className="w-full h-full object-cover scale-110 blur-[6px] opacity-[0.12] saturate-75"
+        >
+          <source src="/bva_hero_documentary.mp4" type="video/mp4" />
+        </video>
 
-      {/* =========================================================
-          MOBILE COMPOSITION (< lg screens: 320px, 360px, 375px, 390px, 414px, 768px)
-          Portrait prominently first at top, then both leaders' names arranged legibly below
-          ========================================================= */}
-      <div className="lg:hidden w-full max-w-md mx-auto px-4 py-2 relative z-10 flex flex-col items-center">
-        {/* Identity Tag */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50/90 border border-blue-200/80 text-[#0220A8] text-[11px] font-bold uppercase tracking-wider shadow-2xs mb-2">
-          <span className="w-2 h-2 rounded-full bg-[#FDF219] ring-2 ring-[#0220A8]" />
-          <span>{content.regionTag}</span>
-        </div>
+        {/* Warm Archival Alabaster Scrim */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/86 via-[#FAF9F5]/72 to-[#FAF9F5]/96" />
 
-        {/* Central Leadership Photograph Prominently First (Zero Face/Gesture Clipping) */}
-        <div className="w-full relative flex items-end justify-center">
-          <div className="absolute inset-x-4 bottom-0 h-40 bg-gradient-to-t from-blue-100/40 via-amber-100/20 to-transparent rounded-full filter blur-xl pointer-events-none" />
+        {/* GPU-composited drifting orbs & gliding Arabian Sea contour ribbons */}
+        <AmbientMotionBackdrop variant="warm" />
+
+        {/* Breathing Regal Gold Center Halo behind Leadership Portrait */}
+        <div
+          className="bva-halo-breathe absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] lg:w-[680px] lg:h-[680px] rounded-full"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(255, 240, 51, 0.22) 0%, rgba(212, 160, 0, 0.11) 42%, rgba(250, 249, 245, 0) 72%)'
+          }}
+        />
+      </div>
+
+      {/* Discreet Ambient Video Control */}
+      <button
+        type="button"
+        onClick={toggleAmbientVideo}
+        aria-pressed={!videoPlaying}
+        aria-label={
+          videoPlaying
+            ? currentLang === 'mr'
+              ? 'पार्श्वभूमी व्हिडिओ थांबवा'
+              : currentLang === 'hi'
+              ? 'पृष्ठभूमि गति रोकें'
+              : 'Pause ambient background motion'
+            : currentLang === 'mr'
+            ? 'पार्श्वभूमी व्हिडिओ सुरू करा'
+            : currentLang === 'hi'
+            ? 'पृष्ठभूमि गति शुरू करें'
+            : 'Play ambient background motion'
+        }
+        className="hidden sm:inline-flex items-center gap-1.5 absolute top-4 right-5 z-30 px-2.5 py-1.5 rounded-lg bg-white/85 hover:bg-white border border-[#E2E8F0] text-[11px] font-semibold text-[#0A1B42] backdrop-blur-sm cursor-pointer transition-colors"
+      >
+        {videoPlaying ? <Pause className="w-3 h-3 text-[#073997]" /> : <Play className="w-3 h-3 text-[#073997]" />}
+        <span>
+          {videoPlaying
+            ? currentLang === 'mr'
+              ? 'गती थांबवा'
+              : currentLang === 'hi'
+              ? 'गति रोकें'
+              : 'Pause Motion'
+            : currentLang === 'mr'
+            ? 'गती सुरू करा'
+            : currentLang === 'hi'
+            ? 'गति शुरू करें'
+            : 'Play Motion'}
+        </span>
+      </button>
+
+      {/* MOBILE LAYOUT (< lg) — iOS & Android Optimized */}
+      <div className="lg:hidden w-full max-w-md mx-auto px-4 relative z-10 flex flex-col items-center">
+        <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-[#073997] text-center mb-2 font-display">
+          VASAI · VIRAR · NALASOPARA · PALGHAR
+        </p>
+
+        <div className="w-full relative flex items-end justify-center pt-1">
           <img
             src="/bva_leaders_clean.png"
-            alt="Hitendra Thakur and Kshitij Thakur — Bahujan Vikas Aaghadi"
-            className="w-full h-auto max-h-[300px] sm:max-h-[340px] object-contain object-bottom relative z-10 drop-shadow-sm"
+            alt="Kshitij Thakur (Dada) and Hitendra Thakur (Appa) — Bahujan Vikas Aaghadi"
+            className="w-full h-auto max-h-[290px] sm:max-h-[340px] object-contain object-bottom relative z-10 drop-shadow-[0_14px_26px_rgba(10,27,66,0.14)]"
             loading="eager"
-            decoding="async"
           />
         </div>
 
-        {/* Both Leaders' Names Arranged Legibly on Mobile Below Photograph (Aligned with portrait sides) */}
-        <div className="w-full text-center space-y-2 pt-3">
-          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/80">
-            {/* Left Leader (matches left side of portrait): Kshitij Thakur */}
-            <button
-              type="button"
-              onClick={() => onExploreLeader('kshitij-thakur')}
-              className="p-2 rounded-xl bg-slate-50/90 border border-slate-200 text-left cursor-pointer active:bg-blue-50 hover:border-[#0220A8] transition-colors"
-            >
-              <span className="text-[10px] font-bold text-[#0220A8] uppercase block font-mono">132-Nalasopara</span>
-              <h2 className="text-sm font-black text-[#0220A8] leading-tight font-display">
-                KSHITIJ THAKUR
-              </h2>
-              <p className="text-[10px] text-slate-600 font-marathi truncate mt-0.5">
-                माजी ३-वेळा आमदार
-              </p>
-            </button>
-
-            {/* Right Leader (matches right side of portrait): Hitendra Thakur */}
-            <button
-              type="button"
-              onClick={() => onExploreLeader('hitendra-thakur')}
-              className="p-2 rounded-xl bg-slate-50/90 border border-slate-200 text-left cursor-pointer active:bg-blue-50 hover:border-[#0220A8] transition-colors"
-            >
-              <span className="text-[10px] font-bold text-[#EAB308] uppercase block font-mono">Founder · Vasai</span>
-              <h2 className="text-sm font-black text-[#0220A8] leading-tight font-display">
-                HITENDRA THAKUR
-              </h2>
-              <p className="text-[10px] text-slate-600 font-marathi truncate mt-0.5">
-                माजी ५-वेळा आमदार
-              </p>
-            </button>
-          </div>
-
-          <p className="text-xs font-black text-[#0220A8] font-marathi pt-1">
-            {currentLang === 'mr' ? 'स्थानिक जनतेचा आवाज, शाश्वत विकासाची परंपरा.' : 'Grassroots Leadership · Regional Autonomy'}
-          </p>
-        </div>
-
-        {/* Mobile Action CTAs */}
-        <div className="w-full pt-3 space-y-2">
+        {/* Preserved Opposite-Side Order: Kshitij (Dada) LEFT, Hitendra (Appa) RIGHT */}
+        <div className="w-full grid grid-cols-2 gap-2.5 pt-3 border-t border-[#E2E8F0] items-stretch">
           <button
-            onClick={onExploreStory}
-            className="w-full py-3.5 px-4 bg-[#0220A8] active:bg-[#00177A] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md flex items-center justify-center gap-2 min-h-[48px] cursor-pointer"
+            type="button"
+            onClick={() => onNavigate('leadership', 'kshitij-thakur', 'home-hero')}
+            className="p-3 min-h-[76px] rounded-xl bg-white/95 border border-[#E2E8F0] text-left cursor-pointer hover:border-[#0A1B42] active:scale-[0.99] transition-all flex flex-col justify-between"
           >
-            <span>{currentLang === 'mr' ? content.ctaPrimary.mr : content.ctaPrimary.en}</span>
-            <ArrowRight className="w-4 h-4 text-[#FDF219]" />
+            <p className="text-[10px] font-bold text-[#073997] uppercase tracking-wider">
+              132 · Nalasopara
+            </p>
+            <div>
+              <h2 className="text-[13px] font-black text-[#0A1B42] leading-tight mt-0.5 font-display">
+                KSHITIJ THAKUR <span className="text-[#073997] font-bold">(Dada)</span>
+              </h2>
+              <p className="text-[11px] text-[#526075] font-marathi mt-0.5">क्षितिज ठाकूर (दादा)</p>
+            </div>
           </button>
 
           <button
-            onClick={handleConstituencyClick}
-            className="w-full py-2.5 text-center text-xs font-bold text-[#0220A8] active:text-[#00177A] flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
+            type="button"
+            onClick={() => onNavigate('leadership', 'hitendra-thakur', 'home-hero')}
+            className="p-3 min-h-[76px] rounded-xl bg-white/95 border border-[#E2E8F0] text-left cursor-pointer hover:border-[#0A1B42] active:scale-[0.99] transition-all flex flex-col justify-between"
           >
-            <MapPin className="w-3.5 h-3.5 text-[#0220A8]" />
-            <span>{currentLang === 'mr' ? 'मतदारसंघ माहिती (१३२ व १३३) →' : 'Explore Constituencies (132 & 133) →'}</span>
+            <p className="text-[10px] font-bold text-[#9B7400] uppercase tracking-wider">
+              133 · Vasai
+            </p>
+            <div>
+              <h2 className="text-[13px] font-black text-[#0A1B42] leading-tight mt-0.5 font-display">
+                HITENDRA THAKUR <span className="text-[#9B7400] font-bold">(Appa)</span>
+              </h2>
+              <p className="text-[11px] text-[#526075] font-marathi mt-0.5">हितेंद्र ठाकूर (अप्पा)</p>
+            </div>
+          </button>
+        </div>
+
+        <p className="text-xs font-bold text-[#0A1B42] font-marathi text-center mt-3.5 leading-relaxed">
+          {copy.slogan[currentLang]}
+        </p>
+
+        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+          <button
+            type="button"
+            onClick={() => onNavigate('about', 'timeline', 'home-hero')}
+            className="w-full py-3.5 px-4 min-h-[46px] bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
+          >
+            <span>{copy.ctaJourney[currentLang]}</span>
+            <ArrowRight className="w-4 h-4 text-[#0A1B42]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('explore', undefined, 'home-hero')}
+            className="w-full py-3.5 px-4 min-h-[46px] bg-white hover:bg-[#FAF9F5] text-[#0A1B42] border border-[#0A1B42]/20 text-xs font-extrabold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            <MapPin className="w-4 h-4 text-[#073997]" />
+            <span>{copy.ctaDiscover[currentLang]}</span>
           </button>
         </div>
       </div>
 
-      {/* =========================================================
-          DESKTOP THREE-ZONE BALANCED COMPOSITION (>= lg screens: 1024px, 1280px, 1440px, 1920px)
-          - Left: KSHITIJ THAKUR (aligned with Kshitij on the left side of the portrait)
-          - Centre: Prominent leadership photograph (/bva_leaders_clean.png)
-          - Right: HITENDRA THAKUR (aligned with Hitendra on the right side of the portrait)
-          ========================================================= */}
-      <div className="hidden lg:flex bva-container-wide w-full relative z-10 items-center justify-between my-auto min-h-[calc(100vh-140px)] px-4">
-        {/* =========================================================
-            ZONE 1 (LEFT WING): KSHITIJ THAKUR
-            ========================================================= */}
-        <div
+      {/* DESKTOP 3-ZONE BALANCED COMPOSITION (>= lg) */}
+      <div className="hidden lg:flex bva-container-wide relative z-10 items-center justify-between min-h-[calc(100dvh-144px)] gap-4">
+        {/* LEFT ZONE: KSHITIJ THAKUR (DADA) */}
+        <motion.div
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.7, ease: HERO_EASE }}
           style={{
-            transform: `translate3d(${leftTextX}px, 0, 0)`,
-            opacity: leftTextOpacity,
-            transition: 'transform 0.08s ease-out, opacity 0.12s ease-out'
+            transform: `translate3d(${leftX}px, 0, 0)`,
+            opacity: mounted ? sideOpacity : 0
           }}
-          className="w-[300px] xl:w-[360px] 2xl:w-[400px] shrink-0 flex flex-col justify-center text-left space-y-3 py-4 animate-in fade-in duration-700 z-20"
+          className="w-[310px] xl:w-[370px] 2xl:w-[420px] shrink-0 flex flex-col justify-center text-left space-y-3.5 z-20"
         >
-          {/* Identity Tag */}
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[#0220A8] text-[11px] font-bold uppercase tracking-wider">
-              <span className="w-2 h-2 rounded-full bg-[#0220A8] ring-2 ring-blue-300" />
-              <span>132-Nalasopara · Legislative</span>
-            </div>
-          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#073997]">
+            132 — NALASOPARA · LEGISLATIVE RECORD
+          </p>
+          <div className="w-16 h-[2.5px] bg-gradient-to-r from-[#D4A000] to-[#073997] rounded-full" />
 
-          {/* Accent Line */}
-          <div className="w-12 h-1 bg-[#0220A8] rounded-full" />
-
-          {/* Prominent Name: KSHITIJ THAKUR */}
-          <div className="space-y-0.5">
-            <h2 className="text-3xl sm:text-4xl xl:text-5xl 2xl:text-[54px] font-black text-[#0220A8] tracking-tight leading-[0.92] uppercase font-display">
+          <button
+            type="button"
+            onClick={() => onNavigate('leadership', 'kshitij-thakur', 'home-hero')}
+            className="text-left group cursor-pointer focus:outline-none"
+          >
+            <h2 className="text-4xl xl:text-5xl 2xl:text-[52px] font-black text-[#0A1B42] font-display tracking-tight leading-[0.96] uppercase group-hover:text-[#073997] transition-colors">
               KSHITIJ
               <br />
-              <span className="text-slate-900">THAKUR</span>
+              <span className="text-[#073997]">THAKUR</span>
             </h2>
-            <p className="text-base sm:text-lg font-bold text-[#0220A8] font-marathi pt-1">
-              {content.kshitij.nameMr}
+            <p className="text-base xl:text-lg font-bold text-[#0A1B42] font-marathi mt-1.5">
+              {currentLang === 'en'
+                ? 'Kshitij Thakur (Dada)'
+                : currentLang === 'hi'
+                ? 'क्षितिज ठाकुर (दादा)'
+                : 'क्षितिज ठाकूर (दादा)'}
             </p>
-          </div>
+          </button>
 
-          {/* Verified Role Pill */}
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#0220A8] text-xs font-bold shadow-2xs">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#0220A8]" />
-              <span>{currentLang === 'mr' ? 'माजी ३-वेळा आमदार (२००९–२०२४)' : 'Former 3-Term MLA (2009–2024)'}</span>
-            </div>
-          </div>
-
-          {/* Supporting Sentence */}
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-sans max-w-xs">
-            {currentLang === 'mr'
-              ? 'उपनगरीय रेल्वे फेऱ्या विस्तार, युवा कौशल्य विकास, १८५ दशलक्ष लिटर सूर्य पाणी योजना आणि क्रीडा सुविधा.'
-              : 'Championed 185 MLD Surya bulk treated water, suburban rail frequency modernization, and youth welfare.'}
+          <p className="text-xs font-bold text-[#0A1B42] tracking-wide">
+            {copy.leftRole[currentLang]}
+          </p>
+          <p className="bva-body-text max-w-xs">
+            {copy.leftSummary[currentLang]}
           </p>
 
-          {/* Action Button: Explore Constituencies */}
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap items-center gap-2.5">
             <button
-              onClick={handleConstituencyClick}
-              className="inline-flex items-center gap-2 px-5 py-3.5 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold uppercase tracking-wider rounded-xl border border-slate-300 hover:border-[#0220A8] transition-colors cursor-pointer shadow-xs"
+              type="button"
+              onClick={() => onNavigate('explore', undefined, 'home-hero')}
+              className="inline-flex items-center gap-2 px-5 py-3.5 bg-white/95 hover:bg-white text-[#0A1B42] text-xs font-extrabold uppercase tracking-wider rounded-xl border border-[#0A1B42]/20 hover:border-[#0A1B42] shadow-xs transition-all cursor-pointer whitespace-nowrap"
             >
-              <MapPin className="w-4 h-4 text-[#0220A8]" />
-              <span>{currentLang === 'mr' ? content.ctaSecondary.mr : content.ctaSecondary.en}</span>
+              <MapPin className="w-4 h-4 text-[#073997]" />
+              <span>{copy.ctaDiscover[currentLang]}</span>
             </button>
           </div>
-        </div>
+        </motion.div>
 
-        {/* =========================================================
-            ZONE 2 (CENTRE: EXACT 50% VIEWPORT AXIS): LEADERSHIP CUTOUT
-            ========================================================= */}
+        {/* CENTER ZONE: Authentic Unobstructed Joint Leadership Portrait */}
         <div
           style={{
-            transform: `scale(${photoScale}) translate3d(0, ${photoY}px, 0)`,
-            opacity: photoOpacity,
-            transition: 'transform 0.08s ease-out, opacity 0.12s ease-out'
+            transform: `scale(${photoScale}) translate3d(0, ${photoY}px, 0)`
           }}
-          className="flex-1 flex flex-col items-center justify-end relative h-full pt-2 animate-in fade-in zoom-in-95 duration-700 z-10 overflow-visible"
+          className="flex-1 flex flex-col items-center justify-end relative z-10"
         >
-          {/* Leaders Photograph: Naturally proportioned, preserved faces and gestures */}
-          <div className="relative z-10 w-full flex items-end justify-center select-none">
+          {/* Subtle Floating Architectural Crest Ring */}
+          <motion.div
+            aria-hidden="true"
+            animate={{ rotate: 360 }}
+            transition={{ duration: 48, repeat: Infinity, ease: 'linear' }}
+            className="pointer-events-none absolute top-[14%] w-[360px] h-[360px] xl:w-[440px] xl:h-[440px] rounded-full border border-dashed border-[#0A1B42]/14"
+          />
+
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: HERO_EASE }}
+            className="mb-1.5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.26em] text-[#0A1B42]/75 font-display"
+          >
+            <span className="w-10 h-px bg-gradient-to-r from-transparent to-[#D4A000]" aria-hidden="true" />
+            <span>VASAI · VIRAR · NALASOPARA · PALGHAR</span>
+            <span className="w-10 h-px bg-gradient-to-l from-transparent to-[#D4A000]" aria-hidden="true" />
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.75, ease: HERO_EASE }}
+            className="relative z-10 w-full flex items-end justify-center"
+          >
             <img
               src="/bva_leaders_clean.png"
-              alt="Kshitij Thakur and Hitendra Thakur — Bahujan Vikas Aaghadi"
-              className="w-auto h-auto max-h-[480px] lg:max-h-[550px] xl:max-h-[640px] 2xl:max-h-[700px] object-contain object-bottom transition-transform duration-500 hover:scale-[1.01] drop-shadow-[0_15px_35px_rgba(2,32,168,0.12)]"
+              alt="Kshitij Thakur (Dada) and Hitendra Thakur (Appa) — Bahujan Vikas Aaghadi"
+              className="w-auto h-auto max-h-[470px] lg:max-h-[540px] xl:max-h-[600px] 2xl:max-h-[645px] object-contain object-bottom drop-shadow-[0_22px_44px_rgba(10,27,66,0.16)]"
               loading="eager"
-              decoding="async"
             />
-          </div>
+          </motion.div>
 
-          {/* Slogan Pill Centered Underneath */}
-          <div className="relative z-10 mt-2 mb-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/95 backdrop-blur-xs border border-blue-200/90 shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-[#FDF219] ring-2 ring-[#0220A8]" />
-            <span className="text-xs font-bold text-[#0220A8] font-marathi">
-              स्थानिक जनतेचा आवाज, शाश्वत विकासाची परंपरा
-            </span>
-          </div>
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, delay: 0.16, ease: HERO_EASE }}
+            className="mt-3 text-center border-t border-[#0A1B42]/18 pt-2.5 px-6 flex flex-col items-center gap-1.5"
+          >
+            <p className="text-xs sm:text-sm font-bold text-[#0A1B42] font-marathi">
+              {copy.slogan[currentLang]}
+            </p>
+          </motion.div>
         </div>
 
-        {/* =========================================================
-            ZONE 3 (RIGHT WING): HITENDRA THAKUR (EXACT SAME WIDTH AS LEFT)
-            ========================================================= */}
-        <div
+        {/* RIGHT ZONE: HITENDRA THAKUR (APPA) */}
+        <motion.div
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.7, ease: HERO_EASE }}
           style={{
-            transform: `translate3d(${rightTextX}px, 0, 0)`,
-            opacity: rightTextOpacity,
-            transition: 'transform 0.08s ease-out, opacity 0.12s ease-out'
+            transform: `translate3d(${rightX}px, 0, 0)`,
+            opacity: mounted ? sideOpacity : 0
           }}
-          className="w-[300px] xl:w-[360px] 2xl:w-[400px] shrink-0 flex flex-col justify-center text-right space-y-3 py-4 animate-in fade-in duration-700 z-20"
+          className="w-[310px] xl:w-[370px] 2xl:w-[420px] shrink-0 flex flex-col justify-center text-right space-y-3.5 z-20"
         >
-          {/* Identity Tag */}
-          <div className="flex items-center justify-end gap-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[#0220A8] text-[11px] font-bold uppercase tracking-wider">
-              <span>133-Vasai · Founder</span>
-              <span className="w-2 h-2 rounded-full bg-[#FDF219] ring-2 ring-[#0220A8]" />
-            </div>
-            <BvaEmblem variant="badge" size={28} priority={true} />
-          </div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#9B7400] font-display">
+            133 — VASAI · PRINCIPAL LEADERSHIP
+          </p>
+          <div className="w-16 h-[2.5px] bg-gradient-to-l from-[#D4A000] to-[#0A1B42] rounded-full ml-auto" />
 
-          {/* Accent Line Aligned Right */}
-          <div className="w-12 h-1 bg-[#FDF219] rounded-full ml-auto" />
-
-          {/* Prominent Name: HITENDRA THAKUR */}
-          <div className="space-y-0.5">
-            <h1 className="text-3xl sm:text-4xl xl:text-5xl 2xl:text-[54px] font-black text-[#0220A8] tracking-tight leading-[0.92] uppercase font-display">
+          <button
+            type="button"
+            onClick={() => onNavigate('leadership', 'hitendra-thakur', 'home-hero')}
+            className="text-right group cursor-pointer focus:outline-none ml-auto block"
+          >
+            <h1 className="text-4xl xl:text-5xl 2xl:text-[52px] font-black text-[#0A1B42] font-display tracking-tight leading-[0.96] uppercase group-hover:text-[#073997] transition-colors">
               HITENDRA
               <br />
-              <span className="text-slate-900">THAKUR</span>
+              <span className="text-[#073997]">THAKUR</span>
             </h1>
-            <p className="text-base sm:text-lg font-bold text-[#0220A8] font-marathi pt-1">
-              {content.hitendra.nameMr}
+            <p className="text-base xl:text-lg font-bold text-[#0A1B42] font-marathi mt-1.5">
+              {currentLang === 'en'
+                ? 'Hitendra Thakur (Appa)'
+                : currentLang === 'hi'
+                ? 'हितेंद्र ठाकुर (अप्पा)'
+                : 'हितेंद्र ठाकूर (अप्पा)'}
             </p>
-          </div>
+          </button>
 
-          {/* Verified Role Pill */}
-          <div className="flex justify-end">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#0220A8] text-xs font-bold shadow-2xs">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#EAB308]" />
-              <span>{currentLang === 'mr' ? 'संस्थापक · माजी ५-वेळा आमदार' : 'Founder · Former 5-Term MLA'}</span>
-            </div>
-          </div>
-
-          {/* Supporting Sentence */}
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-sans max-w-xs ml-auto">
-            {currentLang === 'mr'
-              ? 'वसई-विरारच्या स्वायत्त विकासाची पायाभरणी, पाणी प्रश्न निराकरण व विवा शिक्षण संकुलांची निर्मिती.'
-              : 'Pioneered municipal autonomy, regional water security, and affordable decentralised higher education.'}
+          <p className="text-xs font-bold text-[#0A1B42] tracking-wide">
+            {copy.rightRole[currentLang]}
+          </p>
+          <p className="bva-body-text max-w-xs ml-auto">
+            {copy.rightSummary[currentLang]}
           </p>
 
-          {/* Action Button: Explore Our Journey */}
           <div className="pt-2 flex justify-end">
             <button
-              onClick={onExploreStory}
-              className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#0220A8] hover:bg-[#00177A] text-white text-xs font-bold uppercase tracking-widest rounded-xl shadow-lg shadow-blue-950/20 transition-all duration-300 group hover:-translate-x-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FDF219] cursor-pointer"
+              type="button"
+              onClick={() => onNavigate('about', 'timeline', 'home-hero')}
+              className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider rounded-xl shadow-sm transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>{currentLang === 'mr' ? content.ctaPrimary.mr : content.ctaPrimary.en}</span>
-              <ArrowRight className="w-4 h-4 text-[#FDF219] group-hover:translate-x-1 transition-transform" />
+              <span>{copy.ctaJourney[currentLang]}</span>
+              <ArrowRight className="w-4 h-4 text-[#0A1B42]" />
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* Synchronized Scroll Progress Line (Stage 2 Specification) */}
-      <div className="relative z-10 w-full max-w-xs sm:max-w-md mx-auto pt-1 pb-1">
-        <div className="w-full h-[2.5px] bg-slate-200/80 rounded-full overflow-hidden">
-          <div
-            style={{ width: progressLineWidth, transition: 'width 0.1s linear' }}
-            className="h-full bg-gradient-to-r from-[#0220A8] via-[#FDF219] to-[#0220A8]"
-          />
-        </div>
-      </div>
-
-      {/* Minimalist Scroll Indicator (Fades out smoothly on scroll) */}
-      <div
-        style={{ opacity: indicatorOpacity, transition: 'opacity 0.2s ease-out' }}
-        className="relative z-10 w-full flex flex-col items-center justify-center pt-0 pb-1"
-      >
-        <button
-          onClick={onExploreStory}
-          className="flex flex-col items-center gap-1 text-slate-400 hover:text-[#0220A8] transition-colors group cursor-pointer"
-          aria-label="Scroll to explore"
-        >
-          <span className="text-[10px] font-mono tracking-widest uppercase font-bold text-slate-500 group-hover:text-[#0220A8]">
-            SCROLL TO EXPLORE
-          </span>
-          <div className="w-4 h-6 rounded-full border border-slate-300 group-hover:border-[#0220A8] flex items-start justify-center p-0.5 transition-colors">
-            <span className="w-1 h-1.5 bg-[#0220A8] rounded-full animate-bounce" />
-          </div>
-        </button>
+        </motion.div>
       </div>
     </section>
   );
