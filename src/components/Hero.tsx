@@ -111,23 +111,23 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           loop
           playsInline
           preload="metadata"
-          className="w-full h-full object-cover scale-105 opacity-[0.14] saturate-90"
+          className="w-full h-full object-cover scale-105 opacity-[0.09] saturate-85"
         >
           <source src="/bva_hero_documentary.mp4" type="video/mp4" />
         </video>
 
         {/* Warm Archival Alabaster Scrim */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/80 via-[#FAF9F5]/64 to-[#FAF9F5]/94" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/84 via-[#FAF9F5]/72 to-[#FAF9F5]/95" />
 
-        {/* Rich GPU-composited visible-screen motion: dual aurora ribbons, sweeping beam, floating golden particles & coastal waves */}
+        {/* Minimal living ambient backdrop */}
         <AmbientMotionBackdrop variant="hero" />
 
-        {/* Breathing Regal Gold Center Halo behind Leadership Portrait */}
+        {/* Gentle Breathing Warm Center Aura behind Leadership Portrait */}
         <div
-          className="bva-halo-breathe absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[460px] h-[460px] lg:w-[700px] lg:h-[700px] rounded-full"
+          className="bva-halo-breathe absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[450px] h-[450px] lg:w-[660px] lg:h-[660px] rounded-full"
           style={{
             background:
-              'radial-gradient(circle, rgba(255, 240, 51, 0.30) 0%, rgba(212, 160, 0, 0.14) 42%, rgba(250, 249, 245, 0) 72%)'
+              'radial-gradient(circle, rgba(255, 240, 51, 0.22) 0%, rgba(212, 160, 0, 0.09) 44%, rgba(250, 249, 245, 0) 72%)'
           }}
         />
       </div>
@@ -269,13 +269,6 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           }}
           className="flex-1 flex flex-col items-center justify-end relative z-10"
         >
-          {/* Subtle Floating Architectural Crest Ring */}
-          <motion.div
-            aria-hidden="true"
-            animate={{ rotate: 360 }}
-            transition={{ duration: 48, repeat: Infinity, ease: 'linear' }}
-            className="pointer-events-none absolute top-[14%] w-[360px] h-[360px] xl:w-[440px] xl:h-[440px] rounded-full border border-dashed border-[#0A1B42]/14"
-          />
 
           <motion.div
             initial={{ opacity: 0, y: -10 }}

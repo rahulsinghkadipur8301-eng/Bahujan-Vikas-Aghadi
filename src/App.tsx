@@ -35,6 +35,8 @@ import {
   detectActiveHomeSection,
   getHomeSectionIdForRoute
 } from './utils/scrollSpyRules';
+import { buildRouteTransitionKey } from './utils/motionRules';
+import { useCinematicRouteAndScroll } from './hooks/useCinematicRouteAndScroll';
 
 const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
   home: { mr: 'मुख्यपृष्ठ', en: 'Home', hi: 'मुखपृष्ठ' },
@@ -82,6 +84,11 @@ export default function App() {
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const lenisRef = useRef<Lenis | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const routeTransitionKey = buildRouteTransitionKey(navState.route, navState.subTab);
+
+  // Subtle cinematic GSAP fade-in on <main> route change + sticky-safe ScrollTrigger scroll choreography
+  useCinematicRouteAndScroll(mainRef, routeTransitionKey);
 
   // Listen for Google Maps Platform Demo Key quota exhaustion events
   useEffect(() => {
@@ -117,7 +124,7 @@ export default function App() {
     if (prefersReduced || isCoarsePointer) return;
 
     const lenis = new Lenis({
-      duration: 0.9,
+      duration: 1.0,
       easing: (x) => Math.min(1, 1.001 - Math.pow(2, -10 * x)),
       orientation: 'vertical',
       gestureOrientation: 'vertical',
@@ -127,15 +134,14 @@ export default function App() {
     lenisRef.current = lenis;
     lenis.on('scroll', ScrollTrigger.update);
 
-    let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
-      rafId = window.requestAnimationFrame(raf);
+    const onTick = (time: number) => {
+      lenis.raf(time * 1000);
     };
-    rafId = window.requestAnimationFrame(raf);
+    gsap.ticker.add(onTick);
+    gsap.ticker.lagSmoothing(0);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      gsap.ticker.remove(onTick);
       lenis.off('scroll', ScrollTrigger.update);
       lenis.destroy();
       lenisRef.current = null;
@@ -591,7 +597,9 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 w-full">{renderActiveView()}</main>
+      <main ref={mainRef} data-route={navState.route} className="flex-1 w-full">
+        {renderActiveView()}
+      </main>
 
       <Footer currentLang={currentLang} onNavigate={handleNavigate} />
 

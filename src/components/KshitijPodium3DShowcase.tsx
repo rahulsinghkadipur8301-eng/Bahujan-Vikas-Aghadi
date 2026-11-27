@@ -240,7 +240,7 @@ export const KshitijPodium3DShowcase: React.FC<KshitijPodium3DShowcaseProps> = (
       data-active-lang={currentLang}
       data-active-phase={activePhaseIdx + 1}
       aria-label={typo.ariaLabel}
-      className="bva-podium-perspective relative w-full h-[380px] sm:h-[420px] lg:h-full lg:min-h-[430px] flex flex-col items-center justify-end overflow-hidden rounded-2xl bg-gradient-to-b from-[#FFFDF7] via-[#FAF0D2] to-[#EBD8A7] border border-[#D8AD58]/65 shadow-[inset_0_2px_18px_rgba(216,173,88,0.22)] select-none"
+      className="bva-podium-perspective relative w-full h-[360px] sm:h-[385px] lg:h-[365px] flex flex-col items-center justify-end overflow-hidden rounded-2xl bg-gradient-to-b from-[#FFFDF7] via-[#FAF0D2] to-[#EBD8A7] border border-[#D8AD58]/65 shadow-[inset_0_2px_18px_rgba(216,173,88,0.22)] select-none"
     >
       {/* Screen-reader accessible single-language transcript */}
       <div className="sr-only" aria-live="polite">

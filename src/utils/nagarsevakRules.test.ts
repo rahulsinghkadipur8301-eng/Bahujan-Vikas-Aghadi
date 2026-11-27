@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BVA_NAGARSEVAKS_2026 } from '../data/dossier/nagarsevaks2026';
 import {
+  computeNagarsevakScrollMetrics,
   countFullSweepWards,
   filterNagarsevaks,
   formatLocalizedSeatLabel,
@@ -62,4 +63,27 @@ test('getDistinctNagarsevakWards, localization helpers & filterNagarsevaks work 
   const bySrNo = filterNagarsevaks(BVA_NAGARSEVAKS_2026, { query: '69' });
   assert.equal(bySrNo.length, 1);
   assert.equal(bySrNo[0].seat, '29B');
+});
+
+test('computeNagarsevakScrollMetrics computes progress, bottom detection, and non-scrollable bounds', () => {
+  const atTop = computeNagarsevakScrollMetrics(0, 1200, 600, 70);
+  assert.equal(atTop.canScroll, true);
+  assert.equal(atTop.progressPct, 0);
+  assert.equal(atTop.isAtBottom, false);
+
+  const atMid = computeNagarsevakScrollMetrics(300, 1200, 600, 70);
+  assert.equal(atMid.progressPct, 50);
+  assert.equal(atMid.isAtBottom, false);
+
+  const atBottom = computeNagarsevakScrollMetrics(596, 1200, 600, 70);
+  assert.equal(atBottom.isAtBottom, true);
+
+  const fitsViewport = computeNagarsevakScrollMetrics(0, 500, 600, 4);
+  assert.equal(fitsViewport.canScroll, false);
+  assert.equal(fitsViewport.progressPct, 100);
+  assert.equal(fitsViewport.isAtBottom, true);
+
+  const empty = computeNagarsevakScrollMetrics(0, 0, 600, 0);
+  assert.equal(empty.canScroll, false);
+  assert.equal(empty.progressPct, 0);
 });

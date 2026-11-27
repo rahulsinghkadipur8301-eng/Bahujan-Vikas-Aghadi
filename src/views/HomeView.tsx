@@ -1076,15 +1076,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </motion.div>
 
-            {/* RIGHT 5 COLS: LEVELED STICKY STAR SECTION — Flush Top & Bottom with Left Column */}
-            <div ref={kshitijTrackRef} className="lg:col-span-5 relative flex flex-col">
-              <motion.aside
+            {/* RIGHT 5 COLS: STICKY STAY-AND-SCROLL STAR SECTION — Pins Smoothly While Left Column Scrolls */}
+            <div
+              ref={kshitijTrackRef}
+              data-kshitij-track="true"
+              className="lg:col-span-5 relative lg:min-h-[1080px]"
+            >
+              <aside
                 data-testid="kshitij-dada-side-panel"
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.12 }}
-                transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-                className="flex-1 lg:sticky lg:top-[100px] z-20 relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#3A0C18] via-[#2B0711] to-[#1D040B] text-white border-2 border-[#D8AD58] shadow-[0_26px_64px_rgba(56,12,22,0.34),0_0_0_1px_rgba(255,215,122,0.35)] flex flex-col justify-between gap-3 p-4 sm:p-5"
+                className="w-full lg:sticky lg:top-[100px] z-20 relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#3A0C18] via-[#2B0711] to-[#1D040B] text-white border-2 border-[#D8AD58] shadow-[0_26px_64px_rgba(56,12,22,0.34),0_0_0_1px_rgba(255,215,122,0.35)] flex flex-col justify-between gap-2.5 p-4 sm:p-5"
               >
                 {/* Animated Metallic Gold Crown Accent Bar + Kinetic Shimmer */}
                 <div
@@ -1157,8 +1157,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                 </div>
 
-                {/* CENTERED CINEMATIC 3D MULTILINGUAL PODIUM STAGE — Stretches Flexibly to Eliminate Dead Gaps */}
-                <div className="relative z-10 flex-1 flex flex-col">
+                {/* CENTERED CINEMATIC 3D MULTILINGUAL PODIUM STAGE — Compact Height so Entire Sticky Card Fits & Pins Smoothly */}
+                <div className="relative z-10 w-full">
                   <KshitijPodium3DShowcase
                     currentLang={currentLang}
                     scrollTrackRef={kshitijTrackRef}
@@ -1237,7 +1237,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </button>
                   </div>
                 </div>
-              </motion.aside>
+              </aside>
             </div>
           </div>
 

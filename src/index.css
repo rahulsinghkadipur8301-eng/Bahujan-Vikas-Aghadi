@@ -293,7 +293,7 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(42px, 26px, 0) scale(1.08);
+    transform: translate3d(18px, 12px, 0) scale(1.03);
   }
 }
 
@@ -302,16 +302,16 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(-38px, -28px, 0) scale(1.07);
+    transform: translate3d(-16px, -12px, 0) scale(1.03);
   }
 }
 
 @keyframes bva-orb-drift-c {
   0%, 100% {
-    transform: translate3d(0, 0, 0) scale(0.96);
+    transform: translate3d(0, 0, 0) scale(0.98);
   }
   50% {
-    transform: translate3d(24px, -32px, 0) scale(1.06);
+    transform: translate3d(12px, -14px, 0) scale(1.02);
   }
 }
 
@@ -320,18 +320,18 @@
     transform: translate3d(0%, 0, 0);
   }
   50% {
-    transform: translate3d(-8%, 0, 0);
+    transform: translate3d(-3%, 0, 0);
   }
 }
 
 @keyframes bva-halo-breathe {
   0%, 100% {
-    transform: scale(0.96);
-    opacity: 0.65;
+    transform: scale(0.98);
+    opacity: 0.55;
   }
   50% {
-    transform: scale(1.06);
-    opacity: 0.95;
+    transform: scale(1.02);
+    opacity: 0.72;
   }
 }
 
@@ -354,27 +354,27 @@
 }
 
 .bva-orb-drift-a {
-  animation: bva-orb-drift-a 16s ease-in-out infinite;
+  animation: bva-orb-drift-a 28s ease-in-out infinite;
 }
 
 .bva-orb-drift-b {
-  animation: bva-orb-drift-b 20s ease-in-out infinite;
+  animation: bva-orb-drift-b 32s ease-in-out infinite;
 }
 
 .bva-orb-drift-c {
-  animation: bva-orb-drift-c 18s ease-in-out infinite;
+  animation: bva-orb-drift-c 30s ease-in-out infinite;
 }
 
 .bva-wave-glide {
-  animation: bva-wave-glide 22s ease-in-out infinite;
+  animation: bva-wave-glide 34s ease-in-out infinite;
 }
 
 .bva-halo-breathe {
-  animation: bva-halo-breathe 7s ease-in-out infinite;
+  animation: bva-halo-breathe 12s ease-in-out infinite;
 }
 
 .bva-track-dash {
-  animation: bva-track-dash 6s linear infinite;
+  animation: bva-track-dash 10s linear infinite;
 }
 
 .bva-float-slow {

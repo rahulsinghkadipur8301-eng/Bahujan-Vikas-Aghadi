@@ -72,3 +72,46 @@ export function countFullSweepWards(records: readonly NagarsevakRecord[]): numbe
   }
   return fullSweeps;
 }
+
+export interface NagarsevakScrollMetrics {
+  canScroll: boolean;
+  progressPct: number;
+  isAtBottom: boolean;
+  maxScrollTop: number;
+  totalCount: number;
+}
+
+export function computeNagarsevakScrollMetrics(
+  scrollTop: number,
+  scrollHeight: number,
+  clientHeight: number,
+  totalCount: number
+): NagarsevakScrollMetrics {
+  const safeHeight = Math.max(0, scrollHeight);
+  const safeClient = Math.max(0, clientHeight);
+  const maxScrollTop = Math.max(0, safeHeight - safeClient);
+  const canScroll = totalCount > 0 && maxScrollTop > 8;
+
+  if (!canScroll) {
+    return {
+      canScroll: false,
+      progressPct: totalCount > 0 ? 100 : 0,
+      isAtBottom: true,
+      maxScrollTop: 0,
+      totalCount
+    };
+  }
+
+  const clampedTop = Math.min(maxScrollTop, Math.max(0, scrollTop));
+  const progressPct = Math.round((clampedTop / maxScrollTop) * 100);
+  const isAtBottom = clampedTop >= maxScrollTop - 8;
+
+  return {
+    canScroll: true,
+    progressPct,
+    isAtBottom,
+    maxScrollTop,
+    totalCount
+  };
+}
+
