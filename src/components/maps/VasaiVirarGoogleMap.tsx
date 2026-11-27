@@ -10,8 +10,9 @@ import {
   useApiLoadingStatus,
   useMap
 } from '@vis.gl/react-google-maps';
-import { ExternalLink, Layers, Map as MapIcon, MapPin, Mountain, Navigation, RotateCcw } from 'lucide-react';
+import { ExternalLink, Layers, Map as MapIcon, MapPin, Mountain, RotateCcw } from 'lucide-react';
 import { Lang } from '../../data/dossier/types';
+import { GoogleMapsEmbedFallback } from './GoogleMapsEmbedFallback';
 
 export interface GoogleMapSpot {
   id: string;
@@ -146,31 +147,28 @@ const CameraController: React.FC<{
   return null;
 };
 
-const MapStatusBanner: React.FC<{ lang: Lang; selectedSpot?: GoogleMapSpot }> = ({
-  lang,
-  selectedSpot
-}) => {
+const MapStatusBanner: React.FC<{
+  lang: Lang;
+  selectedSpot?: GoogleMapSpot;
+  defaultCenter: { lat: number; lng: number };
+  defaultZoom: number;
+  mapTypeId: 'roadmap' | 'hybrid' | 'terrain';
+}> = ({ lang, selectedSpot, defaultCenter, defaultZoom, mapTypeId }) => {
   const status = useApiLoadingStatus();
   if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
+    const lat = selectedSpot?.lat ?? defaultCenter.lat;
+    const lng = selectedSpot?.lng ?? defaultCenter.lng;
     return (
-      <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0B1B40]/92 text-white p-6 text-center gap-3">
-        <MapPin className="w-8 h-8 text-[#FFEB00]" />
-        <p className="text-sm font-bold max-w-md">
-          {lang === 'mr'
-            ? 'Google Maps लोड करताना तांत्रिक अडचण आली. खालील थेट Google Maps लिंकद्वारे स्थान पाहता येईल.'
-            : 'Unable to load the interactive Google Map right now. You can open the pinpoint directly in Google Maps.'}
-        </p>
-        {selectedSpot && (
-          <a
-            href={selectedSpot.mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FFEB00] text-[#10285D] text-xs font-extrabold uppercase tracking-wider"
-          >
-            <Navigation className="w-3.5 h-3.5" />
-            <span>{selectedSpot.title} — Google Maps</span>
-          </a>
-        )}
+      <div className="absolute inset-0 z-20">
+        <GoogleMapsEmbedFallback
+          lat={lat}
+          lng={lng}
+          zoom={selectedSpot ? 14 : defaultZoom}
+          mapMode={mapTypeId}
+          lang={lang}
+          title={selectedSpot?.title || 'Vasai–Virar, Maharashtra'}
+          directionsUrl={selectedSpot?.mapsUrl}
+        />
       </div>
     );
   }
@@ -292,7 +290,13 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
             libraries={['marker']}
             region="IN"
           >
-            <MapStatusBanner lang={lang} selectedSpot={selectedSpot} />
+            <MapStatusBanner
+              lang={lang}
+              selectedSpot={selectedSpot}
+              defaultCenter={defaultCenter}
+              defaultZoom={defaultZoom}
+              mapTypeId={mapTypeId}
+            />
             <GoogleMap
               mapId="DEMO_MAP_ID"
               defaultCenter={defaultCenter}
@@ -370,25 +374,15 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
             </GoogleMap>
           </APIProvider>
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[#F5F7FC] text-[#10285D] p-6 text-center gap-3">
-            <MapPin className="w-8 h-8 text-[#073997]" />
-            <p className="text-sm font-bold max-w-md">
-              {lang === 'mr'
-                ? 'Google Maps API की कॉन्फिगर केल्यावर थेट नकाशा येथे दिसेल.'
-                : 'Google Maps API key required to render the live map.'}
-            </p>
-            {selectedSpot && (
-              <a
-                href={selectedSpot.mapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#073997] text-white text-xs font-extrabold uppercase tracking-wider"
-              >
-                <Navigation className="w-3.5 h-3.5 text-[#FFEB00]" />
-                <span>{selectedSpot.title} — Open in Google Maps</span>
-              </a>
-            )}
-          </div>
+          <GoogleMapsEmbedFallback
+            lat={resetCounter > 0 && !infoOpen ? defaultCenter.lat : selectedSpot?.lat ?? defaultCenter.lat}
+            lng={resetCounter > 0 && !infoOpen ? defaultCenter.lng : selectedSpot?.lng ?? defaultCenter.lng}
+            zoom={resetCounter > 0 && !infoOpen ? defaultZoom : selectedSpot ? 14 : defaultZoom}
+            mapMode={mapTypeId}
+            lang={lang}
+            title={selectedSpot?.title || 'Vasai–Virar, Maharashtra'}
+            directionsUrl={selectedSpot?.mapsUrl}
+          />
         )}
       </div>
 

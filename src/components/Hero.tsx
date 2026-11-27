@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, MapPin, Pause, Play } from 'lucide-react';
+import { ArrowRight, MapPin } from 'lucide-react';
 import { Lang, RouteId } from '../data/dossier/types';
 import { AmbientMotionBackdrop } from './AmbientMotionBackdrop';
 
@@ -21,7 +21,6 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
   const heroRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [videoPlaying, setVideoPlaying] = useState(true);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -31,21 +30,8 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced && videoRef.current) {
       videoRef.current.pause();
-      setVideoPlaying(false);
     }
   }, []);
-
-  const toggleAmbientVideo = () => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    if (vid.paused) {
-      vid.play().catch(() => {});
-      setVideoPlaying(true);
-    } else {
-      vid.pause();
-      setVideoPlaying(false);
-    }
-  };
 
   useEffect(() => {
     let ticking = false;
@@ -75,7 +61,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
   const copy = {
     slogan: {
       mr: 'स्थानिक जनतेचा आवाज · वसई–विरारच्या शाश्वत विकासाचा प्रवास',
-      en: 'Rooted in Vasai–Virar · A Verified Public-Service & Development Journey',
+      en: 'Voice of Local People · Building Vasai–Virar Together',
       hi: 'वसई–विरार की जन-आवाज़ · प्रमाणित जनसेवा एवं क्षेत्रीय विकास यात्रा'
     },
     leftRole: {
@@ -85,17 +71,17 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
     },
     leftSummary: {
       mr: 'नालासोपारा मतदारसंघातील तीन कार्यकाळांचे प्रतिनिधित्व, शहरी सुविधा व युवा संवादाशी निगडित नेतृत्व.',
-      en: 'Represented 132-Nalasopara across three terms with focus on suburban infrastructure and youth engagement.',
+      en: 'Served Nalasopara for three terms, working closely on city facilities, sports, and youth support.',
       hi: '132-नालासोपारा के तीन कार्यकालों तक प्रतिनिधि; शहरी अवसंरचना एवं युवा संवाद से जुड़ा नेतृत्व।'
     },
     rightRole: {
       mr: 'प्रमुख नेते · माजी बहुकार्यकाळ आमदार, वसई',
-      en: 'Principal BVA Leader · Former Multi-Term MLA, Vasai',
+      en: 'Main BVA Leader · Former Multi-Term MLA, Vasai',
       hi: 'प्रमुख बविआ नेता · पूर्व बहु-कार्यकाल विधायक, वसई'
     },
     rightSummary: {
       mr: 'वसई–विरार प्रादेशिक राजकारण, शैक्षणिक विस्तार, सांस्कृतिक उपक्रम आणि पाणीपुरवठा पाठपुराव्याचे मध्यवर्ती नेतृत्व.',
-      en: 'Central figure in Vasai–Virar’s public life, associated with regional education, cultural festivals, and water advocacy.',
+      en: 'A trusted voice in Vasai–Virar for decades, known for local colleges, Kala-Krida festivals, and water supply work.',
       hi: 'वसई–विरार की क्षेत्रीय राजनीति, शैक्षणिक विस्तार, सांस्कृतिक उत्सव और जल अभियान के केंद्रीय व्यक्तित्व।'
     },
     ctaJourney: {
@@ -114,7 +100,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
     <section
       ref={heroRef}
       id="hero"
-      className="relative w-full bg-[#FAF9F5] overflow-hidden pt-4 sm:pt-6 lg:pt-7 pb-8 select-none"
+      className="relative w-full bg-[#FAF9F5] overflow-hidden pt-3 sm:pt-4 lg:pt-5 pb-5 sm:pb-6 select-none"
     >
       {/* Living Atmospheric Motion Layer (Documentary Video + Ambient Orbs + Coastal Contours) */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none" aria-hidden="true">
@@ -125,84 +111,48 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           loop
           playsInline
           preload="metadata"
-          className="w-full h-full object-cover scale-110 blur-[6px] opacity-[0.12] saturate-75"
+          className="w-full h-full object-cover scale-105 opacity-[0.14] saturate-90"
         >
           <source src="/bva_hero_documentary.mp4" type="video/mp4" />
         </video>
 
         {/* Warm Archival Alabaster Scrim */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/86 via-[#FAF9F5]/72 to-[#FAF9F5]/96" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/80 via-[#FAF9F5]/64 to-[#FAF9F5]/94" />
 
-        {/* GPU-composited drifting orbs & gliding Arabian Sea contour ribbons */}
-        <AmbientMotionBackdrop variant="warm" />
+        {/* Rich GPU-composited visible-screen motion: dual aurora ribbons, sweeping beam, floating golden particles & coastal waves */}
+        <AmbientMotionBackdrop variant="hero" />
 
         {/* Breathing Regal Gold Center Halo behind Leadership Portrait */}
         <div
-          className="bva-halo-breathe absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] lg:w-[680px] lg:h-[680px] rounded-full"
+          className="bva-halo-breathe absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[460px] h-[460px] lg:w-[700px] lg:h-[700px] rounded-full"
           style={{
             background:
-              'radial-gradient(circle, rgba(255, 240, 51, 0.22) 0%, rgba(212, 160, 0, 0.11) 42%, rgba(250, 249, 245, 0) 72%)'
+              'radial-gradient(circle, rgba(255, 240, 51, 0.30) 0%, rgba(212, 160, 0, 0.14) 42%, rgba(250, 249, 245, 0) 72%)'
           }}
         />
       </div>
 
-      {/* Discreet Ambient Video Control */}
-      <button
-        type="button"
-        onClick={toggleAmbientVideo}
-        aria-pressed={!videoPlaying}
-        aria-label={
-          videoPlaying
-            ? currentLang === 'mr'
-              ? 'पार्श्वभूमी व्हिडिओ थांबवा'
-              : currentLang === 'hi'
-              ? 'पृष्ठभूमि गति रोकें'
-              : 'Pause ambient background motion'
-            : currentLang === 'mr'
-            ? 'पार्श्वभूमी व्हिडिओ सुरू करा'
-            : currentLang === 'hi'
-            ? 'पृष्ठभूमि गति शुरू करें'
-            : 'Play ambient background motion'
-        }
-        className="hidden sm:inline-flex items-center gap-1.5 absolute top-4 right-5 z-30 px-2.5 py-1.5 rounded-lg bg-white/85 hover:bg-white border border-[#E2E8F0] text-[11px] font-semibold text-[#0A1B42] backdrop-blur-sm cursor-pointer transition-colors"
-      >
-        {videoPlaying ? <Pause className="w-3 h-3 text-[#073997]" /> : <Play className="w-3 h-3 text-[#073997]" />}
-        <span>
-          {videoPlaying
-            ? currentLang === 'mr'
-              ? 'गती थांबवा'
-              : currentLang === 'hi'
-              ? 'गति रोकें'
-              : 'Pause Motion'
-            : currentLang === 'mr'
-            ? 'गती सुरू करा'
-            : currentLang === 'hi'
-            ? 'गति शुरू करें'
-            : 'Play Motion'}
-        </span>
-      </button>
-
       {/* MOBILE LAYOUT (< lg) — iOS & Android Optimized */}
-      <div className="lg:hidden w-full max-w-md mx-auto px-4 relative z-10 flex flex-col items-center">
-        <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-[#073997] text-center mb-2 font-display">
+      <div className="lg:hidden w-full max-w-md mx-auto px-3.5 relative z-10 flex flex-col items-center">
+        <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-[#073997] text-center mb-1.5 font-display">
           VASAI · VIRAR · NALASOPARA · PALGHAR
         </p>
 
-        <div className="w-full relative flex items-end justify-center pt-1">
+        <div className="w-full relative flex items-end justify-center pt-0.5">
           <img
             src="/bva_leaders_clean.png"
             alt="Kshitij Thakur (Dada) and Hitendra Thakur (Appa) — Bahujan Vikas Aaghadi"
-            className="w-full h-auto max-h-[290px] sm:max-h-[340px] object-contain object-bottom relative z-10 drop-shadow-[0_14px_26px_rgba(10,27,66,0.14)]"
+            className="w-full h-auto max-h-[260px] sm:max-h-[320px] object-contain object-bottom relative z-10 drop-shadow-[0_14px_26px_rgba(10,27,66,0.14)]"
             loading="eager"
           />
         </div>
 
         {/* Preserved Opposite-Side Order: Kshitij (Dada) LEFT, Hitendra (Appa) RIGHT */}
-        <div className="w-full grid grid-cols-2 gap-2.5 pt-3 border-t border-[#E2E8F0] items-stretch">
+        <div className="w-full grid grid-cols-2 gap-2 pt-2.5 border-t border-[#E2E8F0] items-stretch">
           <button
             type="button"
             onClick={() => onNavigate('leadership', 'kshitij-thakur', 'home-hero')}
-            className="p-3 min-h-[76px] rounded-xl bg-white/95 border border-[#E2E8F0] text-left cursor-pointer hover:border-[#0A1B42] active:scale-[0.99] transition-all flex flex-col justify-between"
+            className="p-2.5 min-h-[72px] rounded-xl bg-white/95 border border-[#E2E8F0] text-left cursor-pointer hover:border-[#0A1B42] active:scale-[0.99] transition-all flex flex-col justify-between shadow-2xs"
           >
             <p className="text-[10px] font-bold text-[#073997] uppercase tracking-wider">
               132 · Nalasopara
@@ -218,7 +168,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           <button
             type="button"
             onClick={() => onNavigate('leadership', 'hitendra-thakur', 'home-hero')}
-            className="p-3 min-h-[76px] rounded-xl bg-white/95 border border-[#E2E8F0] text-left cursor-pointer hover:border-[#0A1B42] active:scale-[0.99] transition-all flex flex-col justify-between"
+            className="p-2.5 min-h-[72px] rounded-xl bg-white/95 border border-[#E2E8F0] text-left cursor-pointer hover:border-[#0A1B42] active:scale-[0.99] transition-all flex flex-col justify-between shadow-2xs"
           >
             <p className="text-[10px] font-bold text-[#9B7400] uppercase tracking-wider">
               133 · Vasai
@@ -232,32 +182,32 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           </button>
         </div>
 
-        <p className="text-xs font-bold text-[#0A1B42] font-marathi text-center mt-3.5 leading-relaxed">
+        <p className="text-xs font-bold text-[#0A1B42] font-marathi text-center mt-2.5 leading-snug">
           {copy.slogan[currentLang]}
         </p>
 
-        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
           <button
             type="button"
             onClick={() => onNavigate('about', 'timeline', 'home-hero')}
-            className="w-full py-3.5 px-4 min-h-[46px] bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
+            className="w-full py-3 px-4 min-h-[48px] bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs text-center leading-snug"
           >
             <span>{copy.ctaJourney[currentLang]}</span>
-            <ArrowRight className="w-4 h-4 text-[#0A1B42]" />
+            <ArrowRight className="w-4 h-4 text-[#0A1B42] shrink-0" />
           </button>
           <button
             type="button"
             onClick={() => onNavigate('explore', undefined, 'home-hero')}
-            className="w-full py-3.5 px-4 min-h-[46px] bg-white hover:bg-[#FAF9F5] text-[#0A1B42] border border-[#0A1B42]/20 text-xs font-extrabold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full py-3 px-4 min-h-[48px] bg-white hover:bg-[#FAF9F5] text-[#0A1B42] border border-[#0A1B42]/20 text-xs font-extrabold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors text-center leading-snug"
           >
-            <MapPin className="w-4 h-4 text-[#073997]" />
+            <MapPin className="w-4 h-4 text-[#073997] shrink-0" />
             <span>{copy.ctaDiscover[currentLang]}</span>
           </button>
         </div>
       </div>
 
       {/* DESKTOP 3-ZONE BALANCED COMPOSITION (>= lg) */}
-      <div className="hidden lg:flex bva-container-wide relative z-10 items-center justify-between min-h-[calc(100dvh-144px)] gap-4">
+      <div className="hidden lg:flex bva-container-wide relative z-10 items-center justify-between min-h-[min(560px,calc(100dvh-148px))] gap-4">
         {/* LEFT ZONE: KSHITIJ THAKUR (DADA) */}
         <motion.div
           initial={{ opacity: 0, x: -20 }}
@@ -293,10 +243,10 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             </p>
           </button>
 
-          <p className="text-xs font-bold text-[#0A1B42] tracking-wide">
+          <p className="text-xs font-bold text-[#0A1B42] tracking-wide min-h-[34px] flex items-center">
             {copy.leftRole[currentLang]}
           </p>
-          <p className="bva-body-text max-w-xs">
+          <p className="bva-body-text max-w-xs min-h-[72px]">
             {copy.leftSummary[currentLang]}
           </p>
 
@@ -304,7 +254,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             <button
               type="button"
               onClick={() => onNavigate('explore', undefined, 'home-hero')}
-              className="inline-flex items-center gap-2 px-5 py-3.5 bg-white/95 hover:bg-white text-[#0A1B42] text-xs font-extrabold uppercase tracking-wider rounded-xl border border-[#0A1B42]/20 hover:border-[#0A1B42] shadow-xs transition-all cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-6 py-3.5 min-h-[48px] bg-white/95 hover:bg-white text-[#0A1B42] text-xs font-extrabold uppercase tracking-wider rounded-xl border border-[#0A1B42]/20 hover:border-[#0A1B42] shadow-xs transition-all cursor-pointer whitespace-nowrap"
             >
               <MapPin className="w-4 h-4 text-[#073997]" />
               <span>{copy.ctaDiscover[currentLang]}</span>
@@ -399,10 +349,10 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             </p>
           </button>
 
-          <p className="text-xs font-bold text-[#0A1B42] tracking-wide">
+          <p className="text-xs font-bold text-[#0A1B42] tracking-wide min-h-[34px] flex items-center justify-end">
             {copy.rightRole[currentLang]}
           </p>
-          <p className="bva-body-text max-w-xs ml-auto">
+          <p className="bva-body-text max-w-xs ml-auto min-h-[72px]">
             {copy.rightSummary[currentLang]}
           </p>
 
@@ -410,7 +360,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             <button
               type="button"
               onClick={() => onNavigate('about', 'timeline', 'home-hero')}
-              className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider rounded-xl shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-6 py-3.5 min-h-[48px] bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider rounded-xl shadow-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               <span>{copy.ctaJourney[currentLang]}</span>
               <ArrowRight className="w-4 h-4 text-[#0A1B42]" />

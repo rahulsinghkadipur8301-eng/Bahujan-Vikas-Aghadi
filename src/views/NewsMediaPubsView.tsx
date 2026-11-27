@@ -100,8 +100,8 @@ export const NewsMediaPubsView: React.FC<NewsMediaPubsViewProps> = ({
 
       {/* NEWSROOM MODE */}
       {mode === 'news' && (
-        <section className="py-12 lg:py-16">
-          <div className="bva-container space-y-8">
+        <section className="bva-section">
+          <div className="bva-container space-y-6">
             {/* Local Archive Filter Bar (inside Newsroom page only) */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200">
               <div className="flex flex-wrap gap-1.5">
@@ -236,8 +236,8 @@ export const NewsMediaPubsView: React.FC<NewsMediaPubsViewProps> = ({
       {mode === 'media' && (
         <>
           <BvaVideoGallery currentLang={currentLang} variant="media-page" />
-          <section className="py-12 lg:py-16">
-            <div className="bva-container space-y-8">
+          <section className="bva-section">
+            <div className="bva-container space-y-6">
             <div className="flex flex-wrap gap-2 pb-4 border-b border-slate-200">
               {[
                 { id: 'all', label: 'All Media' },
@@ -339,7 +339,7 @@ export const NewsMediaPubsView: React.FC<NewsMediaPubsViewProps> = ({
 
       {/* PUBLICATIONS MODE */}
       {mode === 'publications' && (
-        <section className="py-12 lg:py-16 bg-[#F7F8FC]">
+        <section className="bva-section bg-[#F7F8FC]">
           <div className="bva-container grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {PUBLICATIONS.map((pub) => (
               <PublicationPreviewCard

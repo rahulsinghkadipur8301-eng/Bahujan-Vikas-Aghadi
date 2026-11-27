@@ -35,7 +35,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: false, amount: 0.2 }}
       transition={{ duration: 0.52, ease: EASE_OUT_EXPO }}
-      className={`w-full max-w-4xl mx-auto text-center flex flex-col items-center space-y-3.5 pb-7 sm:pb-8 ${className}`}
+      className={`w-full max-w-4xl mx-auto text-center flex flex-col items-center space-y-2.5 pb-5 sm:pb-6 ${className}`}
     >
       {/* Centered Eyebrow with Subtle Flanking Hairlines */}
       <div className="inline-flex items-center justify-center gap-3">

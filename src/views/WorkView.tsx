@@ -84,8 +84,8 @@ export const WorkView: React.FC<WorkViewProps> = ({ currentLang, initialSubTab }
       </div>
 
       {/* Active Work Chapter */}
-      <section className="py-12 lg:py-18">
-        <div className="bva-container space-y-10">
+      <section className="bva-section">
+        <div className="bva-container space-y-7">
           {/* Chapter Intro Hero */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">

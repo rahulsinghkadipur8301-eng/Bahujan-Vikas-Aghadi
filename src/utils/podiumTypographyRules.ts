@@ -153,6 +153,26 @@ export function resolvePodiumPhase(rawProgress: number): {
 }
 
 /**
+ * Pure deterministic scroll progress mapper [0..1] for the Kshitij Thakur podium track.
+ * Keeps active 3D headline and active dot indicator 100% locked in sync on desktop sticky tracks and mobile scroll.
+ */
+export function computePodiumScrollProgress(
+  rectTop: number,
+  rectHeight: number,
+  viewportHeight: number,
+  isDesktop: boolean
+): number {
+  const vh = Math.max(320, viewportHeight);
+  const startTop = isDesktop ? vh * 0.56 : vh * 0.76;
+  const endTop = isDesktop
+    ? Math.min(100, vh - rectHeight + 90)
+    : vh * 0.14;
+  const span = Math.max(220, startTop - endTop);
+  const raw = (startTop - rectTop) / span;
+  return Math.max(0, Math.min(1, raw));
+}
+
+/**
  * Returns language-specific font class and responsive sizing scale so longer English
  * phrases fit cleanly without overflowing while Marathi & Hindi render with crisp Mukta/Devanagari shaping.
  */
@@ -168,11 +188,11 @@ export function getPodiumTypographyClasses(lang: Lang): {
   if (lang === 'en') {
     return {
       fontClass: 'font-display tracking-tight',
-      scene1Size: 'text-xl sm:text-2xl xl:text-[28px]',
-      scene2Size: 'text-[13px] sm:text-[15px] xl:text-[17px]',
-      scene3Size: 'text-[13px] sm:text-[15px] xl:text-[16px]',
-      scene4Size: 'text-[13px] sm:text-[15px] xl:text-[16px]',
-      scene5Size: 'text-[22px] sm:text-[26px] xl:text-[31px]',
+      scene1Size: 'text-3xl sm:text-4xl xl:text-[42px]',
+      scene2Size: 'text-lg sm:text-xl xl:text-[23px]',
+      scene3Size: 'text-lg sm:text-xl xl:text-[22px]',
+      scene4Size: 'text-lg sm:text-xl xl:text-[22px]',
+      scene5Size: 'text-2xl sm:text-[28px] xl:text-[32px]',
       ariaLabel:
         'Cinematic 3D gold typography presentation around Kshitij Thakur (Dada) standing at a wooden podium'
     };
@@ -180,11 +200,11 @@ export function getPodiumTypographyClasses(lang: Lang): {
 
   return {
     fontClass: 'font-marathi tracking-normal',
-    scene1Size: 'text-2xl sm:text-[28px] xl:text-[32px]',
-    scene2Size: 'text-[15px] sm:text-[17px] xl:text-[19px]',
-    scene3Size: 'text-[14px] sm:text-[16px] xl:text-[18px]',
-    scene4Size: 'text-[14px] sm:text-[16px] xl:text-[18px]',
-    scene5Size: 'text-[24px] sm:text-[28px] xl:text-[34px]',
+    scene1Size: 'text-3xl sm:text-[38px] xl:text-[44px]',
+    scene2Size: 'text-xl sm:text-2xl xl:text-[26px]',
+    scene3Size: 'text-lg sm:text-[22px] xl:text-[24px]',
+    scene4Size: 'text-lg sm:text-[22px] xl:text-[24px]',
+    scene5Size: 'text-2xl sm:text-[30px] xl:text-[34px]',
     ariaLabel:
       lang === 'hi'
         ? 'वुडन पोडियम के पीछे खड़े क्षितिज ठाकुर (दादा) के चारों ओर 3डी स्वर्ण टाइपोग्राफी प्रस्तुति'

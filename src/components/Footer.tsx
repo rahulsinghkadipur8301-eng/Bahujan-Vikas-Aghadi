@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUp, ExternalLink, ShieldAlert } from 'lucide-react';
+import { ArrowUp, ExternalLink } from 'lucide-react';
 import { BvaEmblem } from './BvaEmblem';
 import { Lang, RouteId, t } from '../data/dossier/types';
 import { PARTY_IDENTITY } from '../data/dossier/partyAndHistory';
@@ -58,7 +58,9 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
             </div>
 
             <p className="text-sm text-[#475569] leading-relaxed max-w-md">
-              {t(PARTY_IDENTITY.introParagraph, currentLang)}
+              {currentLang === 'en'
+                ? 'A local political party serving the people of Vasai, Virar, Nalasopara, and Palghar — focused on water supply, education, sports, and everyday civic services.'
+                : t(PARTY_IDENTITY.introParagraph, currentLang)}
             </p>
 
             <div className="text-[11px] font-mono text-[#526075] space-y-1">
@@ -110,24 +112,9 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
           </div>
         </div>
 
-        {/* Discreet Independent Concept & Source Integrity Disclosure */}
-        <div className="mt-7 p-4 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#475569] leading-relaxed flex items-start gap-3 shadow-2xs">
-          <ShieldAlert className="w-4 h-4 text-[#B58900] shrink-0 mt-0.5" />
-          <p>
-            <span className="font-bold text-[#0A1B42]">
-              {currentLang === 'mr'
-                ? 'स्वतंत्र संकल्पना व स्रोत-प्रमाणन सूचना: '
-                : currentLang === 'hi'
-                ? 'स्वतंत्र अवधारणा एवं स्रोत पारदर्शिता सूचना: '
-                : 'Independent Concept & Attribution Notice: '}
-            </span>
-            {t(PARTY_IDENTITY.conceptDisclosure, currentLang)}
-          </p>
-        </div>
-
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#526075]">
           <p className="text-center sm:text-left">
-            © {new Date().getFullYear()} Bahujan Vikas Aaghadi — Regional Civic &amp; Public-Service Portal
+            © {new Date().getFullYear()} Bahujan Vikas Aaghadi — Vasai–Virar–Palghar Public Portal
           </p>
           <button
             type="button"

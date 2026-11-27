@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { BarChart3 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, BarChart3 } from 'lucide-react';
 import { ConstituencyMap } from '../components/ConstituencyMap';
+import { NagarsevakDirectory } from '../components/leadership/NagarsevakDirectory';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
 import {
@@ -14,10 +15,28 @@ import { computeSeatPercentage } from '../utils/dossierRules';
 
 interface ElectionsViewProps {
   currentLang: Lang;
+  initialSubTab?: string;
 }
 
-export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang }) => {
+export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang, initialSubTab }) => {
   const [typeFilter, setTypeFilter] = useState<'all' | ElectionRecordItem['type']>('all');
+
+  const scrollToRoster = () => {
+    const el = document.getElementById('nagarsevak-roster');
+    if (!el) return;
+    const offset = window.innerWidth < 640 ? 72 : 82;
+    window.scrollTo({
+      top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset),
+      behavior: 'smooth'
+    });
+  };
+
+  useEffect(() => {
+    if (initialSubTab === 'nagarsevaks') {
+      const timer = window.setTimeout(scrollToRoster, 140);
+      return () => window.clearTimeout(timer);
+    }
+  }, [initialSubTab]);
 
   const filtered =
     typeFilter === 'all'
@@ -67,7 +86,7 @@ export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang }) => 
       </section>
 
       {/* Seat Share Visualization (Clean SVG Bar Chart) */}
-      <section className="bg-[#F5F7FC] py-12 border-b border-slate-200">
+      <section className="bg-[#F5F7FC] bva-section border-b border-slate-200">
         <div className="bva-container">
           <div className="rounded-2xl bg-white border border-slate-200 p-6 sm:p-8 space-y-6">
             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -89,6 +108,43 @@ export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang }) => 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {ELECTION_CHART_SERIES.map((bar) => {
                 const pct = computeSeatPercentage(bar.bvaSeats, bar.totalSeats);
+                const is2026Mandate = bar.bvaSeats === 71 && bar.totalSeats === 115;
+                if (is2026Mandate) {
+                  return (
+                    <button
+                      key={bar.year + bar.body}
+                      type="button"
+                      onClick={scrollToRoster}
+                      className="text-left rounded-xl border-2 border-[#D4A000]/75 bg-[#FFFDF5] hover:bg-[#FEFCE8] hover:border-[#0A1B42] p-4 space-y-3 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center justify-between text-xs font-mono font-bold text-[#073997]">
+                        <span>{t(bar.label, currentLang)}</span>
+                        <span className="text-[#073997] tabular-nums">{pct}%</span>
+                      </div>
+                      <p className="text-3xl font-black text-[#10285D] tabular-nums">
+                        {bar.bvaSeats}
+                        <span className="text-base font-bold text-slate-500"> / {bar.totalSeats}</span>
+                      </p>
+                      <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#073997]"
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                        />
+                      </div>
+                      <p className="text-xs text-slate-600 leading-snug">{t(bar.note, currentLang)}</p>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#073997]">
+                        <span>
+                          {currentLang === 'mr'
+                            ? '७० बविआ नगरसेवक पहा'
+                            : currentLang === 'hi'
+                            ? '70 बविआ नगरसेवक देखें'
+                            : 'View 70 BVA Nagarsevaks'}
+                        </span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </button>
+                  );
+                }
                 return (
                   <div
                     key={bar.year + bar.body}
@@ -119,8 +175,15 @@ export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang }) => 
         </div>
       </section>
 
+      {/* 70 BVA Nagarsevaks Roster (Full Searchable & Ward-Filterable Directory) */}
+      <section className="bg-white bva-section border-b border-slate-200">
+        <div className="bva-container">
+          <NagarsevakDirectory currentLang={currentLang} />
+        </div>
+      </section>
+
       {/* Historical Election Records Table/Cards */}
-      <section className="py-14 border-b border-slate-200">
+      <section className="bva-section border-b border-slate-200">
         <div className="bva-container space-y-6">
           <div className="flex flex-wrap gap-2">
             {tabs.map((tab) => (
@@ -156,10 +219,24 @@ export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang }) => 
                     {t(rec.constituencyOrBody, currentLang)}
                   </h3>
                   {typeof rec.seatsWon === 'number' && typeof rec.totalSeats === 'number' && (
-                    <p className="text-sm font-mono font-black text-[#073997] tabular-nums">
-                      Seats: {rec.seatsWon} / {rec.totalSeats} (
-                      {computeSeatPercentage(rec.seatsWon, rec.totalSeats)}%)
-                    </p>
+                    rec.seatsWon === 71 && rec.totalSeats === 115 ? (
+                      <button
+                        type="button"
+                        onClick={scrollToRoster}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FEFCE8] hover:bg-[#FFF033] border border-[#D4A000]/70 text-sm font-mono font-black text-[#073997] tabular-nums cursor-pointer transition-colors"
+                      >
+                        <span>
+                          Seats: {rec.seatsWon} / {rec.totalSeats} (
+                          {computeSeatPercentage(rec.seatsWon, rec.totalSeats)}%)
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <p className="text-sm font-mono font-black text-[#073997] tabular-nums">
+                        Seats: {rec.seatsWon} / {rec.totalSeats} (
+                        {computeSeatPercentage(rec.seatsWon, rec.totalSeats)}%)
+                      </p>
+                    )
                   )}
                   <p className="text-sm text-slate-700 leading-relaxed">{t(rec.summary, currentLang)}</p>
                   <p className="text-xs text-slate-600 font-medium">{t(rec.candidatesNote, currentLang)}</p>

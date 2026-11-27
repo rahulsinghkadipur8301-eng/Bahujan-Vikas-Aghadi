@@ -839,18 +839,14 @@ export const PRIMARY_NAV_MENU: NavMenuItem[] = [
     id: 'development',
     label: { mr: 'विकास', en: 'DEVELOPMENT', hi: 'विकास' },
     children: [
-      { label: { mr: 'सूर्य पाणीपुरवठा (3D प्रकल्प)', en: 'Surya Water Supply (3D Viewer)', hi: 'सूर्य जल आपूर्ति (3D दृश्य)' }, route: 'development', subTab: 'surya-water-supply' },
-      { label: { mr: 'रस्ते, पूल व दळणवळण', en: 'Roads, Bridges & Connectivity', hi: 'सड़कें, पुल एवं संपर्क' }, route: 'development', subTab: 'roads-bridges-connectivity' },
-      { label: { mr: 'आरोग्य पायाभूत सुविधा', en: 'Healthcare Infrastructure', hi: 'स्वास्थ्य अवसंरचना' }, route: 'development', subTab: 'healthcare-infrastructure' },
-      { label: { mr: 'नागरी सुविधा व पर्यावरण', en: 'Public Amenities & Environment', hi: 'नागरिक सुविधाएं एवं पर्यावरण' }, route: 'development', subTab: 'public-amenities-environment' },
-      { label: { mr: 'वीज व उपयुक्तता सेवा', en: 'Electricity & Utilities', hi: 'विद्युत एवं उपयोगिताएं' }, route: 'development', subTab: 'electricity-utilities' },
-      { label: { mr: 'महानगरपालिका प्रशासन (VVCMC)', en: 'Municipal Governance (VVCMC)', hi: 'नगर निगम प्रशासन' }, route: 'development', subTab: 'vvcmc-municipal-governance' },
-      { label: { mr: 'पाणी निचरा व पूर आव्हाने', en: 'Drainage & Flood Challenges', hi: 'जल निकासी एवं बाढ़ चुनौतियाँ' }, route: 'development', subTab: 'drainage-flooding-challenges' }
+      { label: { mr: 'सूर्य पाणीपुरवठा योजना', en: 'Surya Water Supply', hi: 'सूर्य जल आपूर्ति योजना' }, route: 'development', subTab: 'surya-water-supply' },
+      { label: { mr: 'रस्ते, पूल व दळणवळण', en: 'Roads & Flyovers', hi: 'सड़कें, पुल एवं संपर्क' }, route: 'development', subTab: 'roads-bridges-connectivity' },
+      { label: { mr: 'आरोग्य व रुग्णालये', en: 'Hospitals & Health', hi: 'स्वास्थ्य एवं अस्पताल' }, route: 'development', subTab: 'healthcare-infrastructure' },
+      { label: { mr: 'उद्याने व पर्यावरण', en: 'Parks & Environment', hi: 'उद्यान एवं पर्यावरण' }, route: 'development', subTab: 'public-amenities-environment' },
+      { label: { mr: 'वीज व सौर ऊर्जा', en: 'Power & Solar', hi: 'बिजली एवं सौर ऊर्जा' }, route: 'development', subTab: 'electricity-utilities' },
+      { label: { mr: 'महानगरपालिका कामे (VVCMC)', en: 'Municipal Works (VVCMC)', hi: 'नगर निगम कार्य' }, route: 'development', subTab: 'vvcmc-municipal-governance' },
+      { label: { mr: 'पाणी निचरा व पूर आव्हाने', en: 'Drainage & Monsoon', hi: 'जल निकासी एवं बाढ़' }, route: 'development', subTab: 'drainage-flooding-challenges' }
     ]
-  },
-  {
-    id: 'vision',
-    label: { mr: 'भविष्यदृष्टी', en: 'VISION', hi: 'विज़न' }
   },
   {
     id: 'elections',
@@ -858,13 +854,13 @@ export const PRIMARY_NAV_MENU: NavMenuItem[] = [
   },
   {
     id: 'explore',
-    label: { mr: 'वसई–विरार पर्यटन', en: 'EXPLORE VASAI–VIRAR', hi: 'वसई–विरार पर्यटन' },
+    label: { mr: 'वसई–विरार पर्यटन', en: 'EXPLORE', hi: 'वसई–विरार पर्यटन' },
     children: [
-      { label: { mr: 'वसई–विरार पर्यटन नकाशा (६०+ स्थळे)', en: 'Explore Vasai–Virar Map (60+ Sites)', hi: 'वसई–विरार पर्यटन मानचित्र (60+ स्थल)' }, route: 'explore' },
-      { label: { mr: 'बातम्या व वृत्तसंकेत', en: 'News & Press Coverage', hi: 'समाचार एवं प्रेस कवरेज' }, route: 'news' },
-      { label: { mr: 'अधिकृत माध्यम संदर्भ', en: 'Media & Archive References', hi: 'मीडिया एवं अभिलेख संदर्भ' }, route: 'media' },
-      { label: { mr: 'प्रकाशने व अधिकृत दस्तऐवज', en: 'Publications & Official Records', hi: 'प्रकाशन एवं अभिलेख' }, route: 'publications' },
-      { label: { mr: 'संपर्क व अधिकृत पोर्टल', en: 'Contact & Official Portals', hi: 'संपर्क एवं आधिकारिक पोर्टल' }, route: 'contact' }
+      { label: { mr: 'वसई–विरार पर्यटन नकाशा (४७+ स्थळे)', en: 'Vasai–Virar Tourism Map', hi: 'वसई–विरार पर्यटन मानचित्र' }, route: 'explore' },
+      { label: { mr: 'बातम्या व वृत्तसंकेत', en: 'News & Reports', hi: 'समाचार एवं रिपोर्ट' }, route: 'news' },
+      { label: { mr: 'व्हिडिओ व माध्यम संग्रह', en: 'Videos & Media', hi: 'वीडियो एवं मीडिया' }, route: 'media' },
+      { label: { mr: 'अधिकृत कागदपत्रे', en: 'Official Documents', hi: 'आधिकारिक दस्तावेज़' }, route: 'publications' },
+      { label: { mr: 'संपर्क व अधिकृत पोर्टल', en: 'Contact & Portals', hi: 'संपर्क एवं पोर्टल' }, route: 'contact' }
     ]
   }
 ];

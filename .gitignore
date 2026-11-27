@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+.aistudio/
+.playwright-cli/
+.gmp_cache/
+public/assets/aistudio/
+*.mov

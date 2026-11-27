@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PODIUM_3D_SCENES,
   PODIUM_GOLD_PALETTE,
+  computePodiumScrollProgress,
   getLocalizedPodiumScenes,
   getPodiumTypographyClasses,
   resolvePodiumPhase,
@@ -84,4 +85,24 @@ test('PODIUM_GOLD_PALETTE and typography classes enforce gold colorway and langu
   assert.ok(getPodiumTypographyClasses('mr').fontClass.includes('font-marathi'));
   assert.ok(getPodiumTypographyClasses('hi').fontClass.includes('font-marathi'));
   assert.ok(getPodiumTypographyClasses('en').fontClass.includes('font-display'));
+});
+
+test('computePodiumScrollProgress traverses [0..1] smoothly across all 5 phases on desktop sticky track and mobile', () => {
+  // Desktop 1440x900 with 1120px right-column scroll track
+  const pStart = computePodiumScrollProgress(550, 1120, 900, true);
+  const pMid = computePodiumScrollProgress(185, 1120, 900, true);
+  const pEnd = computePodiumScrollProgress(-140, 1120, 900, true);
+
+  assert.equal(pStart, 0);
+  assert.equal(resolvePodiumPhase(pStart).phaseIndex, 0);
+  assert.ok(pMid > 0.4 && pMid < 0.65);
+  assert.equal(resolvePodiumPhase(pMid).phaseIndex, 2);
+  assert.equal(pEnd, 1);
+  assert.equal(resolvePodiumPhase(pEnd).phaseIndex, 4);
+
+  // Mobile 390x844
+  const mStart = computePodiumScrollProgress(700, 400, 844, false);
+  const mEnd = computePodiumScrollProgress(100, 400, 844, false);
+  assert.equal(mStart, 0);
+  assert.equal(mEnd, 1);
 });

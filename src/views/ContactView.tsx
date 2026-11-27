@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, ExternalLink, Globe, MapPin, ShieldAlert } from 'lucide-react';
+import { ExternalLink, MapPin } from 'lucide-react';
 import { CautionNoteBox, SourcesDrawer } from '../components/common/SourceAttribution';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
@@ -124,64 +124,39 @@ export const ContactView: React.FC<ContactViewProps> = ({ currentLang }) => {
 
       <section className="bva-section bg-white">
         <div className="bva-container space-y-10">
-          {/* Historical Filing Address + Independent Concept Disclosure */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-[#FAF9F5] p-6 sm:p-8 flex flex-col justify-between space-y-5">
-              <div className="space-y-4">
-                <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#0A1B42] uppercase">
-                  <MapPin className="w-4 h-4 text-[#B59238]" />
-                  <span>Historical ECI Filing Address (2023–24 Record)</span>
-                </div>
-                <h2 className="text-2xl font-black text-[#0A1B42] font-marathi">
-                  {t(PARTY_IDENTITY.fullName, currentLang)}
-                </h2>
-                <p className="bva-body-text font-medium">
-                  {t(PARTY_IDENTITY.filingAddressHistorical, currentLang)}
-                </p>
-
-                <CautionNoteBox
-                  title={
-                    currentLang === 'mr'
-                      ? 'अधिकृत कार्यालयीन संपर्क पडताळणी टीप'
-                      : 'Operational Headquarters & Contact Verification Notice'
-                  }
-                  text={
-                    currentLang === 'mr'
-                      ? 'वरील पत्ता २०२३–२४ च्या निवडणूक आयोग विवरणपत्रात नोंदवलेला आहे. अधिकृत पक्ष प्रकाशनापूर्वी अद्ययावत मध्यवर्ती कार्यालयाचा पत्ता, दूरध्वनी क्रमांक आणि अधिकृत ईमेल पक्ष कार्यालयाकडून प्रमाणित करून अद्ययावत करावा.'
-                      : 'The address shown above appears in the cited 2023–24 Election Commission contribution filing. Current operational headquarters address, telephone numbers, and official party email addresses are intentionally left unfabricated until directly confirmed by BVA leadership.'
-                  }
-                />
+          {/* Historical Filing Address */}
+          <div className="rounded-2xl border border-slate-200 bg-[#FAF9F5] p-6 sm:p-8 flex flex-col justify-between space-y-5">
+            <div className="space-y-4">
+              <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#0A1B42] uppercase">
+                <MapPin className="w-4 h-4 text-[#B59238]" />
+                <span>Historical ECI Filing Address (2023–24 Record)</span>
               </div>
+              <h2 className="text-2xl font-black text-[#0A1B42] font-marathi">
+                {t(PARTY_IDENTITY.fullName, currentLang)}
+              </h2>
+              <p className="bva-body-text font-medium">
+                {t(PARTY_IDENTITY.filingAddressHistorical, currentLang)}
+              </p>
 
-              <SourcesDrawer sourceIds={['eci-registration-2023-24', 'bva-about']} lang={currentLang} />
+              <CautionNoteBox
+                title={
+                  currentLang === 'mr'
+                    ? 'अधिकृत कार्यालयीन संपर्क पडताळणी टीप'
+                    : currentLang === 'hi'
+                    ? 'आधिकारिक कार्यालय संपर्क विवरण'
+                    : 'Operational Headquarters & Contact Reference'
+                }
+                text={
+                  currentLang === 'mr'
+                    ? 'वरील पत्ता २०२३–२४ च्या निवडणूक आयोग विवरणपत्रात नोंदवलेला आहे.'
+                    : currentLang === 'hi'
+                    ? 'उपरोक्त पता 2023–24 के निर्वाचन आयोग अभिलेख में दर्ज है।'
+                    : 'The address shown above appears in the cited 2023–24 Election Commission public filing.'
+                }
+              />
             </div>
 
-            <div className="lg:col-span-5 rounded-2xl border-2 border-[#0A1B42]/15 bg-white text-[#0A1B42] p-6 sm:p-8 flex flex-col justify-between space-y-4 shadow-sm">
-              <div className="space-y-4">
-                <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#8C6A00] uppercase">
-                  <ShieldAlert className="w-4 h-4 text-[#0A1B42]" />
-                  <span>Presentation Scope & Ethics</span>
-                </div>
-                <h3 className="text-xl font-black font-marathi text-[#0A1B42]">
-                  {currentLang === 'mr'
-                    ? 'स्वतंत्र संकल्पना सादरीकरण'
-                    : 'Independent Concept Disclosure'}
-                </h3>
-                <p className="bva-body-text">
-                  {t(PARTY_IDENTITY.conceptDisclosure, currentLang)}
-                </p>
-              </div>
-              <ul className="space-y-2.5 text-xs text-slate-700 pt-4 border-t border-slate-200">
-                <li className="flex items-start gap-2">
-                  <Building2 className="w-4 h-4 text-[#0A1B42] shrink-0 mt-0.5" />
-                  <span>Zero login, signup, CMS, database, or administrative portal.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Globe className="w-4 h-4 text-[#0A1B42] shrink-0 mt-0.5" />
-                  <span>Zero public submission forms, polls, comments, or donation collection.</span>
-                </li>
-              </ul>
-            </div>
+            <SourcesDrawer sourceIds={['eci-registration-2023-24', 'bva-about']} lang={currentLang} />
           </div>
 
           {/* Official Regional & Government Links */}

@@ -294,10 +294,25 @@ export const AboutHistoryView: React.FC<AboutHistoryViewProps> = ({
                           {item.relatedRoute && (
                             <button
                               type="button"
-                              onClick={() => onNavigate(item.relatedRoute!)}
-                              className="text-xs font-bold text-[#073997] hover:underline cursor-pointer"
+                              onClick={() =>
+                                onNavigate(
+                                  item.relatedRoute!,
+                                  item.id === 'vvcmc-2026' ? 'nagarsevaks' : undefined
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#073997] hover:underline cursor-pointer"
                             >
-                              Explore related section →
+                              {item.id === 'vvcmc-2026'
+                                ? currentLang === 'mr'
+                                  ? '७० बविआ नगरसेवक यादी पहा →'
+                                  : currentLang === 'hi'
+                                  ? '70 बविआ नगरसेवक सूची देखें →'
+                                  : 'View 70 BVA Nagarsevaks Roster →'
+                                : currentLang === 'mr'
+                                ? 'संबंधित विभाग पहा →'
+                                : currentLang === 'hi'
+                                ? 'संबंधित अनुभाग देखें →'
+                                : 'Explore related section →'}
                             </button>
                           )}
                           <SourcesDrawer sourceIds={item.sourceIds} lang={currentLang} defaultOpen={true} />

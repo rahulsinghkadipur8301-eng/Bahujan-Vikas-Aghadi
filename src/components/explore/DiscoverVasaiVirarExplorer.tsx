@@ -37,6 +37,7 @@ import {
   X
 } from 'lucide-react';
 import { Lang, t } from '../../data/dossier/types';
+import { GoogleMapsEmbedFallback } from '../maps/GoogleMapsEmbedFallback';
 import {
   DESTINATION_CATEGORIES,
   DestinationCategory,
@@ -212,43 +213,34 @@ const MapCameraController: React.FC<{
 
 const MapApiFailureFallback: React.FC<{
   lang: Lang;
-  destinations: TourismDestination[];
   activeDestination: TourismDestination | null;
-}> = ({ lang, destinations, activeDestination }) => {
+  mapMode: MapMode;
+}> = ({ lang, activeDestination, mapMode }) => {
   const status = useApiLoadingStatus();
   if (status !== APILoadingStatus.FAILED && status !== APILoadingStatus.AUTH_FAILURE) {
     return null;
   }
 
+  const lat =
+    activeDestination && typeof activeDestination.lat === 'number'
+      ? activeDestination.lat
+      : REGION_DEFAULT_CENTER.lat;
+  const lng =
+    activeDestination && typeof activeDestination.lng === 'number'
+      ? activeDestination.lng
+      : REGION_DEFAULT_CENTER.lng;
+
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0B1C44]/95 text-white p-6 text-center gap-4 overflow-y-auto">
-      <div className="w-11 h-11 rounded-2xl bg-[#FFEB00]/15 border border-[#FFEB00]/40 flex items-center justify-center">
-        <MapPin className="w-6 h-6 text-[#FFEB00]" />
-      </div>
-      <div className="space-y-1.5 max-w-md">
-        <h3 className="text-base font-black font-marathi">
-          {lang === 'mr'
-            ? 'Google Maps सध्या लोड होऊ शकला नाही'
-            : 'Live Google Map Unavailable Right Now'}
-        </h3>
-        <p className="text-xs text-blue-100/85 leading-relaxed">
-          {lang === 'mr'
-            ? `सर्व ${destinations.length} प्रमाणित स्थळे व त्यांच्या अचूक GPS दिशानिर्देश लिंक खालीलप्रमाणे उपलब्ध आहेत.`
-            : `All ${destinations.length} verified destinations and direct Google Maps turn-by-turn directions remain fully accessible below.`}
-        </p>
-      </div>
-      {activeDestination && (
-        <a
-          href={getDirectionsUrl(activeDestination, lang)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FFEB00] text-[#10285D] text-xs font-extrabold uppercase tracking-wider"
-        >
-          <Navigation className="w-4 h-4" />
-          <span>{t(activeDestination.name, lang)} — Google Maps</span>
-          <ExternalLink className="w-3.5 h-3.5" />
-        </a>
-      )}
+    <div className="absolute inset-0 z-30">
+      <GoogleMapsEmbedFallback
+        lat={lat}
+        lng={lng}
+        zoom={activeDestination ? 14 : REGION_DEFAULT_ZOOM}
+        mapMode={mapMode}
+        lang={lang}
+        title={activeDestination ? t(activeDestination.name, lang) : 'Vasai–Virar, Maharashtra'}
+        directionsUrl={activeDestination ? getDirectionsUrl(activeDestination, lang) : undefined}
+      />
     </div>
   );
 };
@@ -1064,8 +1056,8 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
         <APIProvider apiKey={apiKey} libraries={['marker']} region="IN">
           <MapApiFailureFallback
             lang={currentLang}
-            destinations={mappableDestinations}
             activeDestination={activeDestination}
+            mapMode={mapMode}
           />
           <GoogleMap
             mapId="DEMO_MAP_ID"
@@ -1142,25 +1134,29 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
           </GoogleMap>
         </APIProvider>
       ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center bg-[#0B1C44] text-white p-6 text-center gap-3">
-          <MapPin className="w-8 h-8 text-[#FFEB00]" />
-          <p className="text-sm font-bold max-w-md">
-            {currentLang === 'mr'
-              ? 'Google Maps API की उपलब्ध झाल्यावर थेट नकाशा येथे दिसेल. खालील सर्व स्थळांच्या थेट Google Maps दिशानिर्देश लिंक सक्रिय आहेत.'
-              : 'Configure VITE_GOOGLE_MAPS_API_KEY to render live Google Maps. All verified destination coordinates and Google Maps Directions links remain active.'}
-          </p>
-          {activeDestination && (
-            <a
-              href={getDirectionsUrl(activeDestination, currentLang)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FFEB00] text-[#10285D] text-xs font-extrabold uppercase tracking-wider"
-            >
-              <Navigation className="w-3.5 h-3.5" />
-              <span>{t(activeDestination.name, currentLang)}</span>
-            </a>
-          )}
-        </div>
+        <GoogleMapsEmbedFallback
+          lat={
+            activeDestination && typeof activeDestination.lat === 'number'
+              ? activeDestination.lat
+              : REGION_DEFAULT_CENTER.lat
+          }
+          lng={
+            activeDestination && typeof activeDestination.lng === 'number'
+              ? activeDestination.lng
+              : REGION_DEFAULT_CENTER.lng
+          }
+          zoom={activeDestination ? 14 : REGION_DEFAULT_ZOOM}
+          mapMode={mapMode}
+          lang={currentLang}
+          title={
+            activeDestination
+              ? t(activeDestination.name, currentLang)
+              : 'Vasai–Virar, Maharashtra'
+          }
+          directionsUrl={
+            activeDestination ? getDirectionsUrl(activeDestination, currentLang) : undefined
+          }
+        />
       )}
 
       {/* Map remains 100% unobstructed; selected location details appear in the bordered strip below */}

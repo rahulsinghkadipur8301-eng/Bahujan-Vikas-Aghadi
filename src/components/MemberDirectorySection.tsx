@@ -269,7 +269,7 @@ export const MemberDirectorySection: React.FC<MemberDirectorySectionProps> = ({
 
                 {/* Card Action Link */}
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#0220A8]">
-                  <span>View Full Dossier</span>
+                  <span>View Full Profile</span>
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </div>
               </div>

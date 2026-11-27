@@ -102,83 +102,33 @@ export const Navbar: React.FC<NavbarProps> = ({
           : 'border-b border-[#E2E8F0]'
       }`}
     >
-      {/* Crisp Light Ivory Top Institutional Strip (Zero Blue Background!) */}
-      <div className="bg-[#FAF9F5] text-[#0A1B42] text-[11px] font-medium py-1.5 border-b border-[#E6E9F2]">
-        <div className="bva-container max-sm:px-3 flex items-center justify-between gap-2">
-          <p className="font-sans font-semibold tracking-wide truncate text-[#0A1B42]/85">
-            {currentLang === 'mr'
-              ? 'वसई · विरार · नालासोपारा · पालघर — प्रमाणित प्रादेशिक अभिलेखागार'
-              : currentLang === 'hi'
-              ? 'वसई · विरार · नालासोपारा · पालघर — प्रमाणित क्षेत्रीय अभिलेखागार'
-              : 'Vasai · Virar · Nalasopara · Palghar — Verified Regional Portal'}
-          </p>
-
-          {/* Compact iOS/Android mobile language selector in top bar */}
-          <div
-            className="flex sm:hidden items-center gap-1 shrink-0"
-            role="group"
-            aria-label="Mobile Language Switcher"
-          >
-            {(
-              [
-                { code: 'mr', label: 'मराठी' },
-                { code: 'en', label: 'ENG' },
-                { code: 'hi', label: 'हिंदी' }
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.code}
-                type="button"
-                onClick={() => onSelectLang(opt.code)}
-                aria-pressed={currentLang === opt.code}
-                className={`px-2 py-1 rounded-md text-[10px] font-extrabold cursor-pointer whitespace-nowrap transition-colors ${
-                  currentLang === opt.code
-                    ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/30'
-                    : 'bg-white text-[#526075] border border-[#E2E8F0]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <span className="hidden md:inline-block font-mono text-[10px] font-bold text-[#073997] uppercase tracking-widest shrink-0">
-            {currentLang === 'mr'
-              ? 'स्वतंत्र संकल्पना सादरीकरण'
-              : currentLang === 'hi'
-              ? 'स्वतंत्र अवधारणा प्रस्तुति'
-              : 'Independent Concept Presentation'}
-          </span>
-        </div>
-      </div>
-
-      {/* Main Navigation Row */}
+      {/* Sleek Single-Row Navigation Bar (Mobile-Optimized for iOS & Android) */}
       <div
-        className={`bva-container-wide max-sm:px-3 flex items-center justify-between gap-2 sm:gap-4 transition-all duration-200 ${
-          isScrolled ? 'py-2 sm:py-2.5' : 'py-2.5 sm:py-3.5'
+        className={`bva-container-wide max-sm:px-2.5 flex items-center justify-between gap-1.5 sm:gap-4 transition-all duration-200 ${
+          isScrolled ? 'py-2 sm:py-2.5' : 'py-2.5 sm:py-3'
         }`}
       >
         {/* LEFT: Preserved Logo + Exact 3-Line Format */}
         <button
           type="button"
           onClick={() => handleTopSectionClick('home')}
-          className="flex items-center gap-2.5 sm:gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] cursor-pointer shrink-0 min-w-0 min-h-[44px]"
+          className="flex items-center gap-2 sm:gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] cursor-pointer shrink-0 min-w-0 min-h-[44px]"
           aria-label="Bahujan Vikas Aaghadi Home"
         >
           <div className="shrink-0 hidden sm:block transition-transform group-hover:scale-105">
-            <BvaEmblem variant="navbar" size={isScrolled ? 48 : 54} priority={true} />
+            <BvaEmblem variant="navbar" size={isScrolled ? 46 : 52} priority={true} />
           </div>
           <div className="shrink-0 sm:hidden">
-            <BvaEmblem variant="navbar" size={40} priority={true} />
+            <BvaEmblem variant="navbar" size={36} priority={true} />
           </div>
-          <div className="flex flex-col justify-center">
-            <span className="font-black text-[#0A1B42] text-[16px] sm:text-xl lg:text-[21px] tracking-tight leading-tight font-marathi group-hover:text-[#073997] transition-colors whitespace-nowrap">
+          <div className="flex flex-col justify-center min-w-0">
+            <span className="font-black text-[#0A1B42] text-[13.5px] min-[375px]:text-[15px] sm:text-xl lg:text-[21px] tracking-tight leading-tight font-marathi group-hover:text-[#073997] transition-colors whitespace-nowrap">
               बहुजन विकास आघाडी
             </span>
-            <span className="text-[10px] sm:text-xs lg:text-[12.5px] font-black text-[#073997] tracking-[0.09em] sm:tracking-widest font-display uppercase leading-tight whitespace-nowrap mt-0.5">
+            <span className="text-[9px] min-[375px]:text-[9.5px] sm:text-xs lg:text-[12.5px] font-black text-[#073997] tracking-[0.06em] sm:tracking-widest font-display uppercase leading-tight whitespace-nowrap mt-0.5">
               BAHUJAN VIKAS AAGHADI
             </span>
-            <span className="text-[8.5px] sm:text-[10px] lg:text-[10.5px] text-[#5F6D83] font-bold tracking-[0.04em] sm:tracking-wider uppercase leading-tight whitespace-nowrap mt-0.5">
+            <span className="hidden min-[410px]:block text-[8px] sm:text-[10px] lg:text-[10.5px] text-[#5F6D83] font-bold tracking-[0.04em] sm:tracking-wider uppercase leading-tight whitespace-nowrap mt-0.5">
               VASAI · VIRAR · NALASOPARA · PALGHAR
             </span>
           </div>
@@ -249,10 +199,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           })}
         </nav>
 
-        {/* RIGHT: Desktop/Tablet Trilingual Selector (मराठी | ENG | हिंदी) + Mobile Menu Trigger */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* RIGHT: Universal Trilingual Selector (मराठी | ENG | हिंदी) + Mobile Menu Trigger */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div
-            className="hidden sm:flex items-center p-0.5 rounded-lg border border-slate-200 bg-[#FAF9F5]"
+            className="flex items-center p-0.5 rounded-lg border border-slate-200 bg-[#FAF9F5]"
             role="group"
             aria-label="Language Switcher"
           >
@@ -268,7 +218,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => onSelectLang(opt.code)}
                 aria-pressed={currentLang === opt.code}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[34px] ${
+                className={`px-1.5 sm:px-2.5 py-1.5 rounded-md text-[10px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[32px] sm:min-h-[34px] ${
                   currentLang === opt.code
                     ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/25 shadow-2xs'
                     : 'text-slate-700 hover:text-[#073997]'
@@ -282,7 +232,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="xl:hidden p-2 rounded-xl border border-slate-200 bg-[#FAF9F5] text-[#0A1B42] hover:border-[#073997] cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+            className="xl:hidden p-2 rounded-xl border border-slate-200 bg-[#FAF9F5] text-[#0A1B42] hover:border-[#073997] cursor-pointer min-h-[42px] min-w-[42px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center shrink-0"
             aria-label="Toggle navigation menu"
             aria-expanded={mobileMenuOpen}
           >
@@ -293,7 +243,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* iOS & Android Safe-Area Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="xl:hidden fixed inset-x-0 top-[94px] sm:top-[112px] bottom-0 bg-white z-50 border-t border-slate-200 overflow-y-auto px-4 py-5 pb-28">
+        <div className="xl:hidden fixed inset-x-0 top-[62px] sm:top-[74px] bottom-0 bg-white z-50 border-t border-slate-200 overflow-y-auto px-4 py-5 pb-28">
           <div className="max-w-lg mx-auto space-y-2">
             {PRIMARY_NAV_MENU.map((item) => {
               const hasChildren = Boolean(item.children && item.children.length > 0);

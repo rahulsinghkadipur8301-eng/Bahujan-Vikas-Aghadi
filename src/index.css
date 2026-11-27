@@ -70,8 +70,8 @@
 .bva-section {
   position: relative;
   width: 100%;
-  padding-top: clamp(3.5rem, 5.2vw, 5.25rem);
-  padding-bottom: clamp(3.5rem, 5.2vw, 5.25rem);
+  padding-top: clamp(1.75rem, 2.8vw, 2.75rem);
+  padding-bottom: clamp(1.75rem, 2.8vw, 2.75rem);
   overflow-x: clip;
 }
 
@@ -383,86 +383,202 @@
 
 /* ============================================================================
    CINEMATIC 3D METALLIC GOLD LEADERSHIP TYPOGRAPHY (KSHITIJ THAKUR DADA)
-   Palette: Metallic Gold #D8AD58, Bright Gold #FFD77A, Saffron #E58A19,
-            Deep Maroon #380C16, Warm Ivory #FFF3DE
+   Razor-sharp stepped 3D extrusion — ZERO blur, high contrast over deep maroon arch
    ============================================================================ */
 .bva-podium-perspective {
-  perspective: 1100px;
-  perspective-origin: 50% 48%;
+  perspective: 1200px;
+  perspective-origin: 50% 45%;
 }
 
 .bva-gold-3d-surface {
-  background-image: linear-gradient(
-    180deg,
-    #fff3de 0%,
-    #ffd77a 26%,
-    #d8ad58 58%,
-    #e58a19 86%,
-    #b87314 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 1px 0 #8a5610)
-    drop-shadow(0 2px 0 #5b2214)
-    drop-shadow(0 4px 10px rgba(56, 12, 22, 0.34));
+  color: #ffe38f;
+  text-shadow:
+    0 1px 0 #d89b24,
+    0 2px 0 #a96912,
+    0 3px 0 #6e350d,
+    0 4px 0 #380c16,
+    0 10px 22px rgba(22, 4, 10, 0.72);
+  -webkit-font-smoothing: antialiased;
   will-change: transform, opacity;
 }
 
 .bva-gold-3d-extrude {
-  color: #ffd77a;
-  background-image: linear-gradient(
-    175deg,
-    #fff3de 0%,
-    #ffd77a 24%,
-    #d8ad58 54%,
-    #e58a19 84%,
-    #b6680e 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 1px 0 #9f6a16)
-    drop-shadow(0 2px 0 #6e3512)
-    drop-shadow(0 3px 0 #380c16)
-    drop-shadow(0 8px 18px rgba(56, 12, 22, 0.42));
+  color: #ffea9f;
+  text-shadow:
+    0 1px 0 #e0a72b,
+    0 2px 0 #b87714,
+    0 3px 0 #8c4c0e,
+    0 4px 0 #5b2210,
+    0 5px 0 #380c16,
+    0 12px 26px rgba(18, 3, 8, 0.78);
+  -webkit-font-smoothing: antialiased;
   will-change: transform, opacity;
 }
 
 .bva-gold-3d-hero {
-  background-image: linear-gradient(
-    168deg,
-    #fff3de 0%,
-    #ffd77a 22%,
-    #d8ad58 50%,
-    #e58a19 78%,
-    #ffd77a 100%
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 1px 0 #b88424)
-    drop-shadow(0 2px 0 #8a4b12)
-    drop-shadow(0 3px 0 #5a1b14)
-    drop-shadow(0 4.5px 0 #380c16)
-    drop-shadow(0 10px 22px rgba(56, 12, 22, 0.52));
+  color: #fff2be;
+  text-shadow:
+    0 1px 0 #f2be42,
+    0 2px 0 #ca8618,
+    0 3px 0 #95530e,
+    0 4px 0 #5e2212,
+    0 5px 0 #380c16,
+    0 12px 28px rgba(18, 3, 8, 0.85);
+  -webkit-font-smoothing: antialiased;
   will-change: transform, opacity;
 }
 
 @keyframes bva-gold-mote {
   0%, 100% {
-    transform: translate3d(0, 0, 0) scale(0.9);
-    opacity: 0.25;
+    transform: translate3d(0, 0, 0) scale(0.88);
+    opacity: 0.35;
   }
   50% {
-    transform: translate3d(0, -14px, 0) scale(1.2);
-    opacity: 0.72;
+    transform: translate3d(0, -16px, 0) scale(1.25);
+    opacity: 0.92;
+  }
+}
+
+@keyframes bva-star-rays {
+  0% {
+    transform: translate3d(-50%, -50%, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) rotate(360deg);
+  }
+}
+
+@keyframes bva-star-shimmer {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-18deg);
+  }
+  50%, 100% {
+    transform: translate3d(230%, 0, 0) skewX(-18deg);
   }
 }
 
 .bva-gold-mote {
-  animation: bva-gold-mote 5.5s ease-in-out infinite;
+  animation: bva-gold-mote 4.8s ease-in-out infinite;
+}
+
+.bva-star-rays {
+  animation: bva-star-rays 54s linear infinite;
+}
+
+.bva-star-shimmer {
+  animation: bva-star-shimmer 5.5s ease-in-out infinite;
+}
+
+.bva-gold-3d-backdrop {
+  background-image: linear-gradient(
+    180deg,
+    #b87c14 0%,
+    #8d520c 52%,
+    #4c141d 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(255, 243, 222, 0.65))
+    drop-shadow(0 6px 14px rgba(56, 12, 22, 0.16));
+  will-change: transform, opacity;
+}
+
+.bva-podium-glass-stage {
+  background: rgba(10, 27, 66, 0.70);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(255, 215, 122, 0.72);
+  box-shadow:
+    0 14px 32px rgba(10, 27, 66, 0.44),
+    inset 0 1px 0 rgba(255, 243, 222, 0.28);
+}
+
+@keyframes bva-spotlight-sway {
+  0%, 100% {
+    transform: translate3d(-50%, 0, 0) rotate(-4deg);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(-50%, 0, 0) rotate(4deg);
+    opacity: 0.85;
+  }
+}
+
+@keyframes bva-aurora-ribbon {
+  0%, 100% {
+    transform: translate3d(-6%, 0, 0) skewY(-2deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(6%, -12px, 0) skewY(2deg);
+    opacity: 0.78;
+  }
+}
+
+.bva-spotlight-sway {
+  animation: bva-spotlight-sway 7.5s ease-in-out infinite;
+}
+
+.bva-aurora-ribbon {
+  animation: bva-aurora-ribbon 16s ease-in-out infinite;
+}
+
+@keyframes bva-ribbon-reverse {
+  0%, 100% {
+    transform: translate3d(5%, 0, 0) skewY(2deg);
+    opacity: 0.48;
+  }
+  50% {
+    transform: translate3d(-6%, 10px, 0) skewY(-2deg);
+    opacity: 0.82;
+  }
+}
+
+@keyframes bva-beam-sweep {
+  0% {
+    transform: translate3d(-40%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+.bva-ribbon-reverse {
+  animation: bva-ribbon-reverse 19s ease-in-out infinite;
+}
+
+.bva-beam-sweep {
+  animation: bva-beam-sweep 11s ease-in-out infinite;
+}
+
+/* Smooth dedicated vertical scrollbar for NagarsevakDataView card viewport */
+.nagarsevak-scroll-area {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #073997 #EFECE3;
+}
+
+.nagarsevak-scroll-area::-webkit-scrollbar {
+  width: 7px;
+}
+
+.nagarsevak-scroll-area::-webkit-scrollbar-track {
+  background: #EFECE3;
+  border-radius: 999px;
+}
+
+.nagarsevak-scroll-area::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #0A1B42 0%, #073997 70%, #D4A000 100%);
+  border-radius: 999px;
 }
 
 @media (prefers-reduced-motion: reduce) {

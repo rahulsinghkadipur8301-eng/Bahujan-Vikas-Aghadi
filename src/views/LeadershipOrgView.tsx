@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Award, Building2, CheckCircle2, ClipboardList, Users } from 'lucide-react';
 import { LeaderPortraitFrame } from '../components/leadership/LeaderPortraitFrame';
+import { NagarsevakDirectory } from '../components/leadership/NagarsevakDirectory';
 import { AppaAmcheVideoCard } from '../components/media/AppaAmcheVideoCard';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
@@ -76,9 +77,9 @@ export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
         </div>
       </section>
 
-      {/* Principal Leaders Interactive Dossier */}
-      <section className="py-14 lg:py-20 border-b border-slate-200">
-        <div className="bva-container space-y-8">
+      {/* Principal Leaders Interactive Profile */}
+      <section className="bva-section border-b border-slate-200">
+        <div className="bva-container space-y-6">
           {/* Equal-Dimension 3-Leader Studio Roster (Consistent Proportions) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {PRINCIPAL_LEADERS.map((leader) => {
@@ -229,17 +230,19 @@ export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
         </div>
       </section>
 
-      {/* Organisational Structure & Non-Fabrication Directory */}
+      {/* Organisational Structure & 70 Elected Nagarsevaks Directory */}
       <section className="bva-section bg-[#FAF9F5] border-t border-slate-200/80">
-        <div className="bva-container space-y-10">
+        <div className="bva-container space-y-7">
           <SectionHeader
-            eyebrow={currentLang === 'mr' ? 'संघटनात्मक चौकट' : 'ORGANISATIONAL FRAMEWORK'}
+            eyebrow={currentLang === 'mr' ? 'संघटनात्मक चौकट व ७० नगरसेवक' : 'ORGANISATIONAL FRAMEWORK & 70 NAGARSEVAKS'}
             title={
               currentLang === 'mr'
-                ? 'जिल्हा, तालुका, महापालिका व आघाडी रचना (प्रमाणित संकलन चौकट)'
-                : 'Regional Units, Municipal Representatives & Verified Directory Slots'
+                ? 'जिल्हा, तालुका, महापालिका व ७० बविआ नगरसेवक यादी'
+                : 'Regional Units & 70 Ward-Wise Municipal Nagarsevaks'
             }
           />
+
+          <NagarsevakDirectory currentLang={currentLang} />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
             {ORGANISATION_STRUCTURE.map((unit) => (

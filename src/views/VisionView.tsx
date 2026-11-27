@@ -82,7 +82,7 @@ export const VisionView: React.FC<VisionViewProps> = ({ currentLang }) => {
       </section>
 
       {/* VVCMC 2026-27 Budget Context Strip */}
-      <section className="bg-[#F5F7FC] py-12 border-b border-slate-200">
+      <section className="bg-[#F5F7FC] bva-section border-b border-slate-200">
         <div className="bva-container">
           <div className="rounded-2xl bg-white border border-slate-200 p-6 sm:p-8 space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
@@ -119,8 +119,8 @@ export const VisionView: React.FC<VisionViewProps> = ({ currentLang }) => {
       </section>
 
       {/* Filterable 9-Pillar Future Matrix */}
-      <section className="py-14 lg:py-20">
-        <div className="bva-container space-y-8">
+      <section className="bva-section">
+        <div className="bva-container space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200">
             <div className="flex flex-wrap gap-1.5">
               {pillars.map((p) => (

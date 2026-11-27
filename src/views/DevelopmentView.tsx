@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Clock, Landmark, MapPin, ShieldCheck } from 'lucide-react';
+import { Building2, Clock, ExternalLink, Landmark, MapPin, Newspaper, ShieldCheck } from 'lucide-react';
 import { SuryaWater3D } from '../components/three/SuryaWater3D';
 import { EditorialPlate } from '../components/common/EditorialPlate';
 import { SectionHeader } from '../components/common/SectionHeader';
@@ -53,12 +53,16 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
             title={
               currentLang === 'mr'
                 ? 'पायाभूत सुविधा, प्राधिकरण श्रेय व सत्यस्थिती अभिलेख'
-                : 'Infrastructure Dossiers with Transparent Agency Attribution'
+                : currentLang === 'hi'
+                ? 'बुनियादी ढांचा और विकास परियोजनाएँ'
+                : 'City Development Projects & Verified Updates'
             }
             summary={
               currentLang === 'mr'
                 ? 'प्रत्येक प्रकल्पासाठी अंमलबजावणी यंत्रणा (MMRDA, VVCMC, MSEDCL), निधी प्राधिकरण, राजकीय पाठपुरावा, सद्यस्थिती आणि अधिकृत स्रोत स्वतंत्रपणे दर्शवले आहेत.'
-                : 'Every project dossier explicitly distinguishes implementing authorities (MMRDA, VVCMC, MSEDCL), funding agencies, political advocacy context, verified status, and unresolved civic challenges.'
+                : currentLang === 'hi'
+                ? 'हर परियोजना के लिए काम करने वाली संस्था (MMRDA, VVCMC, MSEDCL), वर्तमान स्थिति और प्रमाणित समाचार स्रोत स्पष्ट रूप से दिए गए हैं।'
+                : 'Clear facts on water supply, roads, hospitals, parks, and drainage in Vasai–Virar — showing which government agency leads each project along with real news links.'
             }
             className="!pb-0"
           />
@@ -85,9 +89,9 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
         </div>
       </div>
 
-      {/* Active 13-Point Project Dossier */}
-      <section className="py-12 lg:py-16">
-        <div className="bva-container space-y-8">
+      {/* Active 13-Point Project Overview */}
+      <section className="bva-section">
+        <div className="bva-container space-y-6">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">
               <ProjectStatusTag status={activeProject.projectStatus} lang={currentLang} />
@@ -242,7 +246,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                     note={
                       currentLang === 'mr'
                         ? 'प्रस्तावित / नोंदीत प्रकल्प — कोणतेही अप्रमाणित किंवा दुसऱ्या इमारतीचे छायाचित्र वापरलेले नाही.'
-                        : 'Documented proposal / dossier record — no unrelated or duplicate stock photography displayed.'
+                        : 'Documented proposal / official project record — no unrelated or duplicate stock photography displayed.'
                     }
                     variant="gold"
                     icon="landmark"
@@ -254,8 +258,66 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                 </figcaption>
               </figure>
 
+              {activeProject.newsLinks && activeProject.newsLinks.length > 0 && (
+                <div
+                  data-testid="dev-news-coverage-card"
+                  className="rounded-2xl border border-[#D4A000]/45 bg-[#FAF9F5] p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Newspaper className="w-4 h-4 text-[#073997]" />
+                      <h3 className="text-sm font-extrabold text-[#0A1B42] font-marathi">
+                        {currentLang === 'mr'
+                          ? 'प्रमुख वृत्तवाहिनी व वृत्तपत्र बातम्या'
+                          : currentLang === 'hi'
+                          ? 'प्रमुख समाचार चैनल एवं प्रेस रिपोर्ट्स'
+                          : 'Verified News Channel Reports'}
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#9B7400]">
+                      {activeProject.newsLinks.length}{' '}
+                      {currentLang === 'mr' ? 'बातम्या' : currentLang === 'hi' ? 'रिपोर्ट' : 'Reports'}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {activeProject.newsLinks.map((news, idx) => (
+                      <a
+                        key={`${activeProject.id}-news-${idx}`}
+                        href={news.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group flex items-start justify-between gap-3 rounded-xl bg-white border border-slate-200 hover:border-[#073997] p-3 transition-colors"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="inline-block px-2 py-0.5 rounded bg-[#FFF033]/70 text-[#0A1B42] text-[10px] font-extrabold uppercase tracking-wide">
+                              {news.outlet}
+                            </span>
+                            {news.publishedDate && (
+                              <span className="text-[10px] font-mono text-slate-500">
+                                {news.publishedDate}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-bold text-[#0A1B42] group-hover:text-[#073997] leading-snug font-marathi">
+                            {t(news.headline, currentLang)}
+                          </p>
+                        </div>
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#073997] shrink-0 mt-1" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <CautionNoteBox
-                title={currentLang === 'mr' ? 'तथ्य-अचूकता व मर्यादा टीप' : 'Editorial Caution & Limitations'}
+                title={
+                  currentLang === 'mr'
+                    ? 'तथ्य-अचूकता व मर्यादा टीप'
+                    : currentLang === 'hi'
+                    ? 'तथ्य सटीकता नोट'
+                    : 'Important Fact Note'
+                }
                 text={t(activeProject.cautionNote, currentLang)}
               />
 

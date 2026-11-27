@@ -295,6 +295,76 @@ export const DOSSIER_SOURCES: Record<string, SourceRecord> = {
       en: 'Palghar District Official Portal',
       hi: 'पालघर जिला प्रशासन आधिकारिक पोर्टल'
     }
+  },
+  'ie-surya-water': {
+    id: 'ie-surya-water',
+    title: 'MMRDA Surya Regional Water Supply Project — Bulk Drinking Water Report',
+    publisher: 'The Indian Express',
+    url: 'https://indianexpress.com/article/cities/mumbai/mmrda-surya-regional-water-supply-project-7693811/',
+    publicationDate: '2021-12',
+    accessedDate: '2026-11-25',
+    category: 'press-report',
+    label: {
+      mr: 'इंडियन एक्सप्रेस — MMRDA सूर्य पाणी प्रकल्प वृत्त',
+      en: 'Indian Express — MMRDA Surya Water Project',
+      hi: 'इंडियन एक्सप्रेस — MMRDA सूर्य जल परियोजना रिपोर्ट'
+    }
+  },
+  'ht-surya-water-launch': {
+    id: 'ht-surya-water-launch',
+    title: 'Surya Dam Begins Water Supply to Vasai–Virar',
+    publisher: 'Hindustan Times',
+    url: 'https://www.hindustantimes.com/cities/mumbai-news/surya-dam-begins-water-supply-to-vasai-virar-without-inauguration-mhada-hopes-to-get-buyers-for-unsold-flats-101700419149218.html',
+    publicationDate: '2023-11',
+    accessedDate: '2026-11-25',
+    category: 'press-report',
+    label: {
+      mr: 'हिंदुस्तान टाइम्स — सूर्य धरणातून वसई–विरारला पाणीपुरवठा सुरू',
+      en: 'Hindustan Times — Surya Dam Begins Water Supply to Vasai–Virar',
+      hi: 'हिंदुस्तान टाइम्स — सूर्य बांध से वसई–विरार को जल आपूर्ति शुरू'
+    }
+  },
+  'ht-surya-water-allocation': {
+    id: 'ht-surya-water-allocation',
+    title: 'Surya Water Supply Regional Allocation & Sharing Report',
+    publisher: 'Hindustan Times',
+    url: 'https://www.hindustantimes.com/cities/mumbai-news/thane-eyes-surya-water-mira-bhayandar-says-not-a-drop-will-be-shared-101795113810064.html',
+    publicationDate: '2026',
+    accessedDate: '2026-11-25',
+    category: 'press-report',
+    label: {
+      mr: 'हिंदुस्तान टाइम्स — सूर्य पाणी वाटप वृत्त',
+      en: 'Hindustan Times — Surya Water Allocation Report',
+      hi: 'हिंदुस्तान टाइम्स — सूर्य जल आवंटन रिपोर्ट'
+    }
+  },
+  'toi-achole-hospital-land': {
+    id: 'toi-achole-hospital-land',
+    title: 'Maharashtra Cabinet Nod for Transfer of Vasai Land to VVCMC for Hospital',
+    publisher: 'The Times of India',
+    url: 'https://timesofindia.indiatimes.com/city/mumbai/cabinet-nod-for-transfer-of-vasai-land-to-vvcmc-for-hospital/articleshow/124073418.cms',
+    publicationDate: '2025-09',
+    accessedDate: '2026-11-25',
+    category: 'press-report',
+    label: {
+      mr: 'टाइम्स ऑफ इंडिया — आचोळे रुग्णालय जमीन हस्तांतरण वृत्त',
+      en: 'Times of India — Vasai Hospital Land Transfer',
+      hi: 'टाइम्स ऑफ इंडिया — वसई अस्पताल भूमि हस्तांतरण रिपोर्ट'
+    }
+  },
+  'ht-achole-hospital-land': {
+    id: 'ht-achole-hospital-land',
+    title: 'VVCMC Gets Land in Achole for 400-Bed Super Speciality Hospital',
+    publisher: 'Hindustan Times',
+    url: 'https://www.hindustantimes.com/cities/mumbai-news/vcmc-gets-land-in-achole-for-super-speciality-hospital-101758655116264.html',
+    publicationDate: '2025-09',
+    accessedDate: '2026-11-25',
+    category: 'press-report',
+    label: {
+      mr: 'हिंदुस्तान टाइम्स — आचोळे सुपर स्पेशॅलिटी रुग्णालय वृत्त',
+      en: 'Hindustan Times — Achole Super Speciality Hospital',
+      hi: 'हिंदुस्तान टाइम्स — आचोले सुपर स्पेशलिटी अस्पताल रिपोर्ट'
+    }
   }
 };
 

@@ -187,7 +187,7 @@ export const ConstituencyMap: React.FC<ConstituencyMapProps> = ({ currentLang })
   const handleResetZoom = () => setZoomLevel(1);
 
   return (
-    <section id="constituencies" className="relative w-full bg-white py-14 lg:py-20 border-b border-slate-200 scroll-mt-20">
+    <section id="constituencies" className="relative w-full bg-white bva-section border-b border-slate-200 scroll-mt-20">
       <div id="map" className="sr-only" />
       <div className="bva-container">
         {/* Section Header */}

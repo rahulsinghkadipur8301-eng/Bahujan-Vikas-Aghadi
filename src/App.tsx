@@ -56,10 +56,10 @@ const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
 export default function App() {
   const [currentLang, setCurrentLang] = useState<Lang>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('bva_lang_pref');
-      if (saved === 'mr' || saved === 'en' || saved === 'hi') return saved;
+      const saved = localStorage.getItem('bva_lang_pref_v2');
+      if (saved === 'en' || saved === 'mr' || saved === 'hi') return saved;
     }
-    return 'mr';
+    return 'en';
   });
 
   const initialParsed =
@@ -90,10 +90,21 @@ export default function App() {
     return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
   }, []);
 
-  // Sync HTML lang attribute for accessibility and Marathi-first default
+  // Sync HTML lang attribute for accessibility (English default, switchable to Marathi/Hindi)
   useEffect(() => {
     document.documentElement.lang = currentLang;
   }, [currentLang]);
+
+  // Guarantee first homepage opens cleanly at top (scrollY = 0) when visiting root without a section hash
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.location.hash && (window.location.pathname === '/' || window.location.pathname === '')) {
+      if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
 
   // Lightweight smooth scrolling via Lenis on desktop wheel (native momentum scrolling preserved on iOS/Android touch)
   useEffect(() => {
@@ -150,15 +161,38 @@ export default function App() {
     }
     const target = document.getElementById(sectionId);
     if (!target) return;
+    const headerOffset = window.innerWidth < 640 ? 72 : 82;
     if (lenisRef.current) {
-      lenisRef.current.scrollTo(target, {
-        offset: -102,
+      const lenis = lenisRef.current;
+      lenis.scrollTo(target, {
+        offset: -headerOffset,
         immediate,
-        duration: immediate ? 0 : 0.9
+        duration: immediate ? 0 : 0.75,
+        onComplete: () => {
+          const el = document.getElementById(sectionId);
+          if (!el) return;
+          const drift = Math.abs(el.getBoundingClientRect().top - headerOffset);
+          if (drift > 24) {
+            lenis.scrollTo(el, { offset: -headerOffset, immediate: true });
+          }
+        }
       });
     } else {
-      const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 102);
-      window.scrollTo({ top, behavior: immediate ? 'auto' : 'smooth' });
+      const align = (behavior: ScrollBehavior) => {
+        const el = document.getElementById(sectionId);
+        if (!el) return;
+        const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerOffset);
+        window.scrollTo({ top, behavior });
+      };
+      align(immediate ? 'auto' : 'smooth');
+      if (!immediate) {
+        window.setTimeout(() => {
+          const el = document.getElementById(sectionId);
+          if (el && Math.abs(el.getBoundingClientRect().top - headerOffset) > 24) {
+            align('auto');
+          }
+        }, 520);
+      }
     }
   }, []);
 
@@ -269,7 +303,7 @@ export default function App() {
   const handleSelectLang = (lang: Lang) => {
     setCurrentLang(lang);
     try {
-      localStorage.setItem('bva_lang_pref', lang);
+      localStorage.setItem('bva_lang_pref_v2', lang);
     } catch {
       // ignore storage errors
     }
@@ -350,6 +384,22 @@ export default function App() {
   );
 
   /**
+   * Direct redirect from any "71 / 115 · 2026 VVCMC Mandate" trigger straight to the 70 Nagarsevaks Roster (#nagarsevak-roster).
+   */
+  const handleJumpToNagarsevakRoster = useCallback(() => {
+    const targetId = 'nagarsevak-roster';
+    if (navState.route === 'home') {
+      const rosterUrl = buildHashFromRoute('home', undefined, targetId);
+      window.history.replaceState({ returnSectionId: targetId }, '', rosterUrl);
+      scrollToElementById(targetId, false);
+    } else if (document.getElementById(targetId)) {
+      scrollToElementById(targetId, false);
+    } else {
+      handleNavigate('elections', 'nagarsevaks');
+    }
+  }, [navState.route, scrollToElementById, handleNavigate]);
+
+  /**
    * Exact Sub-Section Back-Navigation:
    * Returns directly to the exact Homepage sub-section (e.g. #home-work, #home-leadership) or previous view
    * from which the user opened the sub-page.
@@ -398,7 +448,13 @@ export default function App() {
   const renderActiveView = () => {
     switch (navState.route) {
       case 'home':
-        return <HomeView currentLang={currentLang} onNavigate={handleNavigate} />;
+        return (
+          <HomeView
+            currentLang={currentLang}
+            onNavigate={handleNavigate}
+            onJumpToNagarsevakRoster={handleJumpToNagarsevakRoster}
+          />
+        );
       case 'about':
         return (
           <AboutHistoryView
@@ -435,7 +491,7 @@ export default function App() {
       case 'vision':
         return <VisionView currentLang={currentLang} />;
       case 'elections':
-        return <ElectionsView currentLang={currentLang} />;
+        return <ElectionsView currentLang={currentLang} initialSubTab={navState.subTab} />;
       case 'news':
         return (
           <NewsMediaPubsView
@@ -465,7 +521,13 @@ export default function App() {
       case 'contact':
         return <ContactView currentLang={currentLang} />;
       default:
-        return <HomeView currentLang={currentLang} onNavigate={handleNavigate} />;
+        return (
+          <HomeView
+            currentLang={currentLang}
+            onNavigate={handleNavigate}
+            onJumpToNagarsevakRoster={handleJumpToNagarsevakRoster}
+          />
+        );
     }
   };
 

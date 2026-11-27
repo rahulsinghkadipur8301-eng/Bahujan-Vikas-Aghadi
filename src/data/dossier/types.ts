@@ -198,6 +198,12 @@ export interface DevelopmentProjectRecord {
   imageCaption: LocalizedText;
   isConceptual?: boolean;
   has3DViewer?: boolean;
+  newsLinks?: {
+    outlet: string;
+    headline: LocalizedText;
+    url: string;
+    publishedDate?: string;
+  }[];
   sourceIds: string[];
 }
 

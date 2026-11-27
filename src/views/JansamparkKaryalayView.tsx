@@ -361,7 +361,7 @@ export const JansamparkKaryalayView: React.FC<JansamparkKaryalayViewProps> = ({ 
       </section>
 
       {/* Prominent Separate Central Head Office Card (Zero Blue Background — Light Ivory-Gold Card) */}
-      <section className="py-10 lg:py-12 border-b border-slate-200 bg-white">
+      <section className="bva-section border-b border-slate-200 bg-white">
         <div className="bva-container">
           <div className="rounded-3xl bg-[#FAF9F5] text-[#0A1B42] border-2 border-[#0A1B42]/15 p-6 sm:p-8 lg:p-10 shadow-sm">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -435,7 +435,7 @@ export const JansamparkKaryalayView: React.FC<JansamparkKaryalayViewProps> = ({ 
                       ? 'सविस्तर नोंदी व स्रोत पहा'
                       : currentLang === 'hi'
                       ? 'विस्तृत अभिलेख व स्रोत देखें'
-                      : 'View Head Office Dossier'}
+                      : 'View Head Office Details'}
                   </span>
                 </button>
 

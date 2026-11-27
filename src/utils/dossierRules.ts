@@ -39,6 +39,7 @@ export const HOME_SECTION_IDS = [
   'home-development',
   'home-vision',
   'home-elections',
+  'nagarsevak-roster',
   'home-explore'
 ] as const;
 
@@ -68,6 +69,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionId, LocalizedText> = {
   'home-development': { mr: 'वसई–विरार विकास', en: 'Development', hi: 'विकास' },
   'home-vision': { mr: 'भविष्यदृष्टी', en: 'Our Vision', hi: 'हमारा दृष्टिकोण' },
   'home-elections': { mr: 'निवडणुका व शिट्टी चिन्ह', en: 'Elections & Mandate', hi: 'चुनाव एवं जनादेश' },
+  'nagarsevak-roster': { mr: '७० बविआ नगरसेवक', en: '70 BVA Nagarsevaks', hi: '70 बविआ नगरसेवक' },
   'home-explore': { mr: 'वसई–विरार पर्यटन नकाशा', en: 'Explore Vasai–Virar', hi: 'वसई–विरार पर्यटन' }
 };
 

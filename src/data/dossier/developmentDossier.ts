@@ -29,7 +29,7 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
     },
     shortSummary: {
       mr: 'मुंबई महानगर प्रदेश विकास प्राधिकरण (MMRDA) द्वारे राबवलेला ४०३ दशलक्ष लिटर (MLD) क्षमतेचा प्रादेशिक पाणीपुरवठा प्रकल्प; ज्यातून VVCMC ला १७० MLD, मीरा-भाईंदरला २१८ MLD आणि मार्गावरील ४४ गावांना १५ MLD पाणी वाटप आहे.',
-      en: 'Regional bulk drinking-water infrastructure project implemented by MMRDA with 403 MLD total planned capacity: 170 MLD for VVCMC, 218 MLD for Mira-Bhayandar Municipal Corporation, and 15 MLD for 44 en-route Palghar villages.',
+      en: 'A 403 MLD drinking-water project built by MMRDA: 170 MLD for Vasai–Virar, 218 MLD for Mira–Bhayandar, and 15 MLD for 44 nearby Palghar villages.',
       hi: 'MMRDA द्वारा कार्यान्वित 403 MLD कुल क्षमता की क्षेत्रीय पेयजल परियोजना: VVCMC के लिए 170 MLD, मीरा-भाईंदर के लिए 218 MLD और मार्ग के 44 गांवों के लिए 15 MLD आवंटन।'
     },
     location: {
@@ -90,7 +90,39 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
       hi: 'MMRDA सूर्य क्षेत्रीय जल आपूर्ति परियोजना (403 MLD) — जल शोधन एवं क्षेत्रीय वितरण केंद्र'
     },
     has3DViewer: true,
-    sourceIds: ['mmrda-surya-node', 'mmrda-surya-details', 'ht-work']
+    sourceIds: ['mmrda-surya-node', 'mmrda-surya-details', 'ht-surya-water-launch', 'ie-surya-water', 'ht-work'],
+    newsLinks: [
+      {
+        outlet: 'Hindustan Times',
+        headline: {
+          mr: 'सूर्य धरणातून वसई–विरारला पाणीपुरवठा सुरू',
+          en: 'Surya Dam begins water supply to Vasai–Virar',
+          hi: 'सूर्य बांध से वसई–विरार को जल आपूर्ति शुरू'
+        },
+        url: 'https://www.hindustantimes.com/cities/mumbai-news/surya-dam-begins-water-supply-to-vasai-virar-without-inauguration-mhada-hopes-to-get-buyers-for-unsold-flats-101700419149218.html',
+        publishedDate: 'Nov 2023'
+      },
+      {
+        outlet: 'Indian Express',
+        headline: {
+          mr: 'MMRDA सूर्य प्रादेशिक पाणीपुरवठा प्रकल्प वृत्त',
+          en: 'MMRDA Surya Regional Water Supply Project report',
+          hi: 'MMRDA सूर्य क्षेत्रीय जल आपूर्ति परियोजना रिपोर्ट'
+        },
+        url: 'https://indianexpress.com/article/cities/mumbai/mmrda-surya-regional-water-supply-project-7693811/',
+        publishedDate: 'Dec 2021'
+      },
+      {
+        outlet: 'Hindustan Times',
+        headline: {
+          mr: 'सूर्य पाणीपुरवठा प्रादेशिक वाटप वृत्त',
+          en: 'Surya regional water sharing & allocation update',
+          hi: 'सूर्य जल आपूर्ति क्षेत्रीय आवंटन रिपोर्ट'
+        },
+        url: 'https://www.hindustantimes.com/cities/mumbai-news/thane-eyes-surya-water-mira-bhayandar-says-not-a-drop-will-be-shared-101795113810064.html',
+        publishedDate: '2026'
+      }
+    ]
   },
   {
     id: 'roads-bridges-connectivity',
@@ -108,7 +140,7 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
     },
     shortSummary: {
       mr: 'ऐतिहासिक आमदार निधी कामे व विरार पूर्व-पश्चिम उड्डाणपूल पाठपुराव्यासह, सप्टेंबर २०२५ मध्ये VVCMC ने MMRDA कडे ₹२,८६१ कोटींचा ७२ किमी रस्ते काँक्रिटीकरण प्रस्ताव व २०२६–२७ अर्थसंकल्पातील १३ मुख्य रस्ते आणि ३८ किमी रिंग रोड योजना.',
-      en: 'Separately documents historical MLA-funded local works and Virar East–West flyover advocacy, the Sept 2025 VVCMC proposal seeking ₹2,861 crore from MMRDA for ~72 km of road concretisation, and the 2026–27 municipal budget plans for 13 major roads and a 38 km ring road.',
+      en: 'Covers local road works, Virar East–West flyover efforts, VVCMC’s ₹2,861 crore request to MMRDA for 72 km of concrete roads, and plans for 13 major roads plus a 38 km ring road.',
       hi: 'ऐतिहासिक विधायक निधि कार्यों व विरार पूर्व-पश्चिम फ्लाईओवर प्रयासों के साथ सितंबर 2025 में VVCMC द्वारा MMRDA से 72 किमी सड़कों हेतु ₹2,861 करोड़ का प्रस्ताव तथा 2026–27 बजट में 13 प्रमुख सड़कों व 38 किमी रिंग रोड की घोषणा।'
     },
     location: {
@@ -161,7 +193,29 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
       en: 'Conceptual illustration: East–West road overbridges, arterial concreting & urban mobility planning in Vasai–Virar',
       hi: 'संकल्पनात्मक चित्रण: वसई–विरार में पूर्व–पश्चिम फ्लाईओवर और कंक्रीट सड़क विकास योजना'
     },
-    sourceIds: ['toi-roads-2025', 'vvcmc-pwd', 'ht-vvcmc-budget-2026-27', 'ht-work']
+    sourceIds: ['toi-roads-2025', 'vvcmc-pwd', 'ht-vvcmc-budget-2026-27', 'ht-work'],
+    newsLinks: [
+      {
+        outlet: 'Times of India',
+        headline: {
+          mr: '७२ किमी रस्ते काँक्रिटीकरणासाठी ₹२,८६१ कोटींचा प्रस्ताव',
+          en: 'VVCMC seeks ₹2,861 crore from MMRDA to concrete 72 km of roads',
+          hi: '72 किमी सड़क कंक्रीटीकरण हेतु MMRDA से ₹2,861 करोड़ की मांग'
+        },
+        url: 'https://timesofindia.indiatimes.com/city/mumbai/maharashtra-vvcmc-seeks-rs-2861-crore-from-mmrda-72-km-of-roads-to-be-concretised/articleshow/124147474.cms',
+        publishedDate: 'Sept 2025'
+      },
+      {
+        outlet: 'Hindustan Times',
+        headline: {
+          mr: 'वसई–विरार महापालिकेचा रस्ते व पायाभूत सुविधा आराखडा',
+          en: 'Vasai–Virar civic body outlines major roads & infrastructure plan',
+          hi: 'वसई–विरार मनपा की सड़क एवं बुनियादी ढांचा योजना'
+        },
+        url: 'https://www.hindustantimes.com/cities/mumbai-news/vasaivirar-civic-body-unveils-rs-4-206-cr-budget-focuses-on-infra-healthcare-101773147061245-amp.html',
+        publishedDate: 'Mar 2026'
+      }
+    ]
   },
   {
     id: 'healthcare-infrastructure',
@@ -179,7 +233,7 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
     },
     shortSummary: {
       mr: 'दोन स्वतंत्र भाग: (अ) संलग्न संस्थांद्वारे आयोजित ऐतिहासिक आरोग्य तपासणी व रक्तदान शिबिरे, आणि (ब) २०२६–२७ VVCMC अर्थसंकल्पात प्रस्तावित आचोळे ४०० खाटांचे रुग्णालय व आरोग्यवर्धिनी केंद्रे.',
-      en: 'Separates two distinct layers: (A) historical community health check-ups and blood-donation camps by associated trusts, and (B) municipal public-healthcare proposals including the 400-bed Achole multispeciality hospital and Arogyavardhini health-centre expansion.',
+      en: 'Covers local health and blood-donation camps by trusts, alongside VVCMC’s plan for a new 400-bed hospital in Achole and more neighbourhood health clinics.',
       hi: 'दो पृथक स्तर: (अ) संबद्ध न्यासों द्वारा आयोजित ऐतिहासिक स्वास्थ्य व रक्तदान शिविर, तथा (ब) 2026–27 VVCMC बजट में प्रस्तावित 400-बेड आचोले अस्पताल एवं आरोग्यवर्धिनी विस्तार।'
     },
     location: {
@@ -232,7 +286,29 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
       en: 'Conceptual Architectural Illustration · Proposed 400-bed Achole Hospital (VVCMC 2026–27 Budget Proposal — not yet operational)',
       hi: 'संकल्पनात्मक वास्तुचित्र · आचोले में प्रस्तावित 400-बेड अस्पताल (VVCMC 2026–27 बजट प्रस्ताव)'
     },
-    sourceIds: ['ht-work', 'ht-vvcmc-budget-2026-27', 'vvcmc-portal']
+    sourceIds: ['toi-achole-hospital-land', 'ht-achole-hospital-land', 'ht-work', 'ht-vvcmc-budget-2026-27', 'vvcmc-portal'],
+    newsLinks: [
+      {
+        outlet: 'Times of India',
+        headline: {
+          mr: 'रुग्णालयासाठी वसईची जमीन VVCMC कडे हस्तांतरित करण्यास मंत्रिमंडळाची मंजुरी',
+          en: 'Cabinet approves transfer of Vasai land to VVCMC for hospital',
+          hi: 'अस्पताल हेतु वसई भूमि VVCMC को देने को कैबिनेट की मंजूरी'
+        },
+        url: 'https://timesofindia.indiatimes.com/city/mumbai/cabinet-nod-for-transfer-of-vasai-land-to-vvcmc-for-hospital/articleshow/124073418.cms',
+        publishedDate: 'Sept 2025'
+      },
+      {
+        outlet: 'Hindustan Times',
+        headline: {
+          mr: 'आचोळे सुपर स्पेशॅलिटी रुग्णालयासाठी VVCMC ला जमीन मिळाली',
+          en: 'VVCMC gets land in Achole for super-speciality hospital',
+          hi: 'आचोले में सुपर स्पेशलिटी अस्पताल हेतु VVCMC को मिली भूमि'
+        },
+        url: 'https://www.hindustantimes.com/cities/mumbai-news/vcmc-gets-land-in-achole-for-super-speciality-hospital-101758655116264.html',
+        publishedDate: 'Sept 2025'
+      }
+    ]
   },
   {
     id: 'public-amenities-environment',
@@ -250,7 +326,7 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
     },
     shortSummary: {
       mr: 'वसई, विरार, नालासोपारा व नवघर-माणिकपूर परिसरातील उद्याने, ज्येष्ठ नागरिकांसाठी नाना-नानी पार्क, स्वतंत्र भाजी व मासळी बाजार, तलाव संवर्धन आणि पावसाचे पाणी साठवणूक (Rainwater Harvesting) जनजागृती.',
-      en: 'Regional quality-of-life spaces documented across BVA historical accounts and VVCMC civic zones: parks, Nana-Nani parks, vegetable and fish markets, lake beautification, historic-place upkeep, and rainwater-harvesting awareness.',
+      en: 'Parks, Nana-Nani senior parks, clean vegetable and fish markets, lake care, and rainwater-saving awareness across Vasai, Virar, and Nalasopara.',
       hi: 'वसई, विरार, नालासोपारा व नवघर-माणिकपुर क्षेत्र में उद्यान, नाना-नानी पार्क, सब्जी व मत्स्य बाजार, झील सौंदर्यीकरण और वर्षा जल संचयन जागरूकता।'
     },
     location: {
@@ -303,7 +379,28 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
       en: 'Conceptual Civic Illustration · Municipal gardens, Nana-Nani parks, lakes & rainwater harvesting',
       hi: 'संकल्पनात्मक नागरिक चित्र · उद्यान, नाना-नानी पार्क, झील सौंदर्यीकरण और वर्षा जल संचयन'
     },
-    sourceIds: ['bva-about', 'vvcmc-pwd']
+    sourceIds: ['bva-about', 'vvcmc-pwd', 'ht-vvcmc-budget-2026-27'],
+    newsLinks: [
+      {
+        outlet: 'Hindustan Times',
+        headline: {
+          mr: 'नागरी उद्याने, आरोग्य व सार्वजनिक सुविधांचा विकास आराखडा',
+          en: 'Vasai–Virar civic body outlines public amenities & health investments',
+          hi: 'वसई–विरार मनपा की नागरिक सुविधाओं एवं स्वास्थ्य योजना'
+        },
+        url: 'https://www.hindustantimes.com/cities/mumbai-news/vasaivirar-civic-body-unveils-rs-4-206-cr-budget-focuses-on-infra-healthcare-101773147061245-amp.html',
+        publishedDate: 'Mar 2026'
+      },
+      {
+        outlet: 'VVCMC Official',
+        headline: {
+          mr: 'वसई-विरार मनपा सार्वजनिक बांधकाम विभाग (PWD) नोंद',
+          en: 'VVCMC Public Works Department — parks, markets & civic spaces',
+          hi: 'VVCMC लोक निर्माण विभाग — उद्यान एवं नागरिक सुविधाएँ'
+        },
+        url: 'https://vvcmc.in/en/pwd-department/'
+      }
+    ]
   },
   {
     id: 'electricity-utilities',
@@ -321,7 +418,7 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
     },
     shortSummary: {
       mr: 'हितेंद्र ठाकूर यांच्या चरित्रातील वसई तालुक्यातील उच्च-दाब वीजपुरवठा व स्विचिंग स्टेशन्सच्या ऐतिहासिक संदर्भांबरोबरच २०२६–२७ VVCMC अर्थसंकल्पातील मनपा इमारतींवर सौर पॅनेल बसवण्याचा प्रस्ताव.',
-      en: 'Covers historical electricity-infrastructure references from Hitendra Thakur’s biography alongside the 2026–27 VVCMC budget proposal to mandate solar panels on municipal buildings.',
+      en: 'Covers past power-supply upgrades in Vasai taluka alongside VVCMC’s plan to add solar panels on municipal buildings.',
       hi: 'हितेंद्र ठाकुर की जीवनी में वसई तालुका के उच्च-वोल्टेज विद्युत ढांचे के ऐतिहासिक उल्लेख के साथ 2026–27 VVCMC बजट में मनपा भवनों पर सौर पैनल लगाने का प्रस्ताव।'
     },
     location: {
@@ -374,7 +471,28 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
       en: 'Conceptual Utility Illustration · Proposed municipal rooftop solar panels & public power context',
       hi: 'संकल्पनात्मक चित्र · नगर निगम भवनों पर प्रस्तावित सौर पैनल एवं विद्युत ढांचा'
     },
-    sourceIds: ['ht-work', 'msedcl-portal', 'ht-vvcmc-budget-2026-27']
+    sourceIds: ['ht-work', 'msedcl-portal', 'ht-vvcmc-budget-2026-27'],
+    newsLinks: [
+      {
+        outlet: 'Hindustan Times',
+        headline: {
+          mr: 'मनपा इमारतींवर सौर ऊर्जा पॅनेल व नागरी सुधारणा आराखडा',
+          en: 'VVCMC civic plan includes rooftop solar panels on public buildings',
+          hi: 'VVCMC योजना में नगर निगम भवनों पर सौर पैनल का प्रस्ताव'
+        },
+        url: 'https://www.hindustantimes.com/cities/mumbai-news/vasaivirar-civic-body-unveils-rs-4-206-cr-budget-focuses-on-infra-healthcare-101773147061245-amp.html',
+        publishedDate: 'Mar 2026'
+      },
+      {
+        outlet: 'MSEDCL Official',
+        headline: {
+          mr: 'महावितरण (MSEDCL) अधिकृत वीज वितरण पोर्टल',
+          en: 'Mahavitaran (MSEDCL) official power utility portal',
+          hi: 'महावितरण (MSEDCL) आधिकारिक विद्युत पोर्टल'
+        },
+        url: 'https://www.mahadiscom.in/'
+      }
+    ]
   },
   {
     id: 'vvcmc-municipal-governance',
@@ -392,7 +510,7 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
     },
     shortSummary: {
       mr: 'VVCMC हे स्वतंत्र नागरी प्राधिकरण असून त्याचा सार्वजनिक बांधकाम विभाग (PWD) रस्ते, गटारे, सार्वजनिक शौचालये, समाजमंदिरे, बहुउद्देशीय इमारती, स्मशानभूमी, क्रीडा संकुले व जलतरण तलाव ई-निविदा प्रक्रियेद्वारे राबवतो.',
-      en: 'VVCMC is the statutory municipal corporation—distinct from any political party. Its PWD oversees public roads, sewers, toilets, community centres, multipurpose buildings, crematoriums, sports complexes and swimming pools via e-tendering and ward proposals.',
+      en: 'VVCMC is the city’s independent municipal body. Its PWD builds and maintains roads, drains, community halls, sports grounds, and swimming pools through open tenders.',
       hi: 'VVCMC एक स्वतंत्र वैधानिक महानगरपालिका है (राजनीतिक दल नहीं)। इसका PWD विभाग ई-टेंडरिंग व वार्ड प्रस्तावों के माध्यम से सड़कें, सीवर, सामुदायिक भवन, श्मशान, खेल परिसर और स्विमिंग पूल का संचालन करता है।'
     },
     location: {
@@ -445,7 +563,28 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
       en: 'Vasai pedestrian skywalk and VVCMC civic urban infrastructure (verified regional photograph)',
       hi: 'वसई स्काईवॉक और VVCMC शहरी लोक निर्माण ढांचा (सत्यापित क्षेत्रीय चित्र)'
     },
-    sourceIds: ['vvcmc-pwd', 'vvcmc-portal', 'ht-vvcmc-budget-2026-27']
+    sourceIds: ['vvcmc-pwd', 'vvcmc-portal', 'ht-2026-vvcmc', 'ht-vvcmc-budget-2026-27'],
+    newsLinks: [
+      {
+        outlet: 'Hindustan Times',
+        headline: {
+          mr: 'वसई–विरार महानगरपालिकेत बविआची ७१/११५ जागांवर स्पष्ट बहुमताने सत्ता',
+          en: 'BVA retains Vasai–Virar Municipal Corporation with 71 of 115 seats',
+          hi: 'वसई–विरार मनपा में बविआ ने 115 में से 71 सीटों के साथ गढ़ बरकरार रखा'
+        },
+        url: 'https://www.hindustantimes.com/cities/mumbai-news/bva-retains-its-bastion-with-71-of-115-seats-in-vvcmc-101768594315964.html',
+        publishedDate: 'Jan 2026'
+      },
+      {
+        outlet: 'VVCMC Official',
+        headline: {
+          mr: 'वसई-विरार शहर महानगरपालिका सार्वजनिक बांधकाम विभाग',
+          en: 'VVCMC Public Works Department official portal',
+          hi: 'वसई-विरार मनपा लोक निर्माण विभाग पोर्टल'
+        },
+        url: 'https://vvcmc.in/en/pwd-department/'
+      }
+    ]
   },
   {
     id: 'drainage-flooding-challenges',
@@ -463,7 +602,7 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
     },
     shortSummary: {
       mr: 'वसई–विरारमधील पावसाळी पाणी साचणे, पर्जन्यजल निचरा, भूमिगत मलनिस्सारण, वाहतूक कोंडी, पाणी वितरणातील शेवटच्या टप्प्यातील अडचणी व जुलै २०२६ मधील महाराष्ट्र शासनाच्या नालेसफाई चौकशी आदेशाची वस्तुनिष्ठ नोंद.',
-      en: 'An objective, source-grounded record of continuing civic challenges—monsoon waterlogging, stormwater drainage, underground sewerage, transport bottlenecks—and the July 2026 Maharashtra government inquiry into drain-desilting works.',
+      en: 'An honest look at ongoing city challenges — monsoon waterlogging, stormwater drains, underground sewerage, traffic delays — and the July 2026 state inquiry into drain cleaning.',
       hi: 'मानसून जलभराव, स्टॉर्मवॉटर ड्रेनेज, भूमिगत सीवरेज, यातायात भीड़ तथा जुलाई 2026 में महाराष्ट्र सरकार द्वारा दिए गए नाला सफाई जांच आदेश का वस्तुनिष्ठ और स्रोत-आधारित अभिलेख।'
     },
     location: {
@@ -516,6 +655,28 @@ export const DEVELOPMENT_PROJECTS: DevelopmentProjectRecord[] = [
       en: 'Heavy monsoon rain along VIVA College Road, Virar West (Wikimedia Commons) — real regional drainage context',
       hi: 'विरार पश्चिम में भारी मानसून वर्षा (VIVA कॉलेज रोड · Wikimedia Commons) — जल निकासी चुनौती का वास्तविक संदर्भ'
     },
-    sourceIds: ['toi-2026-drainage-probe', 'toi-2024-assembly', 'ht-vvcmc-budget-2026-27']
+    sourceIds: ['toi-2026-drainage-probe', 'toi-2024-assembly', 'ht-vvcmc-budget-2026-27'],
+    newsLinks: [
+      {
+        outlet: 'Times of India',
+        headline: {
+          mr: 'वसई–विरार नालेसफाई कामांच्या चौकशीचे राज्य शासनाचे आदेश',
+          en: 'Maharashtra govt orders probe into Vasai–Virar drain-desilting works',
+          hi: 'महाराष्ट्र सरकार ने वसई–विरार नाला सफाई की जांच के आदेश दिए'
+        },
+        url: 'https://timesofindia.indiatimes.com/city/mumbai/maharashtra-government-orders-probe-into-drain-desilting-works-in-vasai-virar-seeks-report-in-8-days/articleshow/132164333.cms',
+        publishedDate: 'Jul 2026'
+      },
+      {
+        outlet: 'Times of India',
+        headline: {
+          mr: 'वसई–विरारमधील नागरी सेवा व २०२४ निवडणूक वृत्त',
+          en: 'Times of India report on Vasai–Virar civic issues & 2024 polls',
+          hi: 'वसई–विरार के नागरिक मुद्दों एवं 2024 चुनाव पर टाइम्स ऑफ इंडिया रिपोर्ट'
+        },
+        url: 'https://timesofindia.indiatimes.com/city/mumbai/maharashtra-election-results-bva-faces-historic-loss-in-vasai-first-full-sweep-defeat-in-30-years/amp_articleshow/115608807.cms',
+        publishedDate: 'Nov 2024'
+      }
+    ]
   }
 ];
