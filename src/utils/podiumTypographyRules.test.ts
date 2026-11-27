@@ -100,9 +100,20 @@ test('computePodiumScrollProgress traverses [0..1] smoothly across all 5 phases 
   assert.equal(pEnd, 1);
   assert.equal(resolvePodiumPhase(pEnd).phaseIndex, 4);
 
-  // Mobile 390x844
+  // Mobile 390x844 compact embed fallback
   const mStart = computePodiumScrollProgress(700, 400, 844, false);
   const mEnd = computePodiumScrollProgress(100, 400, 844, false);
   assert.equal(mStart, 0);
   assert.equal(mEnd, 1);
+
+  // Mobile 390x844 sticky runway (1320px track height) traverses phases 1 -> 3 -> 5 evenly while pinned
+  const msStart = computePodiumScrollProgress(100, 1320, 844, false);
+  const msMid = computePodiumScrollProgress(-220, 1320, 844, false);
+  const msEnd = computePodiumScrollProgress(-550, 1320, 844, false);
+  assert.equal(msStart, 0);
+  assert.equal(resolvePodiumPhase(msStart).phaseIndex, 0);
+  assert.ok(msMid > 0.42 && msMid < 0.58);
+  assert.equal(resolvePodiumPhase(msMid).phaseIndex, 2);
+  assert.equal(msEnd, 1);
+  assert.equal(resolvePodiumPhase(msEnd).phaseIndex, 4);
 });

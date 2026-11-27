@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, Compass, Home, Trophy, Users } from 'lucide-react';
+import { Building2, Compass, Home, Landmark, Users } from 'lucide-react';
 import { Lang, RouteId } from '../data/dossier/types';
 
 interface MobileBottomNavProps {
@@ -43,10 +43,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       action: () => onJumpHomeSection('leadership')
     },
     {
-      id: 'work',
-      label: { mr: 'कला-क्रीडा', en: 'Sports', hi: 'क्रीडा' },
-      icon: Trophy,
-      action: () => onJumpHomeSection('work')
+      id: 'development',
+      label: { mr: 'विकास', en: 'Development', hi: 'विकास' },
+      icon: Landmark,
+      action: () => onJumpHomeSection('development')
     },
     {
       id: 'jansampark-karyalay',

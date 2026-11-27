@@ -81,7 +81,7 @@ export const KshitijPodium3DShowcase: React.FC<KshitijPodium3DShowcaseProps> = (
     const syncFromScroll = () => {
       rafId = null;
       const isDesktop = window.innerWidth >= 1024;
-      const targetEl = (isDesktop && scrollTrackRef?.current) || wrapperRef.current;
+      const targetEl = scrollTrackRef?.current || wrapperRef.current;
       if (!targetEl) return;
 
       // Release manual dot preview immediately once the user resumes scrolling
@@ -128,15 +128,16 @@ export const KshitijPodium3DShowcase: React.FC<KshitijPodium3DShowcaseProps> = (
     if (!wrapper || reducedMotion) return;
 
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
-    const triggerEl = isDesktop && scrollTrackRef?.current ? scrollTrackRef.current : wrapper;
+    const hasTrack = Boolean(scrollTrackRef?.current);
+    const triggerEl = scrollTrackRef?.current || wrapper;
 
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
         defaults: { ease: 'none' },
         scrollTrigger: {
           trigger: triggerEl,
-          start: isDesktop ? 'top 60%' : 'top 80%',
-          end: isDesktop ? 'bottom 88%' : 'bottom 20%',
+          start: isDesktop ? 'top 60%' : hasTrack ? 'top 24%' : 'top 80%',
+          end: isDesktop ? 'bottom 88%' : hasTrack ? 'bottom 84%' : 'bottom 20%',
           scrub: 0.65,
           invalidateOnRefresh: true,
           onUpdate: () => {
@@ -240,7 +241,7 @@ export const KshitijPodium3DShowcase: React.FC<KshitijPodium3DShowcaseProps> = (
       data-active-lang={currentLang}
       data-active-phase={activePhaseIdx + 1}
       aria-label={typo.ariaLabel}
-      className="bva-podium-perspective relative w-full h-[360px] sm:h-[385px] lg:h-[365px] flex flex-col items-center justify-end overflow-hidden rounded-2xl bg-gradient-to-b from-[#FFFDF7] via-[#FAF0D2] to-[#EBD8A7] border border-[#D8AD58]/65 shadow-[inset_0_2px_18px_rgba(216,173,88,0.22)] select-none"
+      className="bva-podium-perspective touch-pan-y relative w-full h-[270px] sm:h-[340px] lg:h-[365px] flex flex-col items-center justify-end overflow-hidden rounded-2xl bg-gradient-to-b from-[#FFFDF7] via-[#FAF0D2] to-[#EBD8A7] border border-[#D8AD58]/65 shadow-[inset_0_2px_18px_rgba(216,173,88,0.22)] select-none"
     >
       {/* Screen-reader accessible single-language transcript */}
       <div className="sr-only" aria-live="polite">

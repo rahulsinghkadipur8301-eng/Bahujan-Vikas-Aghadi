@@ -1076,15 +1076,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </motion.div>
 
-            {/* RIGHT 5 COLS: STICKY STAY-AND-SCROLL STAR SECTION — Pins Smoothly While Left Column Scrolls */}
+            {/* RIGHT 5 COLS: STICKY STAY-AND-SCROLL STAR SECTION — Pins Smoothly on Both Mobile & Desktop */}
             <div
               ref={kshitijTrackRef}
               data-kshitij-track="true"
-              className="lg:col-span-5 relative lg:min-h-[1080px]"
+              className="lg:col-span-5 relative min-h-[1320px] sm:min-h-[1260px] lg:min-h-[1080px]"
             >
               <aside
                 data-testid="kshitij-dada-side-panel"
-                className="w-full lg:sticky lg:top-[100px] z-20 relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#3A0C18] via-[#2B0711] to-[#1D040B] text-white border-2 border-[#D8AD58] shadow-[0_26px_64px_rgba(56,12,22,0.34),0_0_0_1px_rgba(255,215,122,0.35)] flex flex-col justify-between gap-2.5 p-4 sm:p-5"
+                className="w-full sticky top-[74px] sm:top-[84px] lg:top-[100px] z-20 rounded-3xl overflow-hidden bg-gradient-to-b from-[#3A0C18] via-[#2B0711] to-[#1D040B] text-white border-2 border-[#D8AD58] shadow-[0_26px_64px_rgba(56,12,22,0.34),0_0_0_1px_rgba(255,215,122,0.35)] flex flex-col justify-between gap-2 sm:gap-2.5 p-3.5 sm:p-5"
               >
                 {/* Animated Metallic Gold Crown Accent Bar + Kinetic Shimmer */}
                 <div
@@ -1105,7 +1105,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 />
 
                 {/* Top Cluster: Royal Header + Youth Taglines */}
-                <div className="relative z-20 space-y-2.5">
+                <div className="relative z-20 space-y-2 sm:space-y-2.5">
                   <div className="text-center space-y-1 pt-0.5">
                     <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#4E1322]/90 border border-[#FFD77A]/70 shadow-[0_0_18px_rgba(255,215,122,0.22)]">
                       <Sparkles className="w-3 h-3 text-[#FFD77A]" />
@@ -1117,7 +1117,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           : 'आपले दादा · युवा नेतृत्व'}
                       </p>
                     </div>
-                    <h3 className="text-xl sm:text-[24px] font-black text-white font-marathi tracking-normal leading-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
+                    <h3 className="text-lg sm:text-[24px] font-black text-white font-marathi tracking-normal leading-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
                       {currentLang === 'en'
                         ? 'Kshitij Thakur (Dada)'
                         : currentLang === 'hi'
@@ -1128,12 +1128,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
 
                   {/* Flanking Single-Language Youth Taglines with Hover Motion */}
-                  <div className="w-full grid grid-cols-2 gap-2">
+                  <div className="w-full grid grid-cols-2 gap-1.5 sm:gap-2">
                     <motion.div
                       whileHover={{ y: -2 }}
-                      className="rounded-xl bg-white/10 backdrop-blur-xs border border-[#FFD77A]/40 px-2.5 py-1.5 text-center shadow-2xs flex items-center justify-center"
+                      className="rounded-xl bg-white/10 backdrop-blur-xs border border-[#FFD77A]/40 px-2 py-1 sm:px-2.5 sm:py-1.5 text-center shadow-2xs flex items-center justify-center"
                     >
-                      <p className="text-[11px] sm:text-xs font-black text-[#FFE99E] font-marathi leading-snug">
+                      <p className="text-[10.5px] sm:text-xs font-black text-[#FFE99E] font-marathi leading-snug">
                         {currentLang === 'en'
                           ? 'Yuva Neta · Voice of Youth'
                           : currentLang === 'hi'
@@ -1144,9 +1144,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                     <motion.div
                       whileHover={{ y: -2 }}
-                      className="rounded-xl bg-white/10 backdrop-blur-xs border border-[#FFD77A]/40 px-2.5 py-1.5 text-center shadow-2xs flex items-center justify-center"
+                      className="rounded-xl bg-white/10 backdrop-blur-xs border border-[#FFD77A]/40 px-2 py-1 sm:px-2.5 sm:py-1.5 text-center shadow-2xs flex items-center justify-center"
                     >
-                      <p className="text-[11px] sm:text-xs font-black text-white font-marathi leading-snug">
+                      <p className="text-[10.5px] sm:text-xs font-black text-white font-marathi leading-snug">
                         {currentLang === 'en'
                           ? 'Working Every Day for Youth'
                           : currentLang === 'hi'

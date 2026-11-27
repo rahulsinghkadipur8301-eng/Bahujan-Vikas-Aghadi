@@ -21,6 +21,7 @@ import {
   ExternalLink,
   Landmark,
   Layers,
+  List,
   Map as MapIcon,
   MapPin,
   Maximize2,
@@ -83,7 +84,7 @@ const FEATURED_EMBEDDED_IDS = [
 ];
 
 type MapMode = 'roadmap' | 'hybrid' | 'terrain';
-type SheetSnap = 'collapsed' | 'half' | 'expanded';
+type MobileExplorerView = 'map' | 'list';
 
 const CategoryIcon: React.FC<{ category: DestinationCategory; className?: string }> = ({
   category,
@@ -264,9 +265,23 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
   // Automatic scroll-to-map synchronization is always active so map pointing happens seamlessly
   const scrollSyncEnabled = true;
 
-  // Mobile 3-snap draggable bottom sheet
-  const [sheetSnap, setSheetSnap] = useState<SheetSnap>('half');
-  const dragStartY = useRef<number | null>(null);
+  // Responsive single-mount viewport detection so only ONE GoogleMap/APIProvider mounts at a time
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+  // Mobile explorer view switcher (Map + Quick Cards vs Full Places List) — zero nested scroll traps
+  const [mobileView, setMobileView] = useState<MobileExplorerView>('map');
+  const [mobileShowAll, setMobileShowAll] = useState<boolean>(false);
+  const mobileMapAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopViewport(e.matches);
+    setIsDesktopViewport(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   // Local-only Saved places (localStorage — no backend/auth)
   const [savedIds, setSavedIds] = useState<string[]>(() => {
@@ -375,11 +390,7 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
   // SCROLL-SYNCHRONIZED INTERSECTION OBSERVER (Natural page scroll, zero trap)
   // =========================================================================
   useEffect(() => {
-    if (typeof window === 'undefined' || !scrollSyncEnabled) return;
-
-    // Only drive scroll-to-map on desktop split-screen where cards sit alongside sticky map
-    const desktopMq = window.matchMedia('(min-width: 1024px)');
-    if (!desktopMq.matches) return;
+    if (typeof window === 'undefined' || !scrollSyncEnabled || !isDesktopViewport) return;
 
     visibilityMapRef.current.clear();
 
@@ -470,29 +481,49 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
         window.clearTimeout(observerDebounceRef.current);
       }
     };
-  }, [displayedDestinations, scrollSyncEnabled]);
+  }, [displayedDestinations, scrollSyncEnabled, isDesktopViewport]);
 
-  const handleCardSelect = useCallback((dest: TourismDestination) => {
-    if (hoverDebounceRef.current !== null) {
-      window.clearTimeout(hoverDebounceRef.current);
-      hoverDebounceRef.current = null;
-    }
-    programmaticScrollLockUntilRef.current = Date.now() + 750;
-    setActiveDestinationId(dest.id);
-    setSheetSnap((prev) => (prev === 'collapsed' ? 'half' : prev));
+  const scrollMobileMapIntoView = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    window.setTimeout(() => {
+      const target = mobileMapAnchorRef.current || mapShellRef.current;
+      if (!target) return;
+      const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 88);
+      window.scrollTo({ top, behavior: 'smooth' });
+    }, 60);
   }, []);
+
+  const handleCardSelect = useCallback(
+    (dest: TourismDestination) => {
+      if (hoverDebounceRef.current !== null) {
+        window.clearTimeout(hoverDebounceRef.current);
+        hoverDebounceRef.current = null;
+      }
+      programmaticScrollLockUntilRef.current = Date.now() + 750;
+      setActiveDestinationId(dest.id);
+      if (!isDesktopViewport) {
+        setMobileView('map');
+        scrollMobileMapIntoView();
+      }
+    },
+    [isDesktopViewport, scrollMobileMapIntoView]
+  );
 
   // Mouse-pointer auto-pointing: wherever the user points on a place card, Google Maps smoothly glides there
-  const handleCardHover = useCallback((dest: TourismDestination) => {
-    if (hoverDebounceRef.current !== null) {
-      window.clearTimeout(hoverDebounceRef.current);
-    }
-    hoverDebounceRef.current = window.setTimeout(() => {
-      hoverDebounceRef.current = null;
-      programmaticScrollLockUntilRef.current = Date.now() + 650;
-      setActiveDestinationId((prev) => (prev === dest.id ? prev : dest.id));
-    }, 65);
-  }, []);
+  const handleCardHover = useCallback(
+    (dest: TourismDestination) => {
+      if (!isDesktopViewport) return;
+      if (hoverDebounceRef.current !== null) {
+        window.clearTimeout(hoverDebounceRef.current);
+      }
+      hoverDebounceRef.current = window.setTimeout(() => {
+        hoverDebounceRef.current = null;
+        programmaticScrollLockUntilRef.current = Date.now() + 650;
+        setActiveDestinationId((prev) => (prev === dest.id ? prev : dest.id));
+      }, 65);
+    },
+    [isDesktopViewport]
+  );
 
   useEffect(() => {
     return () => {
@@ -506,21 +537,22 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
     (dest: TourismDestination) => {
       programmaticScrollLockUntilRef.current = Date.now() + 1050;
       setActiveDestinationId(dest.id);
-      setSheetSnap('half');
 
-      // If card wasn't rendered in truncated embedded list, expand so reverse-scroll lands cleanly
-      if (mode === 'embedded' && !displayedDestinations.some((d) => d.id === dest.id)) {
-        setShowAllEmbedded(true);
-      }
-
-      window.setTimeout(() => {
-        const node = cardNodeMapRef.current[dest.id];
-        if (node) {
-          node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // On desktop split-screen, also reverse-scroll the left directory to the clicked pin's card
+      if (isDesktopViewport) {
+        if (mode === 'embedded' && !displayedDestinations.some((d) => d.id === dest.id)) {
+          setShowAllEmbedded(true);
         }
-      }, 60);
+
+        window.setTimeout(() => {
+          const node = cardNodeMapRef.current[dest.id];
+          if (node) {
+            node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 60);
+      }
     },
-    [mode, displayedDestinations]
+    [mode, displayedDestinations, isDesktopViewport]
   );
 
   const handleResetMap = () => {
@@ -582,20 +614,143 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
     handleCopyLocation(dest);
   };
 
-  const handleSheetTouchStart = (e: React.TouchEvent) => {
-    dragStartY.current = e.touches[0].clientY;
-  };
+  // Compact horizontal card specifically tailored for narrow mobile viewports (easy scanning + 44px tap targets)
+  const renderMobileDestinationCard = (dest: TourismDestination, index: number) => {
+    const isActive = activeDestination?.id === dest.id;
+    const isSaved = savedIds.includes(dest.id);
+    const pinStyle = getCategoryPinStyle(dest.category);
 
-  const handleSheetTouchEnd = (e: React.TouchEvent) => {
-    if (dragStartY.current === null) return;
-    const deltaY = e.changedTouches[0].clientY - dragStartY.current;
-    dragStartY.current = null;
-    if (Math.abs(deltaY) < 35) return;
-    if (deltaY < 0) {
-      setSheetSnap((prev) => (prev === 'collapsed' ? 'half' : 'expanded'));
-    } else {
-      setSheetSnap((prev) => (prev === 'expanded' ? 'half' : 'collapsed'));
-    }
+    return (
+      <article
+        key={dest.id}
+        data-testid={`destination-card-${dest.id}`}
+        data-active={isActive ? 'true' : 'false'}
+        className={`relative rounded-2xl border transition-all overflow-hidden ${
+          isActive
+            ? 'border-[#073997] bg-[#F3F7FF] shadow-sm ring-2 ring-[#073997]/15'
+            : 'border-slate-200 bg-white'
+        }`}
+      >
+        <div className="flex items-stretch gap-3 p-2.5">
+          {/* Square Thumbnail */}
+          <button
+            type="button"
+            onClick={() => handleCardSelect(dest)}
+            className="relative w-[84px] h-[84px] rounded-xl shrink-0 overflow-hidden bg-[#0D214F] cursor-pointer text-left block"
+            aria-label={`Locate ${t(dest.name, currentLang)} on map`}
+          >
+            {dest.imageSrc ? (
+              <img
+                src={dest.imageSrc}
+                alt={t(dest.name, currentLang)}
+                className="w-full h-full object-cover"
+                loading="lazy"
+              />
+            ) : (
+              <div
+                className="w-full h-full flex flex-col justify-between p-2 text-white"
+                style={{
+                  background: `linear-gradient(150deg, ${pinStyle.colorHex} 0%, #09183B 100%)`
+                }}
+              >
+                <span className="w-6 h-6 rounded-md bg-white/15 flex items-center justify-center text-[#FFEB00]">
+                  <CategoryIcon category={dest.category} className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-[9px] font-mono uppercase tracking-wider text-white/85 tabular-nums">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+              </div>
+            )}
+            <span
+              className="absolute top-1.5 left-1.5 w-5 h-5 rounded-full border border-white shadow flex items-center justify-center text-white"
+              style={{ backgroundColor: pinStyle.colorHex }}
+              aria-hidden="true"
+            >
+              <CategoryIcon category={dest.category} className="w-2.5 h-2.5" />
+            </span>
+          </button>
+
+          {/* Text & Actions */}
+          <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5 pr-7">
+            <button
+              type="button"
+              onClick={() => handleCardSelect(dest)}
+              className="text-left block w-full cursor-pointer space-y-0.5"
+            >
+              <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider truncate">
+                <span style={{ color: pinStyle.colorHex }} className="shrink-0">
+                  {categoryLabelFor(dest.category)}
+                </span>
+                <span className="text-slate-300">·</span>
+                <span className="text-slate-500 truncate">{t(dest.locality, currentLang)}</span>
+              </div>
+              <h3 className="text-[13.5px] font-black text-[#10285D] font-marathi leading-snug line-clamp-1">
+                {t(dest.name, currentLang)}
+              </h3>
+              <p className="text-[11px] text-slate-600 leading-snug line-clamp-1">
+                {t(dest.summary, currentLang)}
+              </p>
+            </button>
+
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => handleCardSelect(dest)}
+                className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#073997] cursor-pointer"
+              >
+                <MapPin className="w-3 h-3" />
+                <span>
+                  {isActive
+                    ? currentLang === 'mr'
+                      ? 'नकाशावर सक्रिय'
+                      : currentLang === 'hi'
+                      ? 'मानचित्र पर सक्रिय'
+                      : 'On Map'
+                    : currentLang === 'mr'
+                    ? 'नकाशावर पहा'
+                    : currentLang === 'hi'
+                    ? 'मानचित्र पर देखें'
+                    : 'Show on Map'}
+                </span>
+              </button>
+
+              <a
+                href={getDirectionsUrl(dest, currentLang)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-[#073997]"
+              >
+                <Navigation className="w-3 h-3 text-[#073997]" />
+                <span>
+                  {currentLang === 'mr' ? 'मार्ग' : currentLang === 'hi' ? 'मार्ग' : 'Directions'}
+                </span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleFavorite(dest.id);
+          }}
+          aria-label={
+            isSaved
+              ? `Remove ${t(dest.name, currentLang)} from saved places`
+              : `Save ${t(dest.name, currentLang)}`
+          }
+          aria-pressed={isSaved}
+          className={`absolute top-2.5 right-2.5 p-1.5 rounded-lg transition-colors cursor-pointer ${
+            isSaved
+              ? 'bg-[#073997] text-[#FFEB00]'
+              : 'bg-slate-100 text-slate-500 hover:text-[#073997]'
+          }`}
+        >
+          <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
+        </button>
+      </article>
+    );
   };
 
   const categoryLabelFor = (cat: DestinationCategory): string => {
@@ -793,7 +948,7 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
         aria-label={`Selected location: ${t(dest.name, currentLang)}`}
         className="rounded-2xl bg-white border-2 border-[#073997]/25 border-t-[3px] border-t-[#073997] shadow-sm px-4 py-3.5 sm:px-5 sm:py-4 space-y-2.5 transition-all"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="min-w-0 space-y-1 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono font-bold uppercase tracking-wider">
               <span className="inline-flex items-center gap-1" style={{ color: pinStyle.colorHex }}>
@@ -892,7 +1047,11 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
             <Clock className="w-3.5 h-3.5 text-[#B59238] shrink-0" />
             <span>
               <strong className="text-[#10285D]">
-                {currentLang === 'mr' ? 'उत्तम वेळ:' : 'Best Time:'}
+                {currentLang === 'mr'
+                  ? 'उत्तम वेळ:'
+                  : currentLang === 'hi'
+                  ? 'उत्तम समय:'
+                  : 'Best Time:'}
               </strong>{' '}
               {t(dest.bestTimeToVisit, currentLang)}
             </span>
@@ -901,7 +1060,7 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
           {nearbyVerified.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                {currentLang === 'mr' ? 'जवळचे:' : 'Nearby:'}
+                {currentLang === 'mr' ? 'जवळचे:' : currentLang === 'hi' ? 'नज़दीकी:' : 'Nearby:'}
               </span>
               {nearbyVerified.slice(0, 2).map(({ destination: nb, distanceKm }) => (
                 <button
@@ -930,14 +1089,15 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
   // =========================================================================
   // INTERACTIVE GOOGLE MAP SURFACE (100% Unobstructed — No Floating Info Card)
   // =========================================================================
-  const renderGoogleMapSurface = () => (
+  const renderGoogleMapSurface = (hideFloatingControls = false) => (
     <div
       ref={mapShellRef}
       data-testid="discover-google-map"
       data-active-destination={activeDestination?.id || ''}
       className="relative w-full h-full bg-[#DCE6F5] rounded-2xl overflow-hidden border border-slate-200 shadow-lg"
     >
-      {/* Top Floating Map Controls Bar */}
+      {/* Top Floating Map Controls Bar (Desktop only — mobile renders controls cleanly ABOVE the map so zero map pixels are blocked) */}
+      {!hideFloatingControls && (
       <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#10285D]/92 backdrop-blur-md text-white shadow-md border border-white/15 text-[11px] font-bold">
           <MapPin className="w-3.5 h-3.5 text-[#FFEB00] shrink-0" />
@@ -1050,6 +1210,7 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
           </button>
         </div>
       </div>
+      )}
 
       {/* Live Google Map */}
       {apiKey ? (
@@ -1229,7 +1390,7 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
       </div>
 
       {/* Category Filter Buttons */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
         {DESTINATION_CATEGORIES.map((cat) => {
           const isSelected = activeCategory === cat.id;
           const count =
@@ -1285,100 +1446,385 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
           }`}
         >
           <Bookmark className="w-3 h-3" />
-          <span>{currentLang === 'mr' ? 'जतन' : 'Saved'}</span>
+          <span>{currentLang === 'mr' ? 'जतन' : currentLang === 'hi' ? 'सहेजे' : 'Saved'}</span>
           <span className="text-[10px] font-mono tabular-nums opacity-80">{savedIds.length}</span>
         </button>
       </div>
     </div>
   );
 
+  const mobileVisibleDestinations = useMemo(() => {
+    const ordered = (() => {
+      if (activeCategory === 'all' && !searchQuery.trim()) {
+        const featuredSet = new Set(FEATURED_EMBEDDED_IDS);
+        const featured = FEATURED_EMBEDDED_IDS.map((id) =>
+          filteredDestinations.find((d) => d.id === id)
+        ).filter((d): d is TourismDestination => Boolean(d));
+        const rest = filteredDestinations.filter((d) => !featuredSet.has(d.id));
+        return [...featured, ...rest];
+      }
+      return filteredDestinations;
+    })();
+
+    if (mobileView === 'list') {
+      return mobileShowAll ? ordered : ordered.slice(0, 18);
+    }
+    return mobileShowAll ? ordered : ordered.slice(0, 6);
+  }, [mobileView, mobileShowAll, activeCategory, searchQuery, filteredDestinations]);
+
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5 lg:space-y-6">
       {/* Shared Search & Category Filter Bar */}
       {renderSearchAndFilterControls()}
 
-      {/* ================================================================= */}
-      {/* DESKTOP SPLIT-SCREEN (>= 1024px): 38% DIRECTORY + 62% STICKY MAP  */}
-      {/* Zero Scroll Trapping — Natural Document Scroll Synchronizes Map    */}
-      {/* ================================================================= */}
-      <div className="hidden lg:grid lg:grid-cols-[38%_62%] gap-6 items-start">
-        {/* Left: Editorial Destination Directory (38%) */}
-        <div className="min-w-0 space-y-3" data-testid="discover-directory-list">
-          {displayedDestinations.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-[#F7F9FD] p-8 text-center space-y-3">
-              <Compass className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-bold text-[#10285D]">
-                {activeCategory === 'saved'
-                  ? currentLang === 'mr'
-                    ? 'अद्याप कोणतेही स्थळ जतन केलेले नाही.'
+      {isDesktopViewport ? (
+        /* ================================================================= */
+        /* DESKTOP SPLIT-SCREEN (>= 1024px): 38% DIRECTORY + 62% STICKY MAP  */
+        /* Zero Scroll Trapping — Natural Document Scroll Synchronizes Map   */
+        /* ================================================================= */
+        <div className="grid grid-cols-[38%_62%] gap-6 items-start">
+          {/* Left: Editorial Destination Directory (38%) */}
+          <div className="min-w-0 space-y-3" data-testid="discover-directory-list">
+            {displayedDestinations.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-[#F7F9FD] p-8 text-center space-y-3">
+                <Compass className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-sm font-bold text-[#10285D]">
+                  {activeCategory === 'saved'
+                    ? currentLang === 'mr'
+                      ? 'अद्याप कोणतेही स्थळ जतन केलेले नाही.'
+                      : currentLang === 'hi'
+                      ? 'अभी तक कोई स्थल सहेजा नहीं गया है।'
+                      : 'No saved places yet. Click the bookmark button on any destination.'
+                    : currentLang === 'mr'
+                    ? 'तुमच्या शोधाशी जुळणारे स्थळ सापडले नाही.'
                     : currentLang === 'hi'
-                    ? 'अभी तक कोई स्थल सहेजा नहीं गया है।'
-                    : 'No saved places yet. Click the bookmark button on any destination.'
-                  : currentLang === 'mr'
-                  ? 'तुमच्या शोधाशी जुळणारे स्थळ सापडले नाही.'
-                  : currentLang === 'hi'
-                  ? 'आपकी खोज से मेल खाने वाला कोई स्थल नहीं मिला।'
-                  : 'No destinations match your search or category filter.'}
-              </p>
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="px-4 py-2 rounded-xl bg-[#073997] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
-              >
-                {currentLang === 'mr'
-                  ? 'फिल्टर साफ करा'
-                  : currentLang === 'hi'
-                  ? 'फ़िल्टर रीसेट करें'
-                  : 'Reset Filters'}
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 px-1">
-                <span>
+                    ? 'आपकी खोज से मेल खाने वाला कोई स्थल नहीं मिला।'
+                    : 'No destinations match your search or category filter.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="px-4 py-2 rounded-xl bg-[#073997] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                >
                   {currentLang === 'mr'
-                    ? 'कार्ड स्क्रोल किंवा क्लिक करा — नकाशा आपोआप संवाद साधेल'
+                    ? 'फिल्टर साफ करा'
                     : currentLang === 'hi'
-                    ? 'कार्ड स्क्रॉल या क्लिक करें — मानचित्र सहजता से संवाद करेगा'
-                    : 'Scroll or click any card — Google Map glides smoothly'}
-                </span>
-                <span className="tabular-nums font-bold text-[#073997]">
-                  {displayedDestinations.length} / {filteredDestinations.length}
-                </span>
+                    ? 'फ़िल्टर रीसेट करें'
+                    : 'Reset Filters'}
+                </button>
               </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 px-1">
+                  <span>
+                    {currentLang === 'mr'
+                      ? 'कार्ड स्क्रोल किंवा क्लिक करा — नकाशा आपोआप संवाद साधेल'
+                      : currentLang === 'hi'
+                      ? 'कार्ड स्क्रॉल या क्लिक करें — मानचित्र सहजता से संवाद करेगा'
+                      : 'Scroll or click any card — Google Map glides smoothly'}
+                  </span>
+                  <span className="tabular-nums font-bold text-[#073997]">
+                    {displayedDestinations.length} / {filteredDestinations.length}
+                  </span>
+                </div>
 
-              {displayedDestinations.map((dest, idx) => renderDirectoryCard(dest, idx, true))}
+                {displayedDestinations.map((dest, idx) => renderDirectoryCard(dest, idx, true))}
 
-              {mode === 'embedded' &&
-                !showAllEmbedded &&
-                filteredDestinations.length > displayedDestinations.length && (
-                  <div className="pt-2 flex flex-wrap gap-2.5">
+                {mode === 'embedded' &&
+                  !showAllEmbedded &&
+                  filteredDestinations.length > displayedDestinations.length && (
+                    <div className="pt-2 flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllEmbedded(true)}
+                        className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-[#F2F6FF] border border-[#073997]/40 text-[#073997] text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+                      >
+                        <span>
+                          {currentLang === 'mr'
+                            ? `सर्व ${filteredDestinations.length} स्थळे येथेच पहा`
+                            : currentLang === 'hi'
+                            ? `सभी ${filteredDestinations.length} स्थल यहीं देखें`
+                            : `Show All ${filteredDestinations.length} Places Here`}
+                        </span>
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                      {onOpenFullPage && (
+                        <button
+                          type="button"
+                          onClick={onOpenFullPage}
+                          className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#073997] hover:bg-[#10285D] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+                        >
+                          <span>
+                            {currentLang === 'mr'
+                              ? 'पूर्ण नकाशा पृष्ठ'
+                              : currentLang === 'hi'
+                              ? 'पूर्ण पृष्ठ'
+                              : 'Full Page'}
+                          </span>
+                          <ArrowRight className="w-4 h-4 text-[#FFEB00]" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                {mode === 'embedded' &&
+                  showAllEmbedded &&
+                  activeCategory === 'all' &&
+                  !searchQuery.trim() && (
                     <button
                       type="button"
-                      onClick={() => setShowAllEmbedded(true)}
-                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-[#F2F6FF] border border-[#073997]/40 text-[#073997] text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+                      onClick={() => setShowAllEmbedded(false)}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#10285D] text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                      <span>
+                        {currentLang === 'mr'
+                          ? 'प्रमुख १४ स्थळांपुरती यादी संक्षिप्त करा'
+                          : currentLang === 'hi'
+                          ? 'प्रमुख 14 स्थलों तक संक्षिप्त करें'
+                          : 'Collapse to 14 Featured Highlights'}
+                      </span>
+                    </button>
+                  )}
+              </>
+            )}
+          </div>
+
+          {/* Right: Sticky Interactive Google Map (62%) + Bordered Active Location Panel Below */}
+          <div className="min-w-0 sticky top-[96px] flex flex-col gap-3">
+            <div className="h-[calc(100vh-17rem)] min-h-[400px] max-h-[620px] w-full">
+              {renderGoogleMapSurface(false)}
+            </div>
+            {activeDestination && renderBelowMapLocationBorder(activeDestination)}
+          </div>
+        </div>
+      ) : (
+        /* ================================================================= */
+        /* MOBILE / TABLET (< 1024px): CLEAN SINGLE-MAP + ZERO-SCROLL-TRAP   */
+        /* ================================================================= */
+        <div className="space-y-3.5" data-testid="discover-mobile-explorer">
+          {/* Segmented View Switcher: Map View vs Places List */}
+          <div
+            data-testid="discover-mobile-view-tabs"
+            className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#EEF2FA] border border-slate-200"
+            role="tablist"
+            aria-label="Mobile Map or List View"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileView === 'map'}
+              onClick={() => setMobileView('map')}
+              className={`min-h-[42px] rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                mobileView === 'map'
+                  ? 'bg-[#073997] text-[#FFEB00] shadow-xs'
+                  : 'text-[#10285D] hover:bg-white/60'
+              }`}
+            >
+              <MapIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {currentLang === 'mr'
+                  ? 'नकाशा दृश्य'
+                  : currentLang === 'hi'
+                  ? 'मानचित्र दृश्य'
+                  : 'Map View'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileView === 'list'}
+              onClick={() => setMobileView('list')}
+              className={`min-h-[42px] rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                mobileView === 'list'
+                  ? 'bg-[#073997] text-[#FFEB00] shadow-xs'
+                  : 'text-[#10285D] hover:bg-white/60'
+              }`}
+            >
+              <List className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {currentLang === 'mr'
+                  ? `स्थळांची यादी (${filteredDestinations.length})`
+                  : currentLang === 'hi'
+                  ? `स्थल सूची (${filteredDestinations.length})`
+                  : `Places List (${filteredDestinations.length})`}
+              </span>
+            </button>
+          </div>
+
+          {mobileView === 'map' && (
+            <div ref={mobileMapAnchorRef} className="space-y-3 scroll-mt-24">
+              {/* Uncluttered Map Toolbar ABOVE the map (zero overlap on map canvas) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#10285D] text-white shadow-sm">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold">
+                  <MapPin className="w-3.5 h-3.5 text-[#FFEB00] shrink-0" />
+                  <span className="tabular-nums whitespace-nowrap">
+                    {mappableDestinations.length}{' '}
+                    {currentLang === 'mr' ? 'पिन' : currentLang === 'hi' ? 'पिन' : 'Pins'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <div
+                    className="inline-flex items-center rounded-xl bg-white/10 p-0.5 text-[10.5px] font-bold"
+                    role="group"
+                    aria-label="Map View Type"
+                  >
+                    {(
+                      [
+                        {
+                          id: 'roadmap',
+                          label:
+                            currentLang === 'mr'
+                              ? 'नकाशा'
+                              : currentLang === 'hi'
+                              ? 'मानचित्र'
+                              : 'Map'
+                        },
+                        {
+                          id: 'hybrid',
+                          label:
+                            currentLang === 'mr'
+                              ? 'उपग्रह'
+                              : currentLang === 'hi'
+                              ? 'उपग्रह'
+                              : 'Satellite'
+                        },
+                        {
+                          id: 'terrain',
+                          label:
+                            currentLang === 'mr'
+                              ? 'भूप्रदेश'
+                              : currentLang === 'hi'
+                              ? 'भूभाग'
+                              : 'Terrain'
+                        }
+                      ] as const
+                    ).map(({ id, label }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setMapMode(id)}
+                        aria-pressed={mapMode === id}
+                        className={`px-2 py-1 rounded-lg cursor-pointer transition-colors whitespace-nowrap ${
+                          mapMode === id
+                            ? 'bg-[#FFEB00] text-[#10285D]'
+                            : 'text-blue-100 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleResetMap}
+                    aria-label="Reset map region view"
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Clean, 100% Unobstructed Interactive Google Map */}
+              <div className="h-[310px] sm:h-[380px] w-full">
+                {renderGoogleMapSurface(true)}
+              </div>
+
+              {/* Selected Destination Details Strip Directly Underneath Map */}
+              {activeDestination && renderBelowMapLocationBorder(activeDestination)}
+            </div>
+          )}
+
+          {/* Compact Scannable Destination Cards in Natural Page Scroll (Zero Nested Scroll Trap!) */}
+          <div className="space-y-2.5" data-testid="discover-mobile-cards">
+            <div className="flex items-center justify-between px-1 text-[11px] font-bold text-[#10285D]">
+              <span>
+                {mobileView === 'map'
+                  ? currentLang === 'mr'
+                    ? 'स्थळ निवडा (नकाशावर त्वरित दिसेल)'
+                    : currentLang === 'hi'
+                    ? 'कोई भी स्थल चुनें (मानचित्र पर तुरंत दिखेगा)'
+                    : 'Tap any destination to focus on map'
+                  : currentLang === 'mr'
+                  ? `सर्व जुळणारी स्थळे (${filteredDestinations.length})`
+                  : currentLang === 'hi'
+                  ? `सभी उपलब्ध स्थल (${filteredDestinations.length})`
+                  : `All matching places (${filteredDestinations.length})`}
+              </span>
+              <span className="font-mono text-[10.5px] text-[#073997] tabular-nums">
+                {mobileVisibleDestinations.length} / {filteredDestinations.length}
+              </span>
+            </div>
+
+            {filteredDestinations.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-[#F7F9FD] py-7 px-4 text-center space-y-2.5">
+                <Compass className="w-7 h-7 text-slate-300 mx-auto" />
+                <p className="text-xs font-bold text-[#10285D]">
+                  {activeCategory === 'saved'
+                    ? currentLang === 'mr'
+                      ? 'अद्याप कोणतेही स्थळ जतन केलेले नाही.'
+                      : currentLang === 'hi'
+                      ? 'अभी तक कोई स्थल सहेजा नहीं गया है।'
+                      : 'No saved places yet.'
+                    : currentLang === 'mr'
+                    ? 'कोणतेही स्थळ सापडले नाही.'
+                    : currentLang === 'hi'
+                    ? 'कोई मिलता-जुलता स्थल नहीं मिला।'
+                    : 'No matching places found.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="px-4 py-2 rounded-xl bg-[#073997] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                >
+                  {currentLang === 'mr'
+                    ? 'फिल्टर साफ करा'
+                    : currentLang === 'hi'
+                    ? 'फ़िल्टर रीसेट करें'
+                    : 'Clear Filters'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2.5">
+                  {mobileVisibleDestinations.map((dest, idx) =>
+                    renderMobileDestinationCard(dest, idx)
+                  )}
+                </div>
+
+                {filteredDestinations.length > mobileVisibleDestinations.length && (
+                  <div className="pt-1 flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMobileShowAll(true)}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#F2F6FF] border border-[#073997]/40 text-[#073997] text-xs font-extrabold uppercase tracking-wider cursor-pointer"
                     >
                       <span>
                         {currentLang === 'mr'
-                          ? `सर्व ${filteredDestinations.length} स्थळे येथेच पहा`
+                          ? `सर्व ${filteredDestinations.length} स्थळे दाखवा`
                           : currentLang === 'hi'
-                          ? `सभी ${filteredDestinations.length} स्थल यहीं देखें`
-                          : `Show All ${filteredDestinations.length} Places Here`}
+                          ? `सभी ${filteredDestinations.length} स्थल देखें`
+                          : `Show All ${filteredDestinations.length} Places`}
                       </span>
                       <ChevronDown className="w-4 h-4" />
                     </button>
-                    {onOpenFullPage && (
+
+                    {mode === 'embedded' && onOpenFullPage && (
                       <button
                         type="button"
                         onClick={onOpenFullPage}
-                        className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#073997] hover:bg-[#10285D] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#073997] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
                       >
                         <span>
                           {currentLang === 'mr'
                             ? 'पूर्ण नकाशा पृष्ठ'
                             : currentLang === 'hi'
                             ? 'पूर्ण पृष्ठ'
-                            : 'Full Page'}
+                            : 'Full Explorer'}
                         </span>
                         <ArrowRight className="w-4 h-4 text-[#FFEB00]" />
                       </button>
@@ -1386,127 +1832,27 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
                   </div>
                 )}
 
-              {mode === 'embedded' && showAllEmbedded && activeCategory === 'all' && !searchQuery.trim() && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllEmbedded(false)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#10285D] text-xs font-bold cursor-pointer transition-colors"
-                >
-                  <ChevronUp className="w-4 h-4" />
-                  <span>
-                    {currentLang === 'mr'
-                      ? 'प्रमुख १४ स्थळांपुरती यादी संक्षिप्त करा'
-                      : currentLang === 'hi'
-                      ? 'प्रमुख 14 स्थलों तक संक्षिप्त करें'
-                      : 'Collapse to 14 Featured Highlights'}
-                  </span>
-                </button>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Right: Sticky Interactive Google Map (62%) + Bordered Active Location Panel Below */}
-        <div className="min-w-0 lg:sticky lg:top-[96px] flex flex-col gap-3">
-          <div className="h-[calc(100vh-17rem)] min-h-[400px] max-h-[620px] w-full">
-            {renderGoogleMapSurface()}
-          </div>
-          {activeDestination && renderBelowMapLocationBorder(activeDestination)}
-        </div>
-      </div>
-
-      {/* ================================================================= */}
-      {/* MOBILE / TABLET (< 1024px): FULL-WIDTH MAP + BORDERED INFO BELOW  */}
-      {/* ================================================================= */}
-      <div className="lg:hidden space-y-3">
-        <div className="h-[46vh] min-h-[300px] max-h-[430px] w-full">
-          {renderGoogleMapSurface()}
-        </div>
-
-        {/* Sleek Bordered Selected Location Info Below Map */}
-        {activeDestination && renderBelowMapLocationBorder(activeDestination)}
-
-        {/* 3-Snap Draggable Directory List */}
-        <div
-          data-testid="discover-mobile-sheet"
-          data-snap={sheetSnap}
-          className="rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden transition-all duration-300"
-        >
-          {/* Touch Drag Handle & Snap Switcher */}
-          <div
-            onTouchStart={handleSheetTouchStart}
-            onTouchEnd={handleSheetTouchEnd}
-            className="px-4 py-3 bg-[#F7F9FD] border-b border-slate-200 flex items-center justify-between gap-2 select-none"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-8 h-1 rounded-full bg-slate-300 shrink-0" aria-hidden="true" />
-              <span className="text-xs font-black text-[#10285D] font-marathi truncate">
-                {`${displayedDestinations.length} ${
-                  currentLang === 'mr' ? 'स्थळे' : 'Destinations'
-                }`}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              {(['collapsed', 'half', 'expanded'] as const).map((snap) => (
-                <button
-                  key={snap}
-                  type="button"
-                  onClick={() => setSheetSnap(snap)}
-                  aria-pressed={sheetSnap === snap}
-                  className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold uppercase cursor-pointer ${
-                    sheetSnap === snap
-                      ? 'bg-[#073997] text-[#FFEB00]'
-                      : 'bg-white border border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {snap === 'collapsed' ? 'Min' : snap === 'half' ? 'Mid' : 'Max'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {sheetSnap !== 'collapsed' && (
-            <div
-              className={`overflow-y-auto p-3.5 space-y-3 ${
-                sheetSnap === 'half' ? 'max-h-[360px]' : 'max-h-[640px]'
-              }`}
-            >
-              {displayedDestinations.length === 0 ? (
-                <div className="py-6 text-center space-y-2">
-                  <p className="text-xs font-bold text-[#10285D]">
-                    {currentLang === 'mr' ? 'कोणतेही स्थळ सापडले नाही.' : 'No matching places.'}
-                  </p>
+                {mobileShowAll && filteredDestinations.length > 6 && (
                   <button
                     type="button"
-                    onClick={handleClearFilters}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#073997] text-white text-xs font-bold cursor-pointer"
+                    onClick={() => setMobileShowAll(false)}
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#10285D] text-xs font-bold cursor-pointer"
                   >
-                    {currentLang === 'mr' ? 'फिल्टर साफ करा' : 'Clear Filters'}
+                    <ChevronUp className="w-4 h-4" />
+                    <span>
+                      {currentLang === 'mr'
+                        ? 'यादी संक्षिप्त करा'
+                        : currentLang === 'hi'
+                        ? 'सूची संक्षिप्त करें'
+                        : 'Show Fewer Places'}
+                    </span>
                   </button>
-                </div>
-              ) : (
-                <>
-                  {displayedDestinations.map((dest, idx) => renderDirectoryCard(dest, idx, false))}
-                  {mode === 'embedded' &&
-                    !showAllEmbedded &&
-                    filteredDestinations.length > displayedDestinations.length && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllEmbedded(true)}
-                        className="w-full py-2.5 rounded-xl bg-[#F2F6FF] border border-[#073997]/30 text-[#073997] text-xs font-extrabold uppercase tracking-wider cursor-pointer"
-                      >
-                        {currentLang === 'mr'
-                          ? `सर्व ${filteredDestinations.length} स्थळे दाखवा`
-                          : `Show All ${filteredDestinations.length} Places`}
-                      </button>
-                    )}
-                </>
-              )}
-            </div>
-          )}
+                )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

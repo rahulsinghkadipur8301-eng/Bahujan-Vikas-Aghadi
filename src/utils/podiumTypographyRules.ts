@@ -163,10 +163,27 @@ export function computePodiumScrollProgress(
   isDesktop: boolean
 ): number {
   const vh = Math.max(320, viewportHeight);
-  const startTop = isDesktop ? vh * 0.56 : vh * 0.76;
-  const endTop = isDesktop
-    ? Math.min(100, vh - rectHeight + 90)
-    : vh * 0.14;
+  if (isDesktop) {
+    const startTop = vh * 0.56;
+    const endTop = Math.min(100, vh - rectHeight + 90);
+    const span = Math.max(220, startTop - endTop);
+    const raw = (startTop - rectTop) / span;
+    return Math.max(0, Math.min(1, raw));
+  }
+
+  // Mobile sticky track (tall scroll runway >= 90% of viewport height)
+  // Card pins at top ~74px and stays pinned until rectTop reaches ~(vh - rectHeight - 60)
+  if (rectHeight > vh * 0.9) {
+    const startTop = 90;
+    const endTop = Math.min(-180, vh - rectHeight - 60);
+    const span = Math.max(320, startTop - endTop);
+    const raw = (startTop - rectTop) / span;
+    return Math.max(0, Math.min(1, raw));
+  }
+
+  // Fallback for non-track compact mobile embeds
+  const startTop = vh * 0.76;
+  const endTop = vh * 0.14;
   const span = Math.max(220, startTop - endTop);
   const raw = (startTop - rectTop) / span;
   return Math.max(0, Math.min(1, raw));
