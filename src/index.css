@@ -335,6 +335,17 @@
   }
 }
 
+@keyframes bva-hero-light-drift {
+  0%, 100% {
+    transform: translate3d(-50%, -50%, 0) scale(0.985);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(-48.5%, -51.2%, 0) scale(1.03);
+    opacity: 0.96;
+  }
+}
+
 @keyframes bva-track-dash {
   0% {
     stroke-dashoffset: 0;
@@ -371,6 +382,10 @@
 
 .bva-halo-breathe {
   animation: bva-halo-breathe 12s ease-in-out infinite;
+}
+
+.bva-hero-light-drift {
+  animation: bva-hero-light-drift 15s ease-in-out infinite;
 }
 
 .bva-track-dash {
