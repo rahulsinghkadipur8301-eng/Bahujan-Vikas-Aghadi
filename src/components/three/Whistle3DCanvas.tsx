@@ -616,6 +616,10 @@ export const Whistle3DCanvas: React.FC<Whistle3DCanvasProps> = ({
       if (hasRequestedModel || isDisposed) return;
       hasRequestedModel = true;
 
+      // Mount exact single-source canonical model synchronously so the showcase renders immediately with zero blank flash
+      const { root: immediateRoot } = buildBvaWhistleModel();
+      mountModelIntoPivot(immediateRoot, 'procedural');
+
       const loader = new GLTFLoader();
       loader.load(
         '/models/bva_whistle.glb?v=fff033-darkblue-v3',
@@ -639,9 +643,7 @@ export const Whistle3DCanvas: React.FC<Whistle3DCanvasProps> = ({
         },
         undefined,
         () => {
-          if (isDisposed) return;
-          const { root } = buildBvaWhistleModel();
-          mountModelIntoPivot(root, 'procedural');
+          // Already mounted with identical single-source procedural model
         }
       );
     };
@@ -791,7 +793,7 @@ export const Whistle3DCanvas: React.FC<Whistle3DCanvasProps> = ({
             scheduleRender();
           }
         },
-        { rootMargin: '220px 0px' }
+        { rootMargin: '900px 0px' }
       );
       io.observe(wrapper);
     } else {

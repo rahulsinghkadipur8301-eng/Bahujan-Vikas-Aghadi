@@ -27,12 +27,12 @@ export const HeroAtmosphere: React.FC<HeroAtmosphereProps> = ({
       style={reducedMotion ? undefined : { opacity: bgOpacity }}
       className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none"
     >
-      {/* Layer 1: Warm ivory base + ultra-subtle sunlit ambient warmth */}
+      {/* Layer 1: Translucent sunlit ambient corner warmth (allows persistent 3D glass arc to curve behind portrait) */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(62% 58% at 14% 14%, rgba(255, 240, 51, 0.085) 0%, rgba(250, 249, 243, 0) 64%), radial-gradient(54% 52% at 88% 18%, rgba(212, 160, 0, 0.055) 0%, rgba(250, 249, 243, 0) 68%), linear-gradient(180deg, #FAF9F3 0%, #F7F5EC 58%, #FAF9F3 100%)'
+            'radial-gradient(62% 58% at 14% 14%, rgba(255, 240, 51, 0.085) 0%, rgba(250, 249, 243, 0) 64%), radial-gradient(54% 52% at 88% 18%, rgba(212, 160, 0, 0.055) 0%, rgba(250, 249, 243, 0) 68%)'
         }}
       />
 
@@ -55,10 +55,19 @@ export const HeroAtmosphere: React.FC<HeroAtmosphereProps> = ({
           className="absolute top-[51%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[310px] h-[300px] sm:w-[400px] sm:h-[380px] lg:w-[540px] lg:h-[510px] xl:w-[600px] xl:h-[550px] rounded-full"
           style={{
             background:
-              'radial-gradient(ellipse 58% 62% at 50% 50%, rgba(30, 58, 114, 0.135) 0%, rgba(69, 98, 148, 0.085) 36%, rgba(120, 142, 178, 0.035) 62%, rgba(250, 249, 243, 0) 82%)'
+              'radial-gradient(ellipse 58% 62% at 50% 50%, rgba(30, 58, 114, 0.125) 0%, rgba(69, 98, 148, 0.075) 36%, rgba(120, 142, 178, 0.03) 62%, rgba(250, 249, 243, 0) 82%)'
           }}
         />
       </motion.div>
+
+      {/* Layer 2b: Crisp warm-ivory readability buffers behind desktop left & right Hero typography zones (zero blur, zero hard edges) */}
+      <div
+        className="hidden lg:block absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(36% 62% at 14% 48%, rgba(250, 249, 245, 0.86) 0%, rgba(250, 249, 245, 0.52) 58%, rgba(250, 249, 245, 0) 100%), radial-gradient(36% 62% at 86% 48%, rgba(250, 249, 245, 0.88) 0%, rgba(250, 249, 245, 0.56) 58%, rgba(250, 249, 245, 0) 100%)'
+        }}
+      />
 
       {/* Layer 3: Fine decorative curved royal-blue regional topographic / coastal contour lines */}
       <motion.div
@@ -109,8 +118,8 @@ export const HeroAtmosphere: React.FC<HeroAtmosphereProps> = ({
         </svg>
       </motion.div>
 
-      {/* Subtle bottom seam blending cleanly into the ornamental divider */}
-      <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#FAF9F3] to-transparent" />
+      {/* Subtle bottom seam blending cleanly into the ornamental divider without masking 3D glass */}
+      <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#FAF9F5]/45 to-transparent" />
     </motion.div>
   );
 };

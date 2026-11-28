@@ -66,9 +66,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     <nav
       aria-label="Mobile Quick Navigation"
       data-testid="mobile-bottom-nav"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] shadow-[0_-8px_24px_rgba(10,27,66,0.08)] pb-safe"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#DCE3EE] shadow-[0_-6px_20px_rgba(10,27,66,0.08)] pb-safe"
     >
-      <div className="grid grid-cols-5 items-center px-1.5 pt-1.5 pb-1">
+      <div className="grid grid-cols-5 items-center px-1.5 py-1">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = effectiveActive === item.id;
@@ -78,18 +78,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               type="button"
               onClick={item.action}
               aria-current={isActive ? 'page' : undefined}
-              className={`min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 transition-all cursor-pointer ${
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/25 shadow-xs'
-                  : 'text-[#526075] active:bg-[#FAF9F5]'
+                  ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/25 shadow-2xs'
+                  : 'text-[#475569] active:bg-[#FAF9F5]'
               }`}
             >
               <Icon
                 className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-[#0A1B42]' : 'text-[#526075]'
+                  isActive ? 'text-[#0A1B42]' : 'text-[#475569]'
                 }`}
               />
-              <span className="text-[10px] font-bold font-marathi leading-none truncate max-w-full">
+              <span className="text-[8.5px] min-[360px]:text-[9.5px] min-[390px]:text-[10px] tracking-tight font-bold font-marathi leading-none max-w-full">
                 {item.label[currentLang]}
               </span>
             </button>

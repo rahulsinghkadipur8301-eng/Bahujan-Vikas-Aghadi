@@ -10,6 +10,7 @@ import { ScrollProgress } from './components/ScrollProgress';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { BVA3DBackground } from './components/bva3d/BVA3DBackground';
 import { HomeView } from './views/HomeView';
 import { AboutHistoryView } from './views/AboutHistoryView';
 import { LeadershipOrgView } from './views/LeadershipOrgView';
@@ -538,7 +539,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#FAF9F5] text-[#0A1B42] flex flex-col font-sans selection:bg-[#FFF033] selection:text-[#0A1B42]">
+    <div className="relative min-h-[100dvh] bg-[#FAF9F5] text-[#0A1B42] flex flex-col font-sans selection:bg-[#FFF033] selection:text-[#0A1B42]">
+      {/* ONE Persistent Continuous Full-Viewport 3D Glass Whistle Background (Hero -> Footer) */}
+      <BVA3DBackground routeKey={buildRouteTransitionKey(navState.route, navState.subTab)} />
+
       {/* Non-intrusive Google Maps Platform Demo Key Quota Banner */}
       {mapsQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
@@ -571,7 +575,7 @@ export default function App() {
       {navState.route !== 'home' && (
         <div
           data-testid="subpage-back-bar"
-          className="w-full bg-[#FAF9F5] border-b border-[#E2E8F0]"
+          className="relative z-10 w-full bg-[#FAF9F5]/82 border-b border-[#E2E8F0]"
         >
           <div className="bva-container py-2.5 flex items-center justify-between gap-4">
             <button
@@ -597,7 +601,7 @@ export default function App() {
         </div>
       )}
 
-      <main ref={mainRef} data-route={navState.route} className="flex-1 w-full">
+      <main ref={mainRef} data-route={navState.route} className="relative z-10 flex-1 w-full">
         {renderActiveView()}
       </main>
 

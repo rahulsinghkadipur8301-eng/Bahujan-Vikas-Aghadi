@@ -42,9 +42,9 @@ export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
     PRINCIPAL_LEADERS.find((l) => l.id === selectedLeaderId) || PRINCIPAL_LEADERS[0];
 
   return (
-    <div className="w-full bg-white">
+    <div className="w-full bg-white/55">
       {/* Page Banner (Zero Blue Background — Light Canvas + Centered Animated Title) */}
-      <section className="relative overflow-hidden bg-[#FAF9F5] text-[#0A1B42] bva-section border-b border-slate-200/80">
+      <section className="relative overflow-hidden bg-[#FAF9F5]/46 text-[#0A1B42] bva-section border-b border-slate-200/80">
         <AmbientMotionBackdrop variant="warm" />
         <div className="bva-container relative z-10">
           <SectionHeader

@@ -32,7 +32,7 @@ export const WorkView: React.FC<WorkViewProps> = ({ currentLang, initialSubTab }
   const activeCategory = WORK_CATEGORIES.find((c) => c.id === activeId) || WORK_CATEGORIES[0];
 
   return (
-    <div className="w-full bg-white">
+    <div className="w-full bg-white/55">
       {/* Header (Zero Blue Background — Light Canvas + Centered Animated Title) */}
       <section className="relative overflow-hidden bg-[#FAF9F5] text-[#0A1B42] bva-section border-b border-slate-200/80">
         <AmbientMotionBackdrop variant="sports" />

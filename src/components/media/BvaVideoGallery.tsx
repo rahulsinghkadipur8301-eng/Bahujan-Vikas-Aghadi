@@ -478,7 +478,7 @@ export const BvaVideoGallery: React.FC<BvaVideoGalleryProps> = ({
       ref={sectionRef}
       id={variant === 'homepage' ? 'home-videos' : 'bva-video-gallery'}
       data-testid="bva-video-gallery"
-      className="bva-section scroll-mt-24 bg-[#FAF9F5] text-[#0A1B42]"
+      className="bva-section scroll-mt-24 bg-[#FAF9F5]/26 text-[#0A1B42]"
     >
       <AmbientMotionBackdrop variant="warm" />
 

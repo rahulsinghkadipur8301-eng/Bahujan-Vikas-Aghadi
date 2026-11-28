@@ -16,7 +16,7 @@ export const ExploreRegionView: React.FC<ExploreRegionViewProps> = ({ currentLan
   const nearbyCount = VASAI_VIRAR_DESTINATIONS.filter((d) => d.outsideMunicipalLimits).length;
 
   return (
-    <div className="w-full bg-[#FAF9F5]">
+    <div className="w-full bg-[#FAF9F5]/55">
       {/* Editorial Top Strip (Zero Blue Background — Light Canvas + Centered Animated Title) */}
       <section className="relative overflow-hidden w-full bg-[#FAF9F5] text-[#0A1B42] border-b border-slate-200/80 bva-section">
         <AmbientMotionBackdrop variant="warm" />

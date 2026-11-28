@@ -54,7 +54,7 @@ export const VisionView: React.FC<VisionViewProps> = ({ currentLang }) => {
   );
 
   return (
-    <div className="w-full bg-white">
+    <div className="w-full bg-white/55">
       {/* Banner (Zero Blue Background — Light Canvas + Centered Animated Title) */}
       <section className="relative overflow-hidden bg-[#FAF9F5] text-[#0A1B42] bva-section border-b border-slate-200/80">
         <AmbientMotionBackdrop variant="warm" />

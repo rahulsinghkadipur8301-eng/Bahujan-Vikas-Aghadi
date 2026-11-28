@@ -56,7 +56,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
     <section
       ref={heroRef}
       id="hero"
-      className="relative w-full bg-[#FAF9F3] overflow-hidden pt-3 sm:pt-4 lg:pt-5 pb-5 sm:pb-6 select-none"
+      className="relative w-full bg-transparent overflow-hidden pt-3 sm:pt-4 lg:pt-5 pb-5 sm:pb-6 select-none"
     >
       {/* 5-Layer Minimalist Atmospheric Background (Warm Ivory + Blue-Grey Photo Separation + Royal-Blue Contours) */}
       <HeroAtmosphere
@@ -72,12 +72,12 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={phaseTransition(T.eyebrow)}
-          className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#0A1B42]/75 text-center mb-1 font-display"
+          className="text-[9.5px] min-[375px]:text-[10px] font-bold tracking-[0.15em] min-[375px]:tracking-[0.18em] uppercase text-[#0A1B42]/92 text-center mb-1 font-display"
         >
           {regionEyebrow}
         </motion.p>
 
-        {/* Preserved Central Original Photograph */}
+        {/* Preserved Central Original Photograph — Faces 100% Clear & Uncropped */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -87,7 +87,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           <img
             src="/bva_leaders_clean.png"
             alt="Kshitij Thakur (Dada) and Hitendra Thakur (Appa) — Bahujan Vikas Aaghadi"
-            className="w-full h-auto max-h-[214px] sm:max-h-[310px] object-contain object-bottom relative z-10 drop-shadow-[0_10px_20px_rgba(10,27,66,0.09)]"
+            className="w-full h-auto max-h-[205px] min-[375px]:max-h-[232px] sm:max-h-[310px] object-contain object-bottom relative z-10 drop-shadow-[0_10px_20px_rgba(10,27,66,0.09)]"
             loading="eager"
           />
         </motion.div>
@@ -104,7 +104,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           </p>
         </motion.div>
 
-        {/* Preserved Left-to-Right Spatial Pairing: Kshitij (Left) & Hitendra (Right) Directly Under Their Portrait Positions */}
+        {/* Preserved Left-to-Right Spatial Pairing: Kshitij (Left) & Hitendra (Right) */}
         <div className="w-full grid grid-cols-2 gap-2 sm:gap-3 mt-2.5 items-stretch">
           <motion.button
             type="button"
@@ -112,25 +112,25 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             animate={{ opacity: 1, y: 0 }}
             transition={phaseTransition(T.familiarName)}
             onClick={() => onNavigate('leadership', 'kshitij-thakur', 'home-hero')}
-            className="p-2.5 sm:p-3.5 rounded-xl bg-white/92 border border-[#0A1B42]/12 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between shadow-[0_2px_10px_rgba(10,27,66,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997]"
+            className="p-2.5 min-[375px]:p-3 sm:p-3.5 rounded-xl bg-white border border-[#0A1B42]/14 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between shadow-[0_2px_10px_rgba(10,27,66,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] min-w-0"
           >
-            <div>
-              <p className="text-[8.5px] sm:text-[10px] font-bold text-[#073997] uppercase tracking-[0.09em] sm:tracking-[0.14em] font-display leading-tight">
+            <div className="min-w-0">
+              <p className="text-[8px] min-[375px]:text-[9px] sm:text-[10px] font-bold text-[#073997] uppercase tracking-[0.06em] min-[375px]:tracking-[0.1em] sm:tracking-[0.14em] font-display leading-tight">
                 {getLocalizedHeroText(kshitij.eyebrow, currentLang)}
               </p>
-              <div className="w-8 sm:w-10 h-[2px] bg-gradient-to-r from-[#D4A000] to-[#073997] rounded-full mt-1 mb-1.5" />
-              <h2 className="text-[14.5px] sm:text-[18px] font-black text-[#0A1B42] leading-[1.06] font-display tracking-tight">
+              <div className="w-7 sm:w-10 h-[2px] bg-gradient-to-r from-[#D4A000] to-[#073997] rounded-full mt-1 mb-1.5" />
+              <h2 className="text-[13.5px] min-[375px]:text-[15.5px] sm:text-[18px] font-black text-[#0A1B42] leading-[1.08] font-display tracking-tight break-words">
                 {kshitij.displayFirst}{' '}
                 <span className="text-[#073997] block sm:inline">{kshitij.displayLast}</span>
               </h2>
-              <p className="text-[11px] sm:text-xs font-bold text-[#0A1B42] font-marathi mt-1 leading-tight">
+              <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-xs font-bold text-[#0A1B42] font-marathi mt-1 leading-tight">
                 {getLocalizedHeroText(kshitij.familiarName, currentLang)}
               </p>
-              <p className="text-[10.5px] sm:text-[11.5px] font-semibold text-[#1E3A6D] mt-0.5 leading-snug">
+              <p className="text-[10px] min-[375px]:text-[10.5px] sm:text-[11.5px] font-semibold text-[#1E3A6D] mt-0.5 leading-snug">
                 {getLocalizedHeroText(kshitij.credential, currentLang)}
               </p>
             </div>
-            <p className="text-[11px] sm:text-[12px] text-[#475569] leading-[1.42] mt-1.5">
+            <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-[12px] text-[#334155] leading-[1.42] mt-1.5">
               {getLocalizedHeroText(kshitij.description, currentLang)}
             </p>
           </motion.button>
@@ -141,41 +141,41 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             animate={{ opacity: 1, y: 0 }}
             transition={phaseTransition(T.credential)}
             onClick={() => onNavigate('leadership', 'hitendra-thakur', 'home-hero')}
-            className="p-2.5 sm:p-3.5 rounded-xl bg-white/92 border border-[#0A1B42]/12 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between shadow-[0_2px_10px_rgba(10,27,66,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997]"
+            className="p-2.5 min-[375px]:p-3 sm:p-3.5 rounded-xl bg-white border border-[#0A1B42]/14 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between shadow-[0_2px_10px_rgba(10,27,66,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] min-w-0"
           >
-            <div>
-              <p className="text-[8.5px] sm:text-[10px] font-bold text-[#9B7400] uppercase tracking-[0.09em] sm:tracking-[0.14em] font-display leading-tight">
+            <div className="min-w-0">
+              <p className="text-[8px] min-[375px]:text-[9px] sm:text-[10px] font-bold text-[#9B7400] uppercase tracking-[0.06em] min-[375px]:tracking-[0.1em] sm:tracking-[0.14em] font-display leading-tight">
                 {getLocalizedHeroText(hitendra.eyebrow, currentLang)}
               </p>
-              <div className="w-8 sm:w-10 h-[2px] bg-gradient-to-r from-[#073997] via-[#B68B12] to-[#D4A000] rounded-full mt-1 mb-1.5" />
-              <h2 className="text-[14.5px] sm:text-[18px] font-black text-[#0A1B42] leading-[1.06] font-display tracking-tight">
+              <div className="w-7 sm:w-10 h-[2px] bg-gradient-to-r from-[#073997] via-[#B68B12] to-[#D4A000] rounded-full mt-1 mb-1.5" />
+              <h2 className="text-[13.5px] min-[375px]:text-[15.5px] sm:text-[18px] font-black text-[#0A1B42] leading-[1.08] font-display tracking-tight break-words">
                 {hitendra.displayFirst}{' '}
                 <span className="text-[#073997] block sm:inline">{hitendra.displayLast}</span>
               </h2>
-              <p className="text-[11px] sm:text-xs font-bold text-[#0A1B42] font-marathi mt-1 leading-tight">
+              <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-xs font-bold text-[#0A1B42] font-marathi mt-1 leading-tight">
                 {getLocalizedHeroText(hitendra.familiarName, currentLang)}
               </p>
-              <p className="text-[10.5px] sm:text-[11.5px] font-semibold text-[#1E3A6D] mt-0.5 leading-snug">
+              <p className="text-[10px] min-[375px]:text-[10.5px] sm:text-[11.5px] font-semibold text-[#1E3A6D] mt-0.5 leading-snug">
                 {getLocalizedHeroText(hitendra.credential, currentLang)}
               </p>
             </div>
-            <p className="text-[11px] sm:text-[12px] text-[#475569] leading-[1.42] mt-1.5">
+            <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-[12px] text-[#334155] leading-[1.42] mt-1.5">
               {getLocalizedHeroText(hitendra.description, currentLang)}
             </p>
           </motion.button>
         </div>
 
-        {/* Matched Thumb-Friendly Mobile CTAs Sitting Cleanly Above the Fold */}
+        {/* Matched Thumb-Friendly Mobile CTAs — Stack Cleanly Below 360px, Paired 2-Col Above */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={phaseTransition(T.cta)}
-          className="w-full grid grid-cols-2 gap-2 sm:gap-3 mt-2.5"
+          className="w-full grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 sm:gap-3 mt-2.5"
         >
           <button
             type="button"
             onClick={() => onNavigate('explore', undefined, 'home-hero')}
-            className="group w-full py-2.5 px-2.5 sm:px-5 min-h-[46px] bg-white hover:bg-[#FCFBF7] text-[#073997] border border-[#B8C5DB] hover:border-[#073997]/70 text-[10.5px] sm:text-xs font-extrabold uppercase tracking-[0.05em] sm:tracking-[0.09em] rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(10,27,66,0.05)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-tight"
+            className="group w-full py-2.5 px-3 sm:px-5 min-h-[46px] bg-white hover:bg-[#FCFBF7] text-[#073997] border border-[#B8C5DB] hover:border-[#073997]/70 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.05em] sm:tracking-[0.09em] rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(10,27,66,0.05)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-tight"
           >
             <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#073997] shrink-0" />
             <span>{ctaDiscover}</span>
@@ -184,7 +184,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           <button
             type="button"
             onClick={() => onNavigate('about', 'timeline', 'home-hero')}
-            className="group w-full py-2.5 px-2.5 sm:px-5 min-h-[46px] bg-[#FFF033] hover:bg-[#F5E414] text-[#0A1B42] border border-[#0A1B42]/20 hover:border-[#0A1B42]/45 text-[10.5px] sm:text-xs font-extrabold uppercase tracking-[0.05em] sm:tracking-[0.09em] rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_10px_rgba(10,27,66,0.08)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-tight"
+            className="group w-full py-2.5 px-3 sm:px-5 min-h-[46px] bg-[#FFF033] hover:bg-[#F5E414] text-[#0A1B42] border border-[#0A1B42]/20 hover:border-[#0A1B42]/45 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.05em] sm:tracking-[0.09em] rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_10px_rgba(10,27,66,0.08)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-tight"
           >
             <span>{ctaJourney}</span>
             <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0A1B42] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -272,7 +272,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={phaseTransition(T.description)}
-            className="text-[14px] xl:text-[14.25px] leading-[1.64] text-[#475569] max-w-[300px] xl:max-w-[344px] min-h-[72px]"
+            className="text-[14px] xl:text-[14.25px] leading-[1.64] text-[#1E293B] font-medium max-w-[300px] xl:max-w-[344px] min-h-[72px]"
           >
             {getLocalizedHeroText(kshitij.description, currentLang)}
           </motion.p>
@@ -302,7 +302,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={phaseTransition(T.eyebrow)}
-            className="mb-1.5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.26em] text-[#0A1B42]/75 font-display"
+            className="mb-1.5 flex items-center gap-3 text-[10.5px] font-extrabold uppercase tracking-[0.24em] text-[#0A1B42]/92 font-display"
           >
             <motion.span
               initial={prefersReducedMotion ? false : { scaleX: 0 }}
@@ -350,7 +350,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             transition={phaseTransition(T.caption)}
             className="mt-2.5 text-center border-t border-[#0A1B42]/16 pt-2.5 px-6 flex flex-col items-center"
           >
-            <p className="text-[12.5px] xl:text-[13.5px] font-semibold tracking-[0.02em] text-[#0A1B42]/88 font-marathi">
+            <p className="text-[12.5px] xl:text-[13.5px] font-bold tracking-[0.02em] text-[#0A1B42] font-marathi">
               {caption}
             </p>
           </motion.div>
@@ -434,7 +434,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={phaseTransition(T.description)}
-            className="text-[14px] xl:text-[14.25px] leading-[1.64] text-[#475569] max-w-[300px] xl:max-w-[344px] ml-auto min-h-[72px]"
+            className="text-[14px] xl:text-[14.25px] leading-[1.64] text-[#1E293B] font-medium max-w-[300px] xl:max-w-[344px] ml-auto min-h-[72px]"
           >
             {getLocalizedHeroText(hitendra.description, currentLang)}
           </motion.p>

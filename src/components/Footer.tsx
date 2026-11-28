@@ -31,7 +31,7 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
   ];
 
   return (
-    <footer className="relative w-full bg-[#F4F2EC] text-[#0A1B42] pt-14 pb-24 md:pb-10 border-t-2 border-[#0A1B42]/20 overflow-hidden">
+    <footer className="relative z-10 w-full bg-[#F4F2EC]/38 text-[#0A1B42] pt-16 pb-24 md:pb-12 border-t-2 border-[#0A1B42]/20 overflow-hidden">
       {/* Subtle architectural top signature #FFF033 / dark-blue hairline */}
       <div
         aria-hidden="true"
@@ -74,13 +74,13 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
             <h4 className="text-xs font-extrabold text-[#0A1B42] tracking-wider uppercase font-display">
               {currentLang === 'mr' ? 'मुख्य विभाग' : currentLang === 'hi' ? 'प्रमुख अनुभाग' : 'Key Sections'}
             </h4>
-            <ul className="grid grid-cols-2 gap-y-2.5 gap-x-4 text-xs font-semibold text-[#334155]">
+            <ul className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs font-semibold text-[#334155]">
               {navColumns.map((item) => (
                 <li key={item.route}>
                   <button
                     type="button"
                     onClick={() => onNavigate(item.route, item.subTab)}
-                    className="hover:text-[#073997] transition-colors cursor-pointer text-left py-1"
+                    className="hover:text-[#073997] transition-colors cursor-pointer text-left py-2 min-h-[40px] flex items-center"
                   >
                     {t(item.label, currentLang)}
                   </button>
@@ -94,14 +94,14 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
             <h4 className="text-xs font-extrabold text-[#0A1B42] tracking-wider uppercase font-display">
               {currentLang === 'mr' ? 'अधिकृत शासकीय संदर्भ' : currentLang === 'hi' ? 'आधिकारिक पोर्टल' : 'Official Portals'}
             </h4>
-            <ul className="space-y-2 text-xs font-medium text-[#334155]">
+            <ul className="space-y-1 text-xs font-medium text-[#334155]">
               {officialPortals.map((p) => (
                 <li key={p.url}>
                   <a
                     href={p.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 hover:text-[#073997] transition-colors py-0.5"
+                    className="inline-flex items-center gap-1.5 hover:text-[#073997] transition-colors py-1.5 min-h-[38px]"
                   >
                     <span>{p.label}</span>
                     <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
@@ -119,7 +119,7 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FFF033] border border-[#0A1B42]/20 text-xs font-bold text-[#0A1B42] cursor-pointer transition-colors min-h-[40px]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-[#FFF033] border border-[#0A1B42]/20 text-xs font-bold text-[#0A1B42] cursor-pointer transition-colors min-h-[44px]"
           >
             <span>{currentLang === 'mr' ? 'वर जा' : currentLang === 'hi' ? 'शीर्ष पर जाएँ' : 'Back to top'}</span>
             <ArrowUp className="w-3.5 h-3.5" />

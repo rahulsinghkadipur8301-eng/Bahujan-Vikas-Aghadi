@@ -341,7 +341,7 @@ export const KshitijPodium3DShowcase: React.FC<KshitijPodium3DShowcaseProps> = (
         data-testid="podium-active-3d-overlay"
         className="absolute bottom-2.5 inset-x-2.5 sm:inset-x-3 z-20"
       >
-        <div className="bva-podium-glass-stage bg-[#0A1B42]/70 backdrop-blur-[8px] relative rounded-2xl px-3.5 py-3 sm:px-4 sm:py-3 overflow-hidden">
+        <div className="bva-podium-glass-stage bg-[#0A1B42]/92 relative rounded-2xl px-3.5 py-3 sm:px-4 sm:py-3 overflow-hidden">
           {/* Scroll-synchronized golden specular sweep */}
           <div
             ref={sweepRef}

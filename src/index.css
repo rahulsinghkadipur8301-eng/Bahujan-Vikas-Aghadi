@@ -40,6 +40,9 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
@@ -500,9 +503,7 @@
 }
 
 .bva-podium-glass-stage {
-  background: rgba(10, 27, 66, 0.70);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(10, 27, 66, 0.94);
   border: 1.5px solid rgba(255, 215, 122, 0.72);
   box-shadow:
     0 14px 32px rgba(10, 27, 66, 0.44),

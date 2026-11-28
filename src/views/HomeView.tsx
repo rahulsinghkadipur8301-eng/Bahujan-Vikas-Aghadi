@@ -256,7 +256,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   ];
 
   return (
-    <div className="w-full overflow-x-clip bg-[#FAF9F5]">
+    <div className="w-full overflow-x-clip bg-transparent">
       {/* 1. HOME — Gallery-Grade 3-Zone Leadership Hero with Living Motion */}
       <div id="home-hero">
         <Hero currentLang={currentLang} onNavigate={onNavigate} />
@@ -265,7 +265,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 2. ABOUT — Pure Light Gallery Canvas + Centered Animated Header + Equal Top/Bottom Split */}
-      <section id="home-about" className="bva-section scroll-mt-24 bg-white">
+      <section id="home-about" className="bva-section scroll-mt-24 bg-white/26">
         <AmbientMotionBackdrop variant="crisp" />
         <div className="bva-container relative z-10">
           <SectionHeader
@@ -334,7 +334,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
 
                 {/* Hairline Editorial KPI Bar */}
-                <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] rounded-2xl bg-white border border-[#E2E8F0] py-3.5 px-1.5 sm:px-2">
+                <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] rounded-2xl bg-white border border-[#E2E8F0] py-3 px-1 min-[375px]:px-2">
                   {[
                     {
                       value: '6 Mar 2007',
@@ -380,22 +380,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             ? '71 / 115 · 2026 VVCMC बहुमत — 70 बविआ नगरसेवक सूची देखें'
                             : '71 / 115 · 2026 VVCMC Mandate — Jump to 70 BVA Nagarsevaks Roster'
                         }
-                        className="group px-1.5 sm:px-3 py-1 -my-1 rounded-xl text-center hover:bg-[#FEFCE8] active:bg-[#FFF033]/50 transition-colors cursor-pointer min-h-[48px] flex flex-col items-center justify-center focus-visible:outline-2 focus-visible:outline-[#073997]"
+                        className="group px-1 min-[375px]:px-2 sm:px-3 py-1 -my-1 rounded-xl text-center hover:bg-[#FEFCE8] active:bg-[#FFF033]/50 transition-colors cursor-pointer min-h-[48px] flex flex-col items-center justify-center focus-visible:outline-2 focus-visible:outline-[#073997]"
                       >
-                        <p className="text-sm sm:text-xl font-black text-[#073997] group-hover:text-[#0A1B42] font-display tabular-nums inline-flex items-center gap-0.5">
+                        <p className="text-xs min-[375px]:text-sm sm:text-xl font-black text-[#073997] group-hover:text-[#0A1B42] font-display tabular-nums inline-flex items-center gap-0.5">
                           <span>{kpi.value}</span>
                           <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D4A000] group-hover:translate-x-0.5 transition-transform shrink-0" />
                         </p>
-                        <p className="text-[10px] sm:text-[11px] font-bold text-[#073997]/90 group-hover:text-[#0A1B42] mt-0.5 leading-tight underline decoration-[#D4A000]/70 underline-offset-2">
+                        <p className="text-[9.5px] min-[375px]:text-[10px] sm:text-[11px] font-bold text-[#073997]/90 group-hover:text-[#0A1B42] mt-0.5 leading-tight underline decoration-[#D4A000]/70 underline-offset-2">
                           {kpi.label}
                         </p>
                       </button>
                     ) : (
-                      <div key={kpi.value} className="px-1.5 sm:px-3 text-center flex flex-col items-center justify-center">
-                        <p className="text-sm sm:text-xl font-black text-[#0A1B42] font-display tabular-nums">
+                      <div key={kpi.value} className="px-1 min-[375px]:px-2 sm:px-3 text-center flex flex-col items-center justify-center">
+                        <p className="text-xs min-[375px]:text-sm sm:text-xl font-black text-[#0A1B42] font-display tabular-nums">
                           {kpi.value}
                         </p>
-                        <p className="text-[10px] sm:text-[11px] font-medium text-[#526075] mt-0.5 leading-tight">
+                        <p className="text-[9.5px] min-[375px]:text-[10px] sm:text-[11px] font-medium text-[#526075] mt-0.5 leading-tight">
                           {kpi.label}
                         </p>
                       </div>
@@ -411,7 +411,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('about', 'identity', 'home-about')}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs whitespace-nowrap"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/25 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs text-center"
                 >
                   <span>
                     {currentLang === 'mr'
@@ -425,7 +425,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('jansampark-karyalay', undefined, 'home-about')}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#0A1B42]/20 hover:border-[#0A1B42] text-[#0A1B42] text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors whitespace-nowrap"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 min-h-[46px] rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#0A1B42]/20 hover:border-[#0A1B42] text-[#0A1B42] text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors text-center"
                 >
                   <Building2 className="w-4 h-4 text-[#073997] shrink-0" />
                   <span>
@@ -509,7 +509,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 4. LEADERSHIP — Centered Animated Header + Equal-Height 3-Leader Cards + Light Horizontal Org Band */}
-      <section id="home-leadership" className="bva-section scroll-mt-24 bg-white">
+      <section id="home-leadership" className="bva-section scroll-mt-24 bg-white/26">
         <AmbientMotionBackdrop variant="crisp" />
         <div className="bva-container relative z-10 space-y-6">
           <SectionHeader
@@ -664,7 +664,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {[
                     {
                       val: '01',
@@ -681,12 +681,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   ].map((stat) => (
                     <div
                       key={stat.lbl}
-                      className="rounded-xl bg-white/95 border border-[#D4A000]/45 px-3 py-2 text-center shadow-2xs"
+                      className="rounded-xl bg-white/95 border border-[#D4A000]/45 px-2 sm:px-3 py-2 text-center shadow-2xs"
                     >
                       <p className="text-base sm:text-lg font-black text-[#0A1B42] font-display leading-none tabular-nums">
                         {stat.val}
                       </p>
-                      <p className="text-[10px] font-bold text-[#526075] font-marathi mt-0.5 whitespace-nowrap">
+                      <p className="text-[9.5px] sm:text-[10px] font-bold text-[#526075] font-marathi mt-0.5 leading-tight">
                         {stat.lbl}
                       </p>
                     </div>
@@ -756,7 +756,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 5. HISTORICAL MILESTONES — Centered Animated Header + Scroll-Driven Rail + Equal-Height Grid */}
-      <section id="home-history" className="bva-section scroll-mt-24 bg-[#FAF9F5] text-[#0A1B42]">
+      <section id="home-history" className="bva-section scroll-mt-24 bg-[#FAF9F5]/74 text-[#0A1B42]">
         <AmbientMotionBackdrop variant="warm" />
         <div ref={timelineRef} className="bva-container relative z-10 space-y-5">
           <SectionHeader
@@ -798,8 +798,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           </SectionHeader>
 
-          {/* Scroll-Driven Golden Progress Rail */}
-          <div className="relative pt-1 pb-1">
+          {/* DESKTOP & TABLET Scroll-Driven Golden Progress Rail (md+) */}
+          <div className="hidden md:block relative pt-1 pb-1">
             <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
               <motion.div
                 style={{ scaleX: timelineProgressScale, transformOrigin: 'left' }}
@@ -821,7 +821,73 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+          {/* MOBILE-FIRST VERTICAL TIMELINE (< md) — Clear Spine, Year Markers, Zero Horizontal Scrolling */}
+          <div data-testid="mobile-vertical-timeline" className="md:hidden relative pl-7 space-y-5">
+            <div
+              aria-hidden="true"
+              className="absolute left-[11px] top-3 bottom-3 w-[3px] rounded-full bg-gradient-to-b from-[#0A1B42] via-[#073997] to-[#D4A000]"
+            />
+            {HISTORICAL_TIMELINE.map((item, idx) => (
+              <div key={`mobile-tl-${item.id}`} className="relative">
+                {/* Vertical Spine Milestone Node (outside overflow-hidden card so never clipped) */}
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-[24px] top-4 z-10 w-4 h-4 rounded-full bg-[#FFF033] ring-[3px] ring-[#0A1B42] shadow-xs"
+                />
+
+                <motion.article
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  transition={{ duration: 0.4, delay: Math.min(idx * 0.05, 0.2), ease: EASE_OUT_EXPO }}
+                  onClick={() => onNavigate(item.relatedRoute || 'about', 'timeline', 'home-history')}
+                  className="cursor-pointer rounded-2xl border border-[#DCE3EE] bg-white overflow-hidden shadow-xs active:scale-[0.99] transition-transform"
+                >
+                  <div className="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#FAF9F5]">
+                    <span className="text-lg font-black text-[#0A1B42] font-mono tabular-nums leading-none">
+                      {item.year}
+                    </span>
+                    <span className="text-[10.5px] font-bold text-[#073997] font-mono">
+                      {item.exactDate || item.year}
+                    </span>
+                  </div>
+
+                  {item.imageSrc && (
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#EAEDF5]">
+                      <img
+                        src={item.imageSrc}
+                        alt={t(item.imageCaption, currentLang)}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
+
+                  <div className="p-4 space-y-1.5">
+                    <h3 className="text-base font-black text-[#0A1B42] font-marathi leading-snug">
+                      {t(item.title, currentLang)}
+                    </h3>
+                    <p className="text-xs text-[#475569] leading-relaxed">
+                      {t(item.summary, currentLang)}
+                    </p>
+                  </div>
+
+                  <div className="px-4 py-2.5 border-t border-[#EEF2F7] bg-[#FCFBF8] flex items-center justify-between text-[11px] font-bold text-[#073997] min-h-[44px]">
+                    <span className="text-[10.5px] font-medium text-[#64748B]">
+                      {item.sourceIds.length} {currentLang === 'mr' ? 'संदर्भ' : 'Sources'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#0A1B42]">
+                      <span>{currentLang === 'mr' ? 'तपशील' : 'Inspect'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </motion.article>
+              </div>
+            ))}
+          </div>
+
+          {/* DESKTOP & TABLET Equal-Height Timeline Grid (md+) */}
+          <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
             {HISTORICAL_TIMELINE.map((item, idx) => (
               <motion.article
                 key={item.id}
@@ -882,7 +948,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 6. EDUCATION & KALA-KRIDA — MAJOR OVERHAUL: Motion Graphics + Richer Information + Light-Canvas Kshitij Dada Aligned Top & Bottom */}
-      <section id="home-work" className="bva-section scroll-mt-24 bg-white">
+      <section id="home-work" className="bva-section scroll-mt-24 bg-white/26">
         <AmbientMotionBackdrop variant="sports" />
         <div className="bva-container relative z-10 space-y-6">
           <SectionHeader
@@ -1131,7 +1197,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="w-full grid grid-cols-2 gap-1.5 sm:gap-2">
                     <motion.div
                       whileHover={{ y: -2 }}
-                      className="rounded-xl bg-white/10 backdrop-blur-xs border border-[#FFD77A]/40 px-2 py-1 sm:px-2.5 sm:py-1.5 text-center shadow-2xs flex items-center justify-center"
+                      className="rounded-xl bg-[#4A1220] border border-[#FFD77A]/40 px-2 py-1 sm:px-2.5 sm:py-1.5 text-center shadow-2xs flex items-center justify-center"
                     >
                       <p className="text-[10.5px] sm:text-xs font-black text-[#FFE99E] font-marathi leading-snug">
                         {currentLang === 'en'
@@ -1144,7 +1210,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                     <motion.div
                       whileHover={{ y: -2 }}
-                      className="rounded-xl bg-white/10 backdrop-blur-xs border border-[#FFD77A]/40 px-2 py-1 sm:px-2.5 sm:py-1.5 text-center shadow-2xs flex items-center justify-center"
+                      className="rounded-xl bg-[#4A1220] border border-[#FFD77A]/40 px-2 py-1 sm:px-2.5 sm:py-1.5 text-center shadow-2xs flex items-center justify-center"
                     >
                       <p className="text-[10.5px] sm:text-xs font-black text-white font-marathi leading-snug">
                         {currentLang === 'en'
@@ -1165,10 +1231,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   />
                 </div>
 
-                {/* BOTTOM TEXT CONTAINER (sticky top-[100px] + z-20 + bg-[#0A1B42]/70 + backdrop-filter: blur(8px)) */}
+                {/* BOTTOM TEXT CONTAINER (Solid Deep Royal Navy — Zero Glassmorphism Over WebGL) */}
                 <div
                   data-testid="kshitij-text-glass-container"
-                  className="sticky top-[100px] z-20 rounded-2xl bg-[#0A1B42]/70 backdrop-blur-[8px] border border-[#FFD77A]/35 p-3.5 space-y-2.5 text-center shadow-[0_10px_28px_rgba(10,27,66,0.35)]"
+                  className="sticky top-[100px] z-20 rounded-2xl bg-[#0A1B42] border border-[#FFD77A]/40 p-3.5 space-y-2.5 text-center shadow-[0_10px_28px_rgba(10,27,66,0.35)]"
                 >
                   <p className="text-[13px] sm:text-sm font-extrabold text-[#FFE99E] font-marathi leading-snug">
                     {currentLang === 'en'
@@ -1204,7 +1270,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <motion.div
                         key={item.k}
                         whileHover={{ y: -2, scale: 1.02 }}
-                        className="rounded-xl bg-white/10 border border-[#FFD77A]/40 py-1.5 px-1.5 backdrop-blur-xs"
+                        className="rounded-xl bg-[#132959] border border-[#FFD77A]/40 py-1.5 px-1.5"
                       >
                         <p className="text-xs sm:text-sm font-black text-[#FFD77A] font-display">{item.k}</p>
                         <p className="text-[10px] font-semibold text-[#F5DFC4] font-marathi truncate">
@@ -1441,7 +1507,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 7. DEVELOPMENT — Centered Animated Header + Light Surya 403 MLD Bar + Equal-Height Cards */}
-      <section id="home-development" className="bva-section scroll-mt-24 bg-[#FAF9F5]">
+      <section id="home-development" className="bva-section scroll-mt-24 bg-[#FAF9F5]/22">
         <AmbientMotionBackdrop variant="warm" />
         <div className="bva-container relative z-10 space-y-5">
           <SectionHeader
@@ -1613,8 +1679,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {t(DEVELOPMENT_PROJECTS[0].shortSummary, currentLang)}
                     </p>
 
-                    {/* 3-Box Water Share Breakdown (Fills Space With High-Value Regional Data) */}
-                    <div className="grid grid-cols-3 gap-2.5">
+                    {/* 3-Box Water Share Breakdown — Stacks Cleanly Below 380px */}
+                    <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2.5">
                       {[
                         {
                           val: `${SURYA_ALLOCATION_DATA.vvcmcMld} MLD`,
@@ -1837,10 +1903,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       <div className="bva-section-divider" aria-hidden="true" />
 
-      {/* 8. ELECTIONS — LUMINOUS LIGHT CANVAS (ZERO Blue Background!) + Dark Yellow & Dark-Blue Bordered 3D Whistle + Equal-Height Mandate Cards */}
-      <section id="home-elections" className="bva-section scroll-mt-24 bg-white text-[#0A1B42]">
+      {/* 8. ELECTIONS — LUMINOUS LIGHT CANVAS + STRICT TOP-TO-BOTTOM HIERARCHY: Eyebrow -> Title -> Summary -> Prominent 3D Whistle -> Election Results & Mandate Cards */}
+      <section id="home-elections" className="bva-section scroll-mt-24 bg-white/95 text-[#0A1B42]">
         <AmbientMotionBackdrop variant="crisp" />
-        <div className="bva-container relative z-10 space-y-6">
+        <div className="bva-container relative z-10 space-y-8">
+          {/* 1. Eyebrow, 2. Main Heading, 3. Supporting Description */}
           <SectionHeader
             eyebrow={
               currentLang === 'mr'
@@ -1863,142 +1930,149 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 ? 'सीटी (Whistle) चुनाव चिन्ह के साथ वसई–विरार नगर निगम व क्षेत्रीय चुनावों का प्रमाणित अभिलेख। गहरे पीले रंग व नीली किनारी वाली 3D सीटी पर क्लिक करें या घुमाकर देखें।'
                 : 'See BVA’s official election results under the Whistle symbol. Click the Dark Yellow 3D Whistle to celebrate or drag to rotate it.'
             }
+            className="!pb-2"
           />
 
-          {/* Equal-Height 12-Col Feature Card: Left Electoral Summary + Right 3D Whistle Stage */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: false, amount: 0.2 }}
-              transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-              className="lg:col-span-7 h-full rounded-3xl bg-white border border-[#E2E8F0] p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-xs"
-            >
-              <div className="space-y-4">
+          {/* 4. Prominent Centered 3D Whistle Showcase Stage (Strictly Below Heading/Description & Above Election Results Stats) */}
+          <div
+            data-testid="elections-whistle-stage"
+            className="w-full max-w-3xl mx-auto rounded-3xl bg-gradient-to-b from-white via-[#FFFDF2] to-[#F7F3E3] border-2 border-[#0A1B42]/16 px-4 py-5 sm:px-8 sm:py-7 relative flex flex-col items-center justify-center overflow-visible shadow-sm"
+          >
+            <div
+              aria-hidden="true"
+              className="bva-halo-breathe pointer-events-none absolute w-[240px] h-[240px] sm:w-[320px] sm:h-[320px] rounded-full"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(212, 160, 0, 0.24) 0%, rgba(10, 27, 66, 0.07) 55%, transparent 74%)'
+              }}
+            />
+            <Whistle3DCanvas lang={currentLang} variant="about" />
+            <p className="relative z-10 text-[11px] sm:text-xs font-mono font-bold text-[#0A1B42]/85 text-center mt-2">
+              {currentLang === 'mr'
+                ? '३डी शिट्टी फिरवा किंवा क्लिक करा · गडद पिवळा + गडद निळी किनार'
+                : currentLang === 'hi'
+                ? '3D सीटी घुमाएँ या क्लिक करें · गहरा पीला + गहरा नीला बॉर्डर'
+                : 'Drag to inspect 360° or click to celebrate · Official Party Symbol: Whistle'}
+            </p>
+          </div>
+
+          {/* 5. Election Results Summary Card & Verified Seat Milestones */}
+          <motion.div
+            data-testid="elections-results-summary"
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: false, amount: 0.15 }}
+            transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+            className="w-full rounded-3xl bg-white border border-[#E2E8F0] p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-xs"
+          >
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#FEFCE8] border border-[#0A1B42]/20 text-[11px] font-mono font-bold text-[#0A1B42]">
                   <Landmark className="w-3.5 h-3.5 text-[#073997]" />
                   <span>ECI REGISTERED · 6 MARCH 2007 · SYMBOL: WHISTLE (शिट्टी)</span>
                 </span>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={jumpToNagarsevakRoster}
-                  className="text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#073997] rounded-lg"
-                >
-                  <h3 className="text-2xl sm:text-3xl font-black text-[#0A1B42] group-hover:text-[#073997] font-marathi leading-snug transition-colors">
-                    {currentLang === 'mr'
-                      ? 'जानेवारी २०२६ VVCMC महापालिका निवडणुकीत ७१ / ११५ जागांसह निर्णायक बहुमत'
-                      : currentLang === 'hi'
-                      ? 'जनवरी 2026 VVCMC नगर निगम चुनाव में 71 / 115 सीटों के साथ निर्णायक बहुमत'
-                      : 'Decisive 71 / 115 Seat Majority in the January 2026 VVCMC Municipal Election'}
-                  </h3>
-                </button>
-
-                <p className="bva-body-text">
+              <button
+                type="button"
+                onClick={jumpToNagarsevakRoster}
+                className="text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#073997] rounded-lg"
+              >
+                <h3 className="text-2xl sm:text-3xl font-black text-[#0A1B42] group-hover:text-[#073997] font-marathi leading-snug transition-colors">
                   {currentLang === 'mr'
-                    ? '२०१५ मधील १०६/११५ जागांचा ऐतिहासिक महापालिका जनादेश, २०१९ मधील तीन विधानसभा जागा आणि जानेवारी २०२६ मधील ७१/११५ जागांचे बहुमत—सर्व अधिकृत निवडणूक आयोगाच्या नोंदींसह संकलित.'
+                    ? 'जानेवारी २०२६ VVCMC महापालिका निवडणुकीत ७१ / ११५ जागांसह निर्णायक बहुमत'
                     : currentLang === 'hi'
-                    ? '2015 का 106/115 सीटों का नगर निगम जनादेश, 2019 की 3 विधानसभा सीटें और जनवरी 2026 का 71/115 बहुमत—सभी आधिकारिक निर्वाचन अभिलेखों सहित।'
-                    : 'Verified municipal and assembly results from the 2015 VVCMC sweep (106/115), 2019 three-seat Assembly victory, through the January 2026 municipal majority (71/115).'}
-                </p>
+                    ? 'जनवरी 2026 VVCMC नगर निगम चुनाव में 71 / 115 सीटों के साथ निर्णायक बहुमत'
+                    : 'Decisive 71 / 115 Seat Majority in the January 2026 VVCMC Municipal Election'}
+                </h3>
+              </button>
 
-                {/* Verified Seat Milestone Strip (Eliminates Empty Vertical Gap Next to 3D Whistle!) */}
-                <div className="grid grid-cols-3 gap-2 sm:gap-2.5 pt-1">
-                  {[
-                    {
-                      yr: '2015 VVCMC',
-                      seats: '106 / 115',
-                      sub: currentLang === 'mr' ? 'ऐतिहासिक बहुमत' : currentLang === 'hi' ? 'ऐतिहासिक बहुमत' : 'Municipal Sweep',
-                      isRosterJump: false
-                    },
-                    {
-                      yr: '2019 Assembly',
-                      seats: '3 / 3',
-                      sub: currentLang === 'mr' ? 'वसई · नाला. · बोईसर' : currentLang === 'hi' ? 'वसई · नाला. · बोईसर' : 'Regional MLAs',
-                      isRosterJump: false
-                    },
-                    {
-                      yr: '2026 VVCMC',
-                      seats: '71 / 115',
-                      sub: currentLang === 'mr' ? '७० नगरसेवक पहा →' : currentLang === 'hi' ? '70 नगरसेवक देखें →' : 'View 70 Roster →',
-                      isRosterJump: true
-                    }
-                  ].map((m) =>
-                    m.isRosterJump ? (
-                      <button
-                        key={m.yr}
-                        type="button"
-                        data-testid="mandate-71-elections-tile"
-                        onClick={jumpToNagarsevakRoster}
-                        className="text-left rounded-xl bg-[#FEFCE8] hover:bg-[#FFF033]/75 border border-[#D4A000]/70 hover:border-[#0A1B42] px-2.5 sm:px-3 py-2.5 cursor-pointer transition-colors"
-                      >
-                        <p className="text-[10px] font-mono font-bold uppercase text-[#073997]">
-                          {m.yr}
-                        </p>
-                        <p className="text-sm sm:text-lg font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
-                          {m.seats}
-                        </p>
-                        <p className="text-[10px] font-extrabold text-[#073997] font-marathi truncate mt-0.5">
-                          {m.sub}
-                        </p>
-                      </button>
-                    ) : (
-                      <div
-                        key={m.yr}
-                        className="rounded-xl bg-[#FAF9F5] border border-[#E2E8F0] px-2.5 sm:px-3 py-2.5"
-                      >
-                        <p className="text-[10px] font-mono font-bold uppercase text-[#073997]">
-                          {m.yr}
-                        </p>
-                        <p className="text-sm sm:text-lg font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
-                          {m.seats}
-                        </p>
-                        <p className="text-[10px] font-semibold text-[#526075] font-marathi truncate mt-0.5">
-                          {m.sub}
-                        </p>
-                      </div>
-                    )
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-2 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('elections', undefined, 'home-elections')}
-                  className="inline-flex items-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/30 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
-                >
-                  <Landmark className="w-4 h-4" />
-                  <span>
-                    {currentLang === 'mr'
-                      ? 'संपूर्ण निवडणूक अभिलेख (२००७–२०२६)'
-                      : currentLang === 'hi'
-                      ? 'संपूर्ण चुनाव अभिलेख (2007–2026)'
-                      : 'Open Complete Electoral Archive'}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </motion.div>
-
-            {/* Rebuilt Dark Yellow (#D4A000) + Dark-Blue (#0A1B42) Fine-Line Bordered 3D Whistle on Luminous Studio Stage */}
-            <div className="lg:col-span-5 h-full rounded-3xl bg-gradient-to-b from-white via-[#FFFDF2] to-[#F7F3E3] border-2 border-[#0A1B42]/16 p-4 sm:p-6 relative flex flex-col items-center justify-center overflow-visible shadow-xs">
-              <div
-                aria-hidden="true"
-                className="bva-halo-breathe pointer-events-none absolute w-[250px] h-[250px] sm:w-[320px] sm:h-[320px] rounded-full"
-                style={{
-                  background:
-                    'radial-gradient(circle, rgba(212, 160, 0, 0.28) 0%, rgba(10, 27, 66, 0.08) 55%, transparent 74%)'
-                }}
-              />
-              <Whistle3DCanvas lang={currentLang} variant="about" />
-              <p className="relative z-10 text-[11px] font-mono font-bold text-[#0A1B42]/80 text-center mt-1">
+              <p className="bva-body-text max-w-4xl">
                 {currentLang === 'mr'
-                  ? '३डी शिट्टी फिरवा किंवा क्लिक करा · गडद पिवळा + गडद निळी किनार'
-                  : 'Drag to inspect 360° or click to celebrate · Dark Yellow & Blue Border'}
+                  ? '२०१५ मधील १०६/११५ जागांचा ऐतिहासिक महापालिका जनादेश, २०१९ मधील तीन विधानसभा जागा आणि जानेवारी २०२६ मधील ७१/११५ जागांचे बहुमत—सर्व अधिकृत निवडणूक आयोगाच्या नोंदींसह संकलित.'
+                  : currentLang === 'hi'
+                  ? '2015 का 106/115 सीटों का नगर निगम जनादेश, 2019 की 3 विधानसभा सीटें और जनवरी 2026 का 71/115 बहुमत—सभी आधिकारिक निर्वाचन अभिलेखों सहित।'
+                  : 'Verified municipal and assembly results from the 2015 VVCMC sweep (106/115), 2019 three-seat Assembly victory, through the January 2026 municipal majority (71/115).'}
               </p>
+
+              {/* Verified Seat Milestone Strip — Stacks Cleanly Below 380px */}
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2.5 sm:gap-4 pt-1">
+                {[
+                  {
+                    yr: '2015 VVCMC',
+                    seats: '106 / 115',
+                    sub: currentLang === 'mr' ? 'ऐतिहासिक बहुमत' : currentLang === 'hi' ? 'ऐतिहासिक बहुमत' : 'Municipal Sweep',
+                    isRosterJump: false
+                  },
+                  {
+                    yr: '2019 Assembly',
+                    seats: '3 / 3',
+                    sub: currentLang === 'mr' ? 'वसई · नाला. · बोईसर' : currentLang === 'hi' ? 'वसई · नाला. · बोईसर' : 'Regional MLAs',
+                    isRosterJump: false
+                  },
+                  {
+                    yr: '2026 VVCMC',
+                    seats: '71 / 115',
+                    sub: currentLang === 'mr' ? '७० नगरसेवक पहा →' : currentLang === 'hi' ? '70 नगरसेवक देखें →' : 'View 70 Roster →',
+                    isRosterJump: true
+                  }
+                ].map((m) =>
+                  m.isRosterJump ? (
+                    <button
+                      key={m.yr}
+                      type="button"
+                      data-testid="mandate-71-elections-tile"
+                      onClick={jumpToNagarsevakRoster}
+                      className="text-left rounded-xl bg-[#FEFCE8] hover:bg-[#FFF033]/75 border border-[#D4A000]/70 hover:border-[#0A1B42] px-3 sm:px-4 py-3 cursor-pointer transition-colors"
+                    >
+                      <p className="text-[10px] sm:text-[11px] font-mono font-bold uppercase text-[#073997]">
+                        {m.yr}
+                      </p>
+                      <p className="text-base sm:text-xl font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
+                        {m.seats}
+                      </p>
+                      <p className="text-[10.5px] sm:text-xs font-extrabold text-[#073997] font-marathi truncate mt-0.5">
+                        {m.sub}
+                      </p>
+                    </button>
+                  ) : (
+                    <div
+                      key={m.yr}
+                      className="rounded-xl bg-[#FAF9F5] border border-[#E2E8F0] px-3 sm:px-4 py-3"
+                    >
+                      <p className="text-[10px] sm:text-[11px] font-mono font-bold uppercase text-[#073997]">
+                        {m.yr}
+                      </p>
+                      <p className="text-base sm:text-xl font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
+                        {m.seats}
+                      </p>
+                      <p className="text-[10.5px] sm:text-xs font-semibold text-[#526075] font-marathi truncate mt-0.5">
+                        {m.sub}
+                      </p>
+                    </div>
+                  )
+                )}
+              </div>
             </div>
-          </div>
+
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('elections', undefined, 'home-elections')}
+                className="inline-flex items-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/30 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
+              >
+                <Landmark className="w-4 h-4" />
+                <span>
+                  {currentLang === 'mr'
+                    ? 'संपूर्ण निवडणूक अभिलेख (२००७–२०२६)'
+                    : currentLang === 'hi'
+                    ? 'संपूर्ण चुनाव अभिलेख (2007–2026)'
+                    : 'Open Complete Electoral Archive'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </motion.div>
 
           {/* Unified Equal-Height 3-Column Electoral Mandate Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
@@ -2084,7 +2158,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 9. EXPLORE VASAI–VIRAR — Centered Animated Header + Interactive Google Maps Explorer */}
-      <section id="home-explore" className="bva-section scroll-mt-24 bg-[#FAF9F5]">
+      <section id="home-explore" className="bva-section scroll-mt-24 bg-[#FAF9F5]/26">
         <AmbientMotionBackdrop variant="warm" />
         <div className="bva-container relative z-10 space-y-5">
           <SectionHeader
