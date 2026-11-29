@@ -77,11 +77,59 @@ test('draft card model keeps blank fields genuinely empty with no fake ID or QR'
     displayLanguage: 'mr'
   });
   assert.equal(blank.isIssued, false);
+  assert.equal(blank.hasPersonalAccess, true);
   assert.equal(blank.fullName, '');
   assert.equal(blank.membershipCode, '');
   assert.equal(blank.issueDateFormatted, '');
   assert.equal(blank.qrUrl, '');
   assert.equal(blank.labels.appaLine, 'आम्ही अप्पांचे, अप्पा आमचे.');
+});
+
+test('saved card model distinguishes public lookup records from unlocked personal records', () => {
+  const publicModel = buildMembershipCardModel({
+    draft: {},
+    savedRecord: {
+      membershipCode: 'BVA-7K9M2-PQ4RX-8V3TW-6N5YH',
+      fullName: 'संतोष पाटील',
+      locality: 'विरार पश्चिम',
+      cardLanguage: 'mr',
+      photoDataUrl: '/api/memberships/photos/00000000-0000-4000-8000-000000000001',
+      issuedAt: '2026-04-10T10:00:00.000Z',
+      qrUrl: 'https://bva.example.org/?card=BVA-7K9M2-PQ4RX-8V3TW-6N5YH#bva-membership',
+      recordStatus: 'active',
+      accessLevel: 'public',
+      hasLinkedGoogleAccount: false
+    },
+    displayLanguage: 'en'
+  });
+  assert.equal(publicModel.isIssued, true);
+  assert.equal(publicModel.hasPersonalAccess, false);
+  assert.equal(publicModel.dateOfBirthFormatted, '');
+  assert.equal(publicModel.address, '');
+  assert.ok(publicModel.labels.protectedReverseTitle.length > 0);
+
+  const personalModel = buildMembershipCardModel({
+    draft: {},
+    savedRecord: {
+      membershipCode: 'BVA-7K9M2-PQ4RX-8V3TW-6N5YH',
+      fullName: 'संतोष पाटील',
+      locality: 'विरार पश्चिम',
+      dateOfBirth: '1989-11-04',
+      address: 'B-204, Global City, Virar West',
+      cardLanguage: 'mr',
+      photoDataUrl: '/api/memberships/photos/00000000-0000-4000-8000-000000000001',
+      issuedAt: '2026-04-10T10:00:00.000Z',
+      qrUrl: 'https://bva.example.org/?card=BVA-7K9M2-PQ4RX-8V3TW-6N5YH#bva-membership',
+      recordStatus: 'active',
+      accessLevel: 'personal',
+      hasLinkedGoogleAccount: true
+    },
+    displayLanguage: 'en'
+  });
+  assert.equal(personalModel.isIssued, true);
+  assert.equal(personalModel.hasPersonalAccess, true);
+  assert.ok(personalModel.dateOfBirthFormatted.includes('1989'));
+  assert.equal(personalModel.address, 'B-204, Global City, Virar West');
 });
 
 test('validation enforces consent checkboxes, mobile format, DOB, and printable limits', () => {

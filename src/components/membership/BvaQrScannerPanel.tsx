@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Flashlight,
   ImageUp,
+  Keyboard,
   Loader2,
   QrCode,
   RefreshCw,
@@ -22,14 +23,16 @@ interface BvaQrScannerPanelProps {
   currentLang: Lang;
   prefersReducedMotion?: boolean;
   onCodeDetected: (membershipCode: string) => void;
+  onFocusManualEntry?: () => void;
 }
 
 type ScannerMode = 'camera' | 'image';
 type CameraState = 'idle' | 'requesting' | 'active' | 'denied' | 'unavailable';
 
 interface ScanFeedback {
-  type: 'idle' | 'scanning' | 'detected' | 'error';
-  message: string;
+  type: 'idle' | 'ready' | 'scanning' | 'detected' | 'error';
+  title: string;
+  detail: string;
   detectedCode?: string;
 }
 
@@ -46,7 +49,8 @@ declare global {
 export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
   currentLang,
   prefersReducedMotion = false,
-  onCodeDetected
+  onCodeDetected,
+  onFocusManualEntry
 }) => {
   const [mode, setMode] = useState<ScannerMode>('camera');
   const [cameraState, setCameraState] = useState<CameraState>('idle');
@@ -57,7 +61,8 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string>('');
   const [feedback, setFeedback] = useState<ScanFeedback>({
     type: 'idle',
-    message: ''
+    title: '',
+    detail: ''
   });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -91,7 +96,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
     setCameraState((prev) => (prev === 'active' || prev === 'requesting' ? 'idle' : prev));
   }, []);
 
-  // Clean up camera tracks and preview blob URL on unmount
   useEffect(() => {
     return () => {
       stopCameraStream();
@@ -112,10 +116,11 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
       setFeedback({
         type: 'detected',
         detectedCode: code,
-        message: tr(
-          `BVA Card QR verified: ${code}. Loading saved card…`,
-          `बविआ ओळखपत्र QR वाचला गेला: ${code}. जतन ओळखपत्र उघडत आहे…`,
-          `बविआ कार्ड QR पढ़ा गया: ${code}। सहेजा गया कार्ड लोड हो रहा है…`
+        title: tr('QR Recognized', 'QR कोड ओळखला गेला', 'QR कोड पहचाना गया'),
+        detail: tr(
+          `Opening saved membership record ${code}…`,
+          `जतन सदस्यत्व नोंद ${code} उघडत आहे…`,
+          `सहेजा गया सदस्य अभिलेख ${code} खोला जा रहा है…`
         )
       });
       onCodeDetected(code);
@@ -125,45 +130,25 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
 
   const reportPayloadRejection = useCallback(
     (reason: 'no-qr-found' | 'not-bva-card' | 'invalid-code' | 'decode-error') => {
-      if (reason === 'not-bva-card') {
+      if (reason === 'not-bva-card' || reason === 'invalid-code') {
         setFeedback({
           type: 'error',
-          message: tr(
-            'This QR code does not belong to a Bahujan Vikas Aaghadi membership card.',
-            'हा QR कोड बहुजन विकास आघाडी सदस्य ओळखपत्राचा नाही.',
-            'यह QR कोड बहुजन विकास आघाडी सदस्य पहचान पत्र का नहीं है।'
-          )
-        });
-        return;
-      }
-      if (reason === 'invalid-code') {
-        setFeedback({
-          type: 'error',
-          message: tr(
-            'The scanned QR contains an unrecognized or incomplete BVA membership number.',
-            'स्कॅन केलेल्या QR मधील बविआ सदस्य क्रमांक अपूर्ण किंवा अमान्य आहे.',
-            'स्कैन किए गए QR में बविआ सदस्य क्रमांक अधूरा या अमान्य है।'
-          )
-        });
-        return;
-      }
-      if (reason === 'decode-error') {
-        setFeedback({
-          type: 'error',
-          message: tr(
-            'Could not read this image file. Please choose a clear PNG, JPEG, or WebP image.',
-            'ही प्रतिमा वाचता आली नाही. कृपया स्पष्ट PNG, JPEG किंवा WebP प्रतिमा निवडा.',
-            'यह छवि फ़ाइल पढ़ी नहीं जा सकी। कृपया स्पष्ट PNG, JPEG या WebP छवि चुनें।'
+          title: tr('Unrecognized QR', 'अज्ञात QR कोड', 'अमान्य QR कोड'),
+          detail: tr(
+            'This QR code does not belong to an official Bahujan Vikas Aaghadi membership card.',
+            'हा QR कोड बहुजन विकास आघाडीच्या अधिकृत सदस्य ओळखपत्राचा नाही.',
+            'यह QR कोड आधिकारिक बहुजन विकास आघाडी सदस्य पहचान पत्र का नहीं है।'
           )
         });
         return;
       }
       setFeedback({
         type: 'error',
-        message: tr(
-          'No QR code detected. Please upload or point at the Back side of the BVA card where the white QR square is printed.',
-          'QR कोड सापडला नाही. कृपया बविआ ओळखपत्राची मागील बाजू (जिथे पांढरा QR चौकोन आहे) स्कॅन किंवा अपलोड करा.',
-          'कोई QR कोड नहीं मिला। कृपया बविआ कार्ड के पिछले हिस्से (जहाँ सफ़ेद QR बॉक्स है) को स्कैन या अपलोड करें।'
+        title: tr('Unable to Read QR', 'QR वाचता आला नाही', 'QR पढ़ा नहीं जा सका'),
+        detail: tr(
+          'No clear QR code was detected. Upload or point at the Front side of the BVA membership card where the white QR square is printed.',
+          'स्पष्ट QR कोड आढळला नाही. कृपया बविआ सदस्य ओळखपत्राची समोरील बाजू (जिथे पांढरा QR चौकोन आहे) स्कॅन किंवा अपलोड करा.',
+          'कोई स्पष्ट QR कोड नहीं मिला। कृपया बविआ सदस्य कार्ड के सामने वाले हिस्से (जहाँ सफ़ेद QR बॉक्स है) को स्कैन या अपलोड करें।'
         )
       });
     },
@@ -177,7 +162,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
     }
     isScanningFrameRef.current = true;
     try {
-      // 1. Prefer hardware-accelerated native BarcodeDetector if available
       if (detectorRef.current) {
         try {
           const hits = await detectorRef.current.detect(video);
@@ -198,7 +182,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
         }
       }
 
-      // 2. Universal multi-pass jsQR fallback (works in Firefox, Safari, Chrome, Edge)
       const result = scanQrFromDrawableSource(video, video.videoWidth, video.videoHeight, {
         fastCameraMode: true
       });
@@ -215,16 +198,17 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
   const startCamera = useCallback(
     async (requestedFacing: 'environment' | 'user' = facingMode) => {
       stopCameraStream();
-      setFeedback({ type: 'idle', message: '' });
+      setFeedback({ type: 'idle', title: '', detail: '' });
 
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         setCameraState('unavailable');
         setFeedback({
           type: 'error',
-          message: tr(
-            'Live camera access is unavailable in this browser. Use "Scan Card Image" to scan a downloaded card PNG or photo.',
-            'या ब्राउझरमध्ये थेट कॅमेरा उपलब्ध नाही. डाउनलोड केलेले ओळखपत्र किंवा फोटो स्कॅन करण्यासाठी "ओळखपत्र इमेज स्कॅन" वापरा.',
-            'इस ब्राउज़र में लाइव कैमरा उपलब्ध नहीं है। डाउनलोड कार्ड या फोटो स्कैन करने के लिए "कार्ड इमेज स्कैन" का उपयोग करें।'
+          title: tr('Camera Access Required', 'कॅमेरा परवानगी आवश्यक', 'कैमरा अनुमति आवश्यक'),
+          detail: tr(
+            'Live camera access is unavailable in this browser. Choose "Scan from Photo or Screenshot" to upload the Front Card PNG.',
+            'या ब्राउझरमध्ये थेट कॅमेरा उपलब्ध नाही. समोरील बाजूचे कार्ड PNG अपलोड करण्यासाठी "फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा" निवडा.',
+            'इस ब्राउज़र में लाइव कैमरा उपलब्ध नहीं है। सामने का कार्ड PNG अपलोड करने के लिए "फोटो या स्क्रीनशॉट से स्कैन करें" चुनें।'
           )
         });
         return;
@@ -233,7 +217,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
       setCameraState('requesting');
 
       try {
-        // Initialize native BarcodeDetector once if supported
         if (!detectorRef.current && typeof window !== 'undefined' && window.BarcodeDetector) {
           try {
             detectorRef.current = new window.BarcodeDetector({ formats: ['qr_code'] });
@@ -253,7 +236,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             audio: false
           });
         } catch {
-          // Fallback to any available video device if facingMode constraint isn't matched
           stream = await navigator.mediaDevices.getUserMedia({
             video: true,
             audio: false
@@ -270,8 +252,16 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
         }
 
         setCameraState('active');
+        setFeedback({
+          type: 'ready',
+          title: tr('Camera Ready', 'कॅमेरा सज्ज आहे', 'कैमरा तैयार है'),
+          detail: tr(
+            'Scanning Membership QR… Point at the white QR square on the front of the BVA card.',
+            'सदस्यत्व QR स्कॅन होत आहे… बविआ ओळखपत्राच्या समोरील बाजूचा पांढरा QR चौकोन फ्रेममध्ये धरा.',
+            'सदस्यता QR स्कैन हो रहा है… बविआ कार्ड के सामने वाले हिस्से का सफ़ेद QR बॉक्स फ्रेम में रखें।'
+          )
+        });
 
-        // Attach stream on next tick once <video> is mounted
         window.requestAnimationFrame(async () => {
           const videoEl = videoRef.current;
           if (!videoEl || !streamRef.current) return;
@@ -279,11 +269,11 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
           try {
             await videoEl.play();
           } catch {
-            // Autoplay fallback handled by muted + playsInline
+            // Handled via muted + playsInline
           }
           scanTimerRef.current = window.setInterval(() => {
             void runCameraScanTick();
-          }, 190);
+          }, 180);
         });
       } catch (err) {
         const errName = err instanceof DOMException ? err.name : '';
@@ -291,20 +281,22 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
           setCameraState('denied');
           setFeedback({
             type: 'error',
-            message: tr(
-              'Camera permission was denied. Allow camera access in your browser, or switch to "Scan Card Image" to upload the Back Card PNG.',
-              'कॅमेरा परवानगी नाकारली गेली. ब्राउझरमध्ये कॅमेरा परवानगी द्या किंवा मागील बाजूचे PNG अपलोड करण्यासाठी "ओळखपत्र इमेज स्कॅन" निवडा.',
-              'कैमरा अनुमति अस्वीकृत हुई। ब्राउज़र में कैमरा अनुमति दें या पिछली कार्ड छवि अपलोड करने के लिए "कार्ड इमेज स्कैन" चुनें।'
+            title: tr('Camera Access Required', 'कॅमेरा परवानगी आवश्यक', 'कैमरा अनुमति आवश्यक'),
+            detail: tr(
+              'Camera permission was denied. Allow camera access in your browser, or use "Scan from Photo or Screenshot".',
+              'कॅमेरा परवानगी नाकारली गेली. ब्राउझरमध्ये कॅमेरा परवानगी द्या किंवा "फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा" वापरा.',
+              'कैमरा अनुमति अस्वीकृत हुई। ब्राउज़र में कैमरा अनुमति दें या "फोटो या स्क्रीनशॉट से स्कैन करें" उपयोग करें।'
             )
           });
         } else {
           setCameraState('unavailable');
           setFeedback({
             type: 'error',
-            message: tr(
-              'No live camera was detected on this device. Switch to "Scan Card Image" to scan your downloaded BVA card PNG or photo.',
-              'या डिव्हाइसवर थेट कॅमेरा आढळला नाही. डाउनलोड केलेले बविआ ओळखपत्र किंवा फोटो स्कॅन करण्यासाठी "ओळखपत्र इमेज स्कॅन" निवडा.',
-              'इस डिवाइस पर लाइव कैमरा नहीं मिला। अपना डाउनलोड बविआ कार्ड PNG या फोटो स्कैन करने के लिए "कार्ड इमेज स्कैन" चुनें।'
+            title: tr('Camera Access Required', 'कॅमेरा परवानगी आवश्यक', 'कैमरा अनुमति आवश्यक'),
+            detail: tr(
+              'No live camera was detected on this device. Use "Scan from Photo or Screenshot" to scan your downloaded BVA Front Card PNG.',
+              'या डिव्हाइसवर थेट कॅमेरा आढळला नाही. तुमचे डाउनलोड केलेले समोरील कार्ड PNG स्कॅन करण्यासाठी "फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा" निवडा.',
+              'इस डिवाइस पर लाइव कैमरा नहीं मिला। अपना डाउनलोड किया गया सामने का कार्ड PNG स्कैन करने के लिए "फोटो या स्क्रीनशॉट से स्कैन करें" चुनें।'
             )
           });
         }
@@ -340,10 +332,11 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
     setMode('image');
     setFeedback({
       type: 'scanning',
-      message: tr(
-        'Scanning card image for BVA QR code…',
-        'ओळखपत्र प्रतिमेमध्ये बविआ QR कोड शोधत आहे…',
-        'कार्ड छवि में बविआ QR कोड स्कैन किया जा रहा है…'
+      title: tr('Scanning Membership QR…', 'सदस्यत्व QR स्कॅन होत आहे…', 'सदस्यता QR स्कैन हो रहा है…'),
+      detail: tr(
+        'Reading QR code locally on your device without uploading the photo.',
+        'फोटो अपलोड न करता तुमच्या डिव्हाइसवरच QR कोड वाचला जात आहे.',
+        'फोटो अपलोड किए बिना आपके डिवाइस पर ही QR कोड पढ़ा जा रहा है।'
       )
     });
 
@@ -365,7 +358,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     await processUploadedQrImage(file);
-    // Reset input so re-selecting the same image triggers onChange cleanly
     e.target.value = '';
   };
 
@@ -381,35 +373,34 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
   return (
     <div
       data-testid="bva-qr-scanner-panel"
-      className="rounded-xl border border-[#073997]/20 bg-[#FAF9F5] p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-[#073997]/20 bg-[#FAF9F5] p-4 sm:p-6 space-y-4"
     >
       {/* Header + Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-[#073997] text-[#F2CA52] flex items-center justify-center shrink-0">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#073997] text-[#F2CA52] flex items-center justify-center shrink-0 shadow-xs">
             <QrCode className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
-            <h4 className="text-sm sm:text-base font-extrabold text-[#0A1B42] font-marathi">
+            <h4 className="text-base sm:text-lg font-extrabold text-[#0A1B42] font-marathi leading-snug">
               {tr(
-                'Scan BVA Membership Card QR',
-                'बविआ ओळखपत्र QR स्कॅन करा',
-                'बविआ सदस्य कार्ड QR स्कैन करें'
+                'Scan Your Membership Card',
+                'तुमचे सदस्य ओळखपत्र स्कॅन करा',
+                'अपना सदस्य पहचान पत्र स्कैन करें'
               )}
             </h4>
-            <p className="text-xs text-slate-600 leading-snug">
+            <p className="text-xs sm:text-[13px] text-slate-600 leading-snug mt-0.5">
               {tr(
-                'Point your camera at the back of a printed card, or upload the downloaded Back Card PNG to verify instantly.',
-                'छापील ओळखपत्राच्या मागील बाजूवर कॅमेरा धरा किंवा डाउनलोड केलेले मागील बाजूचे PNG अपलोड करून तत्काळ तपासा.',
-                'प्रिंटेड कार्ड के पिछले हिस्से पर कैमरा रखें, या तुरंत जांचने के लिए डाउनलोड किया गया पिछला कार्ड PNG अपलोड करें।'
+                'Scan the unique QR code on the front of a BVA card using your camera or an uploaded card image.',
+                'बविआ ओळखपत्राच्या समोरील बाजूवरील अद्वितीय QR कोड कॅमेऱ्याने किंवा अपलोड प्रतिमेतून स्कॅन करा.',
+                'बविआ कार्ड के सामने वाले हिस्से पर मौजूद अद्वितीय QR कोड को कैमरे या कार्ड छवि से स्कैन करें।'
               )}
             </p>
           </div>
         </div>
 
-        {/* Mode Toggle: Live Camera vs Card Image Upload */}
         <div
-          className="inline-flex items-center p-1 rounded-lg bg-white border border-slate-200 self-start sm:self-center shrink-0"
+          className="inline-flex items-center p-1 rounded-xl bg-white border border-slate-200 self-start sm:self-center shrink-0"
           role="group"
           aria-label={tr('QR scan mode', 'QR स्कॅन पद्धत', 'QR स्कैन विधि')}
         >
@@ -419,16 +410,16 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             aria-pressed={mode === 'camera'}
             onClick={() => {
               setMode('camera');
-              setFeedback({ type: 'idle', message: '' });
+              setFeedback({ type: 'idle', title: '', detail: '' });
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'camera'
                 ? 'bg-[#073997] text-white'
                 : 'text-[#0A1B42] hover:bg-slate-100'
             }`}
           >
             <Camera className="w-3.5 h-3.5 shrink-0" />
-            <span>{tr('Live Camera', 'थेट कॅमेरा', 'लाइव कैमरा')}</span>
+            <span>{tr('Camera', 'कॅमेरा', 'कैमरा')}</span>
           </button>
 
           <button
@@ -438,16 +429,16 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             onClick={() => {
               stopCameraStream();
               setMode('image');
-              setFeedback({ type: 'idle', message: '' });
+              setFeedback({ type: 'idle', title: '', detail: '' });
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'image'
                 ? 'bg-[#073997] text-white'
                 : 'text-[#0A1B42] hover:bg-slate-100'
             }`}
           >
             <ImageUp className="w-3.5 h-3.5 shrink-0" />
-            <span>{tr('Scan Card Image', 'इमेज स्कॅन', 'इमेज स्कैन')}</span>
+            <span>{tr('Photo / Screenshot', 'फोटो / स्क्रीनशॉट', 'फोटो / स्क्रीनशॉट')}</span>
           </button>
         </div>
       </div>
@@ -457,7 +448,7 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
         <div className="space-y-3">
           {cameraState === 'active' ? (
             <div className="space-y-3">
-              <div className="relative w-full max-w-[460px] mx-auto aspect-[4/3] rounded-xl overflow-hidden bg-[#061333] border-2 border-[#073997]">
+              <div className="relative w-full max-w-[460px] mx-auto aspect-[4/3] rounded-2xl overflow-hidden bg-[#061333] border-2 border-[#073997] shadow-lg">
                 <video
                   ref={videoRef}
                   muted
@@ -466,40 +457,39 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
                   className="w-full h-full object-cover"
                 />
 
-                {/* Viewfinder Targeting Reticle */}
+                {/* Royal-Blue Vignette + Gold Corner Reticle */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#061333]/20"
                 >
                   <div className="relative w-52 h-52 sm:w-56 sm:h-56">
-                    <span className="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-[#F2CA52] rounded-tl-lg" />
-                    <span className="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-[#F2CA52] rounded-tr-lg" />
-                    <span className="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-[#F2CA52] rounded-bl-lg" />
-                    <span className="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-[#F2CA52] rounded-br-lg" />
+                    <span className="absolute top-0 left-0 w-8 h-8 border-t-[3.5px] border-l-[3.5px] border-[#F2CA52] rounded-tl-xl" />
+                    <span className="absolute top-0 right-0 w-8 h-8 border-t-[3.5px] border-r-[3.5px] border-[#F2CA52] rounded-tr-xl" />
+                    <span className="absolute bottom-0 left-0 w-8 h-8 border-b-[3.5px] border-l-[3.5px] border-[#F2CA52] rounded-bl-xl" />
+                    <span className="absolute bottom-0 right-0 w-8 h-8 border-b-[3.5px] border-r-[3.5px] border-[#F2CA52] rounded-br-xl" />
                     {!prefersReducedMotion && (
-                      <div className="bva-qr-scanline absolute left-2 right-2 h-0.5 bg-[#F2CA52]/90 shadow-[0_0_10px_rgba(242,202,82,0.85)]" />
+                      <div className="bva-qr-scanline absolute left-2.5 right-2.5 h-0.5 bg-[#F2CA52]/95 shadow-[0_0_12px_rgba(242,202,82,0.9)]" />
                     )}
                   </div>
                 </div>
 
-                <div className="absolute bottom-2.5 inset-x-3 text-center">
-                  <span className="inline-block px-3 py-1 rounded-md bg-[#0A1B42]/80 text-white text-[11px] font-semibold">
+                <div className="absolute bottom-3 inset-x-3 text-center">
+                  <span className="inline-block px-3 py-1 rounded-lg bg-[#0A1B42]/85 text-white text-[11px] font-semibold">
                     {tr(
-                      'Align the white QR square from the back of the BVA card',
-                      'बविआ ओळखपत्राच्या मागील बाजूचा पांढरा QR चौकोन फ्रेममध्ये धरा',
-                      'बविआ कार्ड के पीछे का सफ़ेद QR बॉक्स फ्रेम के अंदर रखें'
+                      'Align the white QR square on the front of the BVA card',
+                      'बविआ ओळखपत्राच्या समोरील बाजूचा पांढरा QR चौकोन फ्रेममध्ये धरा',
+                      'बविआ कार्ड के सामने का सफ़ेद QR बॉक्स फ्रेम के अंदर रखें'
                     )}
                   </span>
                 </div>
               </div>
 
-              {/* Camera Controls */}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   data-testid="qr-stop-camera-btn"
                   onClick={stopCameraStream}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[42px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
                 >
                   <CameraOff className="w-4 h-4" />
                   <span>{tr('Stop Camera', 'कॅमेरा बंद करा', 'कैमरा बंद करें')}</span>
@@ -508,10 +498,10 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleSwitchCamera}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-[#0A1B42] text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#0A1B42] text-xs font-bold cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>{tr('Flip Camera', 'कॅमेरा बदला', 'कैमरा बदलें')}</span>
+                  <span>{tr('Switch Camera', 'कॅमेरा बदला', 'कैमरा बदलें')}</span>
                 </button>
 
                 {torchSupported && (
@@ -519,77 +509,90 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
                     type="button"
                     onClick={() => void handleToggleTorch()}
                     aria-pressed={torchOn}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-lg border text-xs font-bold cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer ${
                       torchOn
                         ? 'bg-[#FFF033] border-amber-400 text-[#0A1B42]'
                         : 'bg-white border-slate-300 hover:bg-slate-50 text-[#0A1B42]'
                     }`}
                   >
                     <Flashlight className="w-3.5 h-3.5" />
-                    <span>{tr('Flash', 'फ्लॅश', 'फ़्लैश')}</span>
+                    <span>{tr('Flashlight', 'फ्लॅशलाइट', 'फ़्लैशलाइट')}</span>
                   </button>
                 )}
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-[#073997]/30 bg-white p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3 text-center sm:text-left">
-                <div className="w-11 h-11 rounded-xl bg-[#073997]/10 text-[#073997] flex items-center justify-center shrink-0">
-                  <ScanLine className="w-6 h-6" aria-hidden="true" />
+            <div className="rounded-xl border border-dashed border-[#073997]/30 bg-white p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3 text-center sm:text-left">
+                  <div className="w-11 h-11 rounded-xl bg-[#073997]/10 text-[#073997] flex items-center justify-center shrink-0">
+                    <ScanLine className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-bold text-[#0A1B42]">
+                      {tr(
+                        'Instant Front-of-Card QR Verification',
+                        'ओळखपत्राच्या समोरील QR ची तत्काळ पडताळणी',
+                        'कार्ड के सामने वाले QR की तुरंत पुष्टि'
+                      )}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {tr(
+                        'Camera frames are decoded locally on your device. Video is never uploaded.',
+                        'कॅमेरा फ्रेम तुमच्या डिव्हाइसवरच वाचली जाते; कोणताही व्हिडिओ अपलोड केला जात नाही.',
+                        'कैमरा फ्रेम आपके डिवाइस पर ही पढ़ी जाती है; कोई वीडियो अपलोड नहीं होता।'
+                      )}
+                    </p>
+                  </div>
                 </div>
-                <div className="space-y-0.5">
-                  <p className="text-sm font-bold text-[#0A1B42]">
-                    {tr(
-                      'Ready to scan with your device camera',
-                      'तुमच्या डिव्हाइस कॅमेऱ्याने स्कॅन करण्यासाठी सज्ज',
-                      'अपने डिवाइस कैमरे से स्कैन करने के लिए तैयार'
+
+                <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="qr-start-camera-btn"
+                    disabled={cameraState === 'requesting'}
+                    onClick={() => void startCamera(facingMode)}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-xs sm:text-sm font-bold font-marathi transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                  >
+                    {cameraState === 'requesting' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Camera className="w-4 h-4" />
                     )}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {tr(
-                      'Camera frames are decoded locally on your device and never uploaded.',
-                      'कॅमेरा फ्रेम तुमच्या डिव्हाइसवरच वाचली जाते; कोणताही व्हिडिओ अपलोड केला जात नाही.',
-                      'कैमरा फ्रेम आपके डिवाइस पर ही पढ़ी जाती है; कोई वीडियो अपलोड नहीं होता।'
-                    )}
-                  </p>
+                    <span>
+                      {cameraState === 'requesting'
+                        ? tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…')
+                        : tr(
+                            'Open Camera to Scan',
+                            'स्कॅन करण्यासाठी कॅमेरा सुरू करा',
+                            'स्कैन करने के लिए कैमरा खोलें'
+                          )}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="qr-switch-to-photo-btn"
+                    onClick={() => setMode('image')}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[46px] rounded-xl border border-slate-300 bg-[#FAF9F5] hover:bg-slate-100 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ImageUp className="w-4 h-4 text-[#073997]" />
+                    <span>
+                      {tr(
+                        'Scan from Photo or Screenshot',
+                        'फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा',
+                        'फोटो या स्क्रीनशॉट से स्कैन करें'
+                      )}
+                    </span>
+                  </button>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  data-testid="qr-start-camera-btn"
-                  disabled={cameraState === 'requesting'}
-                  onClick={() => void startCamera(facingMode)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {cameraState === 'requesting' ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Camera className="w-4 h-4" />
-                  )}
-                  <span>
-                    {cameraState === 'requesting'
-                      ? tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…')
-                      : tr('Start Live Camera', 'थेट कॅमेरा सुरू करा', 'लाइव कैमरा शुरू करें')}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setMode('image')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-[#FAF9F5] hover:bg-slate-100 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <ImageUp className="w-4 h-4 text-[#073997]" />
-                  <span>{tr('Or Upload Card PNG', 'किंवा कार्ड PNG अपलोड करा', 'या कार्ड PNG अपलोड करें')}</span>
-                </button>
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* MODE 2: SCAN FROM DOWNLOADED CARD PNG / PHOTO / SCREENSHOT */}
+      {/* MODE 2: SCAN FROM PHOTO OR SCREENSHOT */}
       {mode === 'image' && (
         <div
           onDragOver={(e) => {
@@ -619,7 +622,11 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
               {uploadedPreviewUrl ? (
                 <img
                   src={uploadedPreviewUrl}
-                  alt={tr('Scanned card preview', 'स्कॅन केलेल्या ओळखपत्राचा नमुना', 'स्कैन किए गए कार्ड का पूर्वावलोकन')}
+                  alt={tr(
+                    'Scanned card preview',
+                    'स्कॅन केलेल्या ओळखपत्राचा नमुना',
+                    'स्कैन किए गए कार्ड का पूर्वावलोकन'
+                  )}
                   className="w-20 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
                 />
               ) : (
@@ -631,16 +638,16 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
               <div className="space-y-0.5 text-center sm:text-left">
                 <p className="text-sm font-bold text-[#0A1B42]">
                   {tr(
-                    'Upload Back Card PNG, Screenshot, or Printed Card Photo',
-                    'मागील बाजूचे कार्ड PNG, स्क्रीनशॉट किंवा छापील ओळखपत्राचा फोटो अपलोड करा',
-                    'पिछले कार्ड का PNG, स्क्रीनशॉट या प्रिंटेड कार्ड का फोटो अपलोड करें'
+                    'Scan from Photo or Screenshot',
+                    'फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा',
+                    'फोटो या स्क्रीनशॉट से स्कैन करें'
                   )}
                 </p>
                 <p className="text-xs text-slate-500">
                   {tr(
-                    'Supports downloaded BVA Back PNGs (1620 × 1020), camera photos, and cropped QR images.',
-                    'डाउनलोड केलेले बविआ मागील PNG (1620 × 1020), कॅमेरा फोटो आणि क्रॉप केलेले QR सपोर्ट करते.',
-                    'डाउनलोड बविआ बैक PNG (1620 × 1020), कैमरा फोटो और क्रॉप किए गए QR का समर्थन करता है।'
+                    'Upload your downloaded BVA Front Card PNG (1620 × 1020), screenshot, or clear printed card photo.',
+                    'तुमचे डाउनलोड केलेले समोरील बविआ कार्ड PNG (1620 × 1020), स्क्रीनशॉट किंवा स्पष्ट फोटो अपलोड करा.',
+                    'अपना डाउनलोड किया गया सामने का बविआ कार्ड PNG (1620 × 1020), स्क्रीनशॉट या स्पष्ट फोटो अपलोड करें।'
                   )}
                 </p>
               </div>
@@ -650,10 +657,10 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
               type="button"
               data-testid="qr-upload-image-btn"
               onClick={() => imageInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <ImageUp className="w-4 h-4" />
-              <span>{tr('Choose Card Image', 'कार्ड इमेज निवडा', 'कार्ड इमेज चुनें')}</span>
+              <span>{tr('Choose Photo / PNG', 'फोटो / PNG निवडा', 'फोटो / PNG चुनें')}</span>
             </button>
           </div>
         </div>
@@ -666,10 +673,10 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
           aria-live="polite"
           data-testid="qr-scanner-status"
           data-scan-state={feedback.type}
-          className={`rounded-lg px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-start gap-2 ${
+          className={`rounded-xl px-4 py-3 text-xs sm:text-sm flex items-start gap-2.5 ${
             feedback.type === 'detected'
               ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
-              : feedback.type === 'scanning'
+              : feedback.type === 'scanning' || feedback.type === 'ready'
               ? 'bg-blue-50 border border-blue-200 text-[#073997]'
               : 'bg-rose-50 border border-rose-200 text-rose-800'
           }`}
@@ -678,10 +685,39 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
           ) : feedback.type === 'scanning' ? (
             <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin" />
+          ) : feedback.type === 'ready' ? (
+            <ScanLine className="w-4 h-4 shrink-0 mt-0.5 text-[#073997]" />
           ) : (
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
           )}
-          <span>{feedback.message}</span>
+          <div className="space-y-0.5">
+            <p className="font-extrabold">{feedback.title}</p>
+            {feedback.detail && <p className="text-xs opacity-90">{feedback.detail}</p>}
+          </div>
+        </div>
+      )}
+
+      {/* Alternative Manual Entry Option */}
+      {onFocusManualEntry && (
+        <div className="flex items-center justify-end pt-1">
+          <button
+            type="button"
+            data-testid="qr-enter-number-instead-btn"
+            onClick={() => {
+              stopCameraStream();
+              onFocusManualEntry();
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#073997] hover:text-[#0A1B42] underline underline-offset-4 cursor-pointer"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+            <span>
+              {tr(
+                'Enter Membership Number Instead',
+                'त्याऐवजी सदस्य क्रमांक प्रविष्ट करा',
+                'इसके बजाय सदस्य क्रमांक दर्ज करें'
+              )}
+            </span>
+          </button>
         </div>
       )}
     </div>

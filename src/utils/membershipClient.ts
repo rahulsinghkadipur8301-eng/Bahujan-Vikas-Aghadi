@@ -1,6 +1,7 @@
 import {
   FIELD_LIMITS,
   MembershipDraftInput,
+  PersonalMembershipCardRecord,
   PhotoCropTransform,
   PublicMembershipCardRecord
 } from './membershipRules';
@@ -19,10 +20,24 @@ export interface MembershipApiError {
   fieldErrors?: Record<string, string>;
 }
 
-export interface MembershipApiSuccess {
+export interface MembershipCreateSuccess {
+  ok: true;
+  status: number;
+  record: PersonalMembershipCardRecord;
+  personalAccessToken: string;
+}
+
+export interface MembershipPublicLookupSuccess {
   ok: true;
   status: number;
   record: PublicMembershipCardRecord;
+}
+
+export interface MembershipUnlockSuccess {
+  ok: true;
+  status: number;
+  record: PersonalMembershipCardRecord;
+  personalAccessToken: string;
 }
 
 export function createClientIdempotencyKey(): string {
@@ -70,21 +85,27 @@ export async function checkMembershipBackendHealth(
 export async function createMembershipRecord(
   input: MembershipDraftInput,
   idempotencyKey: string,
-  signal?: AbortSignal
-): Promise<MembershipApiSuccess | MembershipApiError> {
+  options?: { signal?: AbortSignal; firebaseIdToken?: string | null }
+): Promise<MembershipCreateSuccess | MembershipApiError> {
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'Idempotency-Key': idempotencyKey
+    };
+    if (options?.firebaseIdToken) {
+      headers.Authorization = `Bearer ${options.firebaseIdToken}`;
+    }
+
     const res = await fetch('/api/memberships', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'Idempotency-Key': idempotencyKey
-      },
+      headers,
       body: JSON.stringify(input),
-      signal
+      signal: options?.signal
     });
     const payload = (await res.json().catch(() => null)) as {
-      record?: PublicMembershipCardRecord;
+      record?: PersonalMembershipCardRecord;
+      personalAccessToken?: string;
       code?: string;
       message?: string;
       fieldErrors?: Record<string, string>;
@@ -105,7 +126,8 @@ export async function createMembershipRecord(
     return {
       ok: true,
       status: res.status,
-      record: payload.record
+      record: payload.record,
+      personalAccessToken: payload.personalAccessToken || ''
     };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
@@ -120,7 +142,8 @@ export async function createMembershipRecord(
       ok: false,
       status: 0,
       code: 'NETWORK_ERROR',
-      message: 'Network error while saving your membership card. Please check your connection and try again.'
+      message:
+        'Network error while saving your membership card. Please check your connection and try again.'
     };
   }
 }
@@ -128,7 +151,7 @@ export async function createMembershipRecord(
 export async function fetchMembershipRecordByCode(
   code: string,
   signal?: AbortSignal
-): Promise<MembershipApiSuccess | MembershipApiError> {
+): Promise<MembershipPublicLookupSuccess | MembershipApiError> {
   try {
     const res = await fetch(`/api/memberships/${encodeURIComponent(code)}`, {
       method: 'GET',
@@ -147,7 +170,7 @@ export async function fetchMembershipRecordByCode(
         ok: false,
         status: 404,
         code: 'NOT_FOUND',
-        message: 'No card found for this number.'
+        message: 'No membership record matches this code.'
       };
     }
     if (!res.ok || !payload?.record) {
@@ -155,7 +178,7 @@ export async function fetchMembershipRecordByCode(
         ok: false,
         status: res.status,
         code: payload?.code || 'LOOKUP_ERROR',
-        message: payload?.message || 'Could not retrieve the card right now.'
+        message: payload?.message || 'Service Temporarily Unavailable'
       };
     }
 
@@ -177,7 +200,77 @@ export async function fetchMembershipRecordByCode(
       ok: false,
       status: 0,
       code: 'NETWORK_ERROR',
-      message: 'Could not retrieve the card right now.'
+      message: 'Service Temporarily Unavailable'
+    };
+  }
+}
+
+/**
+ * Unlocks protected full personal card details (DOB, residential address, full back/PDF export)
+ * using either the member's registered 10-digit mobile number or linked Firebase ID token.
+ * The returned personalAccessToken is held strictly in JS memory (never localStorage).
+ */
+export async function unlockPersonalMembershipCard(params: {
+  code: string;
+  mobileNumber?: string;
+  firebaseIdToken?: string | null;
+  signal?: AbortSignal;
+}): Promise<MembershipUnlockSuccess | MembershipApiError> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    };
+    if (params.firebaseIdToken) {
+      headers.Authorization = `Bearer ${params.firebaseIdToken}`;
+    }
+
+    const res = await fetch(`/api/memberships/${encodeURIComponent(params.code)}/unlock`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        mobileNumber: params.mobileNumber || ''
+      }),
+      signal: params.signal
+    });
+    const payload = (await res.json().catch(() => null)) as {
+      record?: PersonalMembershipCardRecord;
+      personalAccessToken?: string;
+      code?: string;
+      message?: string;
+    } | null;
+
+    if (!res.ok || !payload?.record) {
+      return {
+        ok: false,
+        status: res.status,
+        code: payload?.code || 'UNLOCK_FAILED',
+        message:
+          payload?.message ||
+          'Verification did not match the registered member details.'
+      };
+    }
+
+    return {
+      ok: true,
+      status: res.status,
+      record: payload.record,
+      personalAccessToken: payload.personalAccessToken || ''
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        status: 0,
+        code: 'ABORTED',
+        message: 'Request cancelled.'
+      };
+    }
+    return {
+      ok: false,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Service Temporarily Unavailable'
     };
   }
 }
@@ -192,7 +285,9 @@ export interface LoadedSourcePhoto {
 
 export async function validateAndLoadPhotoFile(
   file: File
-): Promise<{ ok: true; loaded: LoadedSourcePhoto } | { ok: false; errorKey: 'type' | 'size' | 'decode' }> {
+): Promise<
+  { ok: true; loaded: LoadedSourcePhoto } | { ok: false; errorKey: 'type' | 'size' | 'decode' }
+> {
   if (!ALLOWED_UPLOAD_MIMES.has(file.type)) {
     return { ok: false, errorKey: 'type' };
   }
@@ -277,7 +372,6 @@ export async function renderFittedPortraitDataUrl(
   const shiftX = (Math.max(-50, Math.min(50, crop.offsetX)) / 50) * maxShiftX;
   const shiftY = (Math.max(-50, Math.min(50, crop.offsetY)) / 50) * maxShiftY;
 
-  // Bias default vertical anchor slightly upward (0.35) so faces stay framed cleanly by default
   const defaultTop = -(drawH - targetH) * 0.35;
   const clampedTop = Math.min(0, Math.max(targetH - drawH, defaultTop + shiftY));
   const clampedLeft = Math.min(0, Math.max(targetW - drawW, (targetW - drawW) / 2 + shiftX));
@@ -286,7 +380,6 @@ export async function renderFittedPortraitDataUrl(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, clampedLeft, clampedTop, drawW, drawH);
 
-  // Encode within 450 KB limit cleanly
   let quality = 0.88;
   let dataUrl = canvas.toDataURL('image/jpeg', quality);
   while (dataUrl.length * 0.75 > FIELD_LIMITS.maxPhotoBytes && quality > 0.55) {

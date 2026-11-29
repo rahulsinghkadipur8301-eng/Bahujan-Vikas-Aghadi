@@ -10,11 +10,15 @@ import {
   Download,
   Image as ImageIcon,
   Loader2,
+  Lock,
   QrCode,
   RotateCcw,
+  ScanLine,
   Search,
   Share2,
+  ShieldCheck,
   SlidersHorizontal,
+  Unlock,
   Upload,
   X
 } from 'lucide-react';
@@ -30,10 +34,13 @@ import {
   MembershipRecordState,
   MembershipValidationErrors,
   PARTY_TAGLINE_MR,
+  PersonalMembershipCardRecord,
   PhotoCropTransform,
-  PublicMembershipCardRecord,
+  SavedMembershipCardRecord,
   buildMembershipCardModel,
   extractCardCodeFromLocation,
+  isPersonalMembershipRecord,
+  isValidIndianMobileFormat,
   isValidMembershipCode,
   normalizeMembershipCode,
   resolveAutoCardSide,
@@ -46,6 +53,7 @@ import {
   createMembershipRecord,
   fetchMembershipRecordByCode,
   renderFittedPortraitDataUrl,
+  unlockPersonalMembershipCard,
   validateAndLoadPhotoFile
 } from '../../utils/membershipClient';
 import {
@@ -53,6 +61,7 @@ import {
   exportMembershipCardPngBlob,
   triggerBlobDownload
 } from '../../utils/membershipCardCanvas';
+import { signInMemberWithGoogle } from '../../lib/firebase';
 import { MembershipCardPreview } from './MembershipCardPreview';
 import { BvaQrScannerPanel } from './BvaQrScannerPanel';
 
@@ -105,8 +114,16 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const [fieldErrors, setFieldErrors] = useState<MembershipValidationErrors>({});
   const [recordState, setRecordState] = useState<MembershipRecordState>('draft');
   const [submitErrorMsg, setSubmitErrorMsg] = useState<string>('');
-  const [savedRecord, setSavedRecord] = useState<PublicMembershipCardRecord | null>(null);
+  const [savedRecord, setSavedRecord] = useState<PersonalMembershipCardRecord | null>(null);
   const [issuanceSweepKey, setIssuanceSweepKey] = useState<number>(0);
+
+  // Short-lived member access tokens held strictly in JS memory (never localStorage)
+  const personalTokenByCodeRef = useRef<Map<string, string>>(new Map());
+  const [googleSession, setGoogleSession] = useState<{
+    email: string;
+    idToken: string;
+  } | null>(null);
+  const [googleBusy, setGoogleBusy] = useState<boolean>(false);
 
   // Photo source & fitting state
   const [sourcePhotoUrl, setSourcePhotoUrl] = useState<string>('');
@@ -133,11 +150,20 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   // Existing-card lookup tab state
   const [lookupInput, setLookupInput] = useState<string>('');
   const [lookupStatus, setLookupStatus] = useState<LookupStatus>('idle');
-  const [lookupRecord, setLookupRecord] = useState<PublicMembershipCardRecord | null>(null);
+  const [lookupRecord, setLookupRecord] = useState<SavedMembershipCardRecord | null>(null);
   const [lookupSide, setLookupSide] = useState<CardSide>('front');
   const [lookupDisplayLang, setLookupDisplayLang] = useState<CardLanguage>(currentLang);
+  const [lookupSweepKey, setLookupSweepKey] = useState<number>(0);
+  const [scannerExpanded, setScannerExpanded] = useState<boolean>(true);
   const lookupAbortRef = useRef<AbortController | null>(null);
   const lookupSeqRef = useRef<number>(0);
+  const lookupInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Protected personal reverse unlock state (for public QR lookups)
+  const [showUnlockPanel, setShowUnlockPanel] = useState<boolean>(false);
+  const [unlockMobileInput, setUnlockMobileInput] = useState<string>('');
+  const [unlockBusy, setUnlockBusy] = useState<boolean>(false);
+  const [unlockError, setUnlockError] = useState<string>('');
 
   // Download, copy & share feedback states
   const [exportBusy, setExportBusy] = useState<null | 'pdf' | 'front' | 'back'>(null);
@@ -147,11 +173,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   } | null>(null);
 
   // Enlarged flat high-contrast QR modal for effortless phone-to-screen scanning
-  const [enlargedQrRecord, setEnlargedQrRecord] = useState<PublicMembershipCardRecord | null>(null);
+  const [enlargedQrRecord, setEnlargedQrRecord] = useState<SavedMembershipCardRecord | null>(null);
   const [enlargedQrImageUrl, setEnlargedQrImageUrl] = useState<string>('');
 
   const resultPanelRef = useRef<HTMLDivElement | null>(null);
   const lookupResultRef = useRef<HTMLDivElement | null>(null);
+  const unlockPanelRef = useRef<HTMLDivElement | null>(null);
   const tabRegisterRef = useRef<HTMLButtonElement | null>(null);
   const tabLookupRef = useRef<HTMLButtonElement | null>(null);
 
@@ -256,7 +283,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   }, [sourcePhotoUrl, photoCrop, tr]);
 
   const executeLookup = useCallback(
-    async (rawCode: string) => {
+    async (rawCode: string, options?: { fromScanner?: boolean }) => {
       const normalized = normalizeMembershipCode(rawCode);
 
       // Cancel any in-flight lookup so stale responses can never overwrite newer ones
@@ -265,9 +292,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       lookupAbortRef.current = controller;
       const reqSeq = ++lookupSeqRef.current;
 
-      // Clear previous person's card immediately when starting a different lookup
+      // Clear previous person's card & unlock state immediately
       setLookupRecord(null);
       setActionFeedback(null);
+      setShowUnlockPanel(false);
+      setUnlockMobileInput('');
+      setUnlockError('');
 
       if (!normalized || !isValidMembershipCode(normalized)) {
         setLookupStatus('not-found');
@@ -278,7 +308,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
       const res = await fetchMembershipRecordByCode(normalized, controller.signal);
 
-      // Ignore superseded or aborted requests
       if (reqSeq !== lookupSeqRef.current || (!res.ok && res.code === 'ABORTED')) {
         return;
       }
@@ -292,7 +321,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         return;
       }
 
-      // Verify returned identifier matches requested identifier strictly
       if (normalizeMembershipCode(res.record.membershipCode) !== normalized) {
         setLookupStatus('error');
         return;
@@ -302,6 +330,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       setLookupDisplayLang(res.record.cardLanguage);
       setLookupSide('front');
       setLookupStatus('found');
+      setLookupSweepKey((k) => k + 1);
+      if (options?.fromScanner) {
+        setScannerExpanded(false);
+      }
     },
     []
   );
@@ -317,7 +349,8 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       const normalized = normalizeMembershipCode(codeFromUrl);
       setActiveTab('lookup');
       setLookupInput(normalized);
-      void executeLookup(normalized);
+      setScannerExpanded(false);
+      void executeLookup(normalized, { fromScanner: true });
 
       const timer = window.setTimeout(() => {
         const section = document.getElementById('bva-membership');
@@ -462,7 +495,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     setSubmitErrorMsg('');
     setActionFeedback(null);
 
-    const result = await createMembershipRecord(draft, idempotencyKeyRef.current);
+    const result = await createMembershipRecord(draft, idempotencyKeyRef.current, {
+      firebaseIdToken: googleSession?.idToken || null
+    });
     isSubmittingRef.current = false;
 
     if (!result.ok) {
@@ -474,6 +509,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       return;
     }
 
+    if (result.personalAccessToken) {
+      personalTokenByCodeRef.current.set(
+        result.record.membershipCode,
+        result.personalAccessToken
+      );
+    }
     setSavedRecord(result.record);
     setSavedDisplayLang(result.record.cardLanguage);
     setRecordState('saved');
@@ -489,6 +530,119 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         block: 'nearest'
       });
     }, 120);
+  };
+
+  const handleLinkGoogleAccount = async () => {
+    if (googleBusy) return;
+    setGoogleBusy(true);
+    try {
+      const session = await signInMemberWithGoogle();
+      setGoogleSession({ email: session.email, idToken: session.idToken });
+    } catch {
+      // User closed popup or popup blocked; keep optional registration unobstructed
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handleUnlockWithMobile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lookupRecord || unlockBusy) return;
+    setUnlockError('');
+
+    if (!isValidIndianMobileFormat(unlockMobileInput)) {
+      setUnlockError(
+        tr(
+          'Enter the 10-digit mobile number used during membership registration.',
+          'सदस्य नोंदणीवेळी वापरलेला १०-अंकी मोबाईल क्रमांक प्रविष्ट करा.',
+          'सदस्यता पंजीकरण के समय दर्ज किया गया 10-अंकीय मोबाइल नंबर लिखें।'
+        )
+      );
+      return;
+    }
+
+    setUnlockBusy(true);
+    const res = await unlockPersonalMembershipCard({
+      code: lookupRecord.membershipCode,
+      mobileNumber: unlockMobileInput
+    });
+    setUnlockBusy(false);
+
+    if (!res.ok) {
+      setUnlockError(
+        tr(
+          'The mobile number did not match this membership record. Please check and try again.',
+          'हा मोबाईल क्रमांक या सदस्यत्व नोंदीशी जुळला नाही. कृपया तपासून पुन्हा प्रयत्न करा.',
+          'यह मोबाइल नंबर इस सदस्यता अभिलेख से मेल नहीं खाया। कृपया जांच कर पुनः प्रयास करें।'
+        )
+      );
+      return;
+    }
+
+    if (res.personalAccessToken) {
+      personalTokenByCodeRef.current.set(res.record.membershipCode, res.personalAccessToken);
+    }
+    setLookupRecord(res.record);
+    setShowUnlockPanel(false);
+    setUnlockMobileInput('');
+    setUnlockError('');
+    setLookupSide('back');
+    setActionFeedback({
+      type: 'success',
+      text: tr(
+        'Personal card access verified. Back side and full 2-page PDF download are now unlocked.',
+        'वैयक्तिक ओळखपत्र पडताळणी पूर्ण झाली. मागील बाजू आणि २-पानी PDF डाउनलोड आता उपलब्ध आहे.',
+        'व्यक्तिगत कार्ड सत्यापन पूर्ण हुआ। पिछला भाग और 2-पृष्ठ PDF डाउनलोड अब उपलब्ध है।'
+      )
+    });
+  };
+
+  const handleUnlockWithGoogle = async () => {
+    if (!lookupRecord || unlockBusy) return;
+    setUnlockBusy(true);
+    setUnlockError('');
+    try {
+      const session = await signInMemberWithGoogle();
+      setGoogleSession({ email: session.email, idToken: session.idToken });
+      const res = await unlockPersonalMembershipCard({
+        code: lookupRecord.membershipCode,
+        firebaseIdToken: session.idToken
+      });
+      if (!res.ok) {
+        setUnlockError(
+          tr(
+            'This Google account is not linked to this membership card. Verify with your registered mobile number instead.',
+            'हे Google खाते या ओळखपत्राशी जोडलेले नाही. कृपया नोंदणीकृत मोबाईल क्रमांकाद्वारे पडताळणी करा.',
+            'यह Google खाता इस कार्ड से जुड़ा नहीं है। कृपया पंजीकृत मोबाइल नंबर से सत्यापन करें।'
+          )
+        );
+        return;
+      }
+      if (res.personalAccessToken) {
+        personalTokenByCodeRef.current.set(res.record.membershipCode, res.personalAccessToken);
+      }
+      setLookupRecord(res.record);
+      setShowUnlockPanel(false);
+      setLookupSide('back');
+      setActionFeedback({
+        type: 'success',
+        text: tr(
+          'Personal card access verified via linked Google account.',
+          'जोडलेल्या Google खात्याद्वारे वैयक्तिक ओळखपत्र पडताळणी पूर्ण झाली.',
+          'जुड़े Google खाते के माध्यम से व्यक्तिगत कार्ड सत्यापन पूर्ण हुआ।'
+        )
+      });
+    } catch {
+      setUnlockError(
+        tr(
+          'Google sign-in was cancelled. You can verify using your registered mobile number below.',
+          'Google साइन-इन रद्द झाले. तुम्ही खाली नोंदणीकृत मोबाईल क्रमांकाने पडताळणी करू शकता.',
+          'Google साइन-इन रद्द किया गया। आप नीचे पंजीकृत मोबाइल नंबर से सत्यापन कर सकते हैं।'
+        )
+      );
+    } finally {
+      setUnlockBusy(false);
+    }
   };
 
   const handleStartNewRegistration = () => {
@@ -533,8 +687,30 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     [lookupRecord, lookupDisplayLang]
   );
 
+  const promptUnlockForProtectedDownload = () => {
+    setShowUnlockPanel(true);
+    setActionFeedback({
+      type: 'error',
+      text: tr(
+        'Verify your registered mobile number below to unlock the Back side and 2-page PDF download.',
+        'मागील बाजू आणि २-पानी PDF डाउनलोडसाठी खाली तुमचा नोंदणीकृत मोबाईल क्रमांक पडताळा.',
+        'पिछला भाग और 2-पृष्ठ PDF डाउनलोड अनलॉक करने के लिए नीचे अपना पंजीकृत मोबाइल नंबर सत्यापित करें।'
+      )
+    });
+    window.setTimeout(() => {
+      unlockPanelRef.current?.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'nearest'
+      });
+    }, 80);
+  };
+
   const handleDownloadPdf = async (model: ReturnType<typeof buildMembershipCardModel>) => {
     if (!model.isIssued || exportBusy) return;
+    if (!model.hasPersonalAccess) {
+      promptUnlockForProtectedDownload();
+      return;
+    }
     setExportBusy('pdf');
     setActionFeedback(null);
     try {
@@ -567,6 +743,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     side: CardSide
   ) => {
     if (!model.isIssued || exportBusy) return;
+    if (side === 'back' && !model.hasPersonalAccess) {
+      promptUnlockForProtectedDownload();
+      return;
+    }
     setExportBusy(side);
     setActionFeedback(null);
     try {
@@ -577,14 +757,14 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         text:
           side === 'front'
             ? tr(
-                'Front card image downloaded (1620 × 1020 PNG).',
-                'ओळखपत्राची समोरील बाजू (PNG) डाउनलोड झाली.',
-                'कार्ड का सामने का भाग (PNG) डाउनलोड हो गया।'
+                'Front card image with QR downloaded (1620 × 1020 PNG).',
+                'QR कोडसह समोरील बाजू (PNG) डाउनलोड झाली.',
+                'QR कोड सहित सामने की छवि (PNG) डाउनलोड हो गई।'
               )
             : tr(
-                'Back card image with QR downloaded (1620 × 1020 PNG).',
-                'QR कोडसह मागील बाजू (PNG) डाउनलोड झाली.',
-                'QR कोड सहित पिछला भाग (PNG) डाउनलोड हो गया।'
+                'Back card image downloaded (1620 × 1020 PNG).',
+                'ओळखपत्राची मागील बाजू (PNG) डाउनलोड झाली.',
+                'कार्ड का पिछला भाग (PNG) डाउनलोड हो गया।'
               )
       });
     } catch {
@@ -636,7 +816,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     }
   };
 
-  const handleShareCard = async (record: PublicMembershipCardRecord) => {
+  const handleShareCard = async (record: SavedMembershipCardRecord) => {
     setActionFeedback(null);
     const shareData = {
       title: tr(
@@ -713,143 +893,162 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const tabLabels = MEMBERSHIP_TAB_LABELS[currentLang];
 
   const renderDownloadAndShareControls = (
-    record: PublicMembershipCardRecord,
+    record: SavedMembershipCardRecord,
     model: ReturnType<typeof buildMembershipCardModel>,
     displayLang: CardLanguage,
     onChangeLang: (lang: CardLanguage) => void
-  ) => (
-    <div className="space-y-4 pt-2 border-t border-slate-200/90">
-      {/* Issued number + Language switcher that retains exact same record/ID/QR */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold text-slate-500">
-            {tr('Issued Membership Number', 'जारी केलेला सदस्य क्रमांक', 'जारी सदस्य क्रमांक')}
-          </p>
-          <p
-            data-testid="issued-membership-code"
-            className="text-sm sm:text-base font-mono font-bold text-[#0A1B42] tabular-nums select-all"
-          >
-            {record.membershipCode}
-          </p>
-        </div>
+  ) => {
+    const isPersonal = isPersonalMembershipRecord(record);
 
-        <div className="flex items-center gap-1.5" role="group" aria-label={tr('Download card language', 'ओळखपत्र भाषा', 'कार्ड भाषा')}>
-          {(['mr', 'en', 'hi'] as CardLanguage[]).map((langOpt) => (
-            <button
-              key={langOpt}
-              type="button"
-              data-testid={`card-lang-switch-${langOpt}`}
-              onClick={() => onChangeLang(langOpt)}
-              aria-pressed={displayLang === langOpt}
-              className={`px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                displayLang === langOpt
-                  ? 'bg-[#073997] text-white'
-                  : 'bg-slate-100 text-[#0A1B42] hover:bg-slate-200'
-              }`}
+    return (
+      <div className="space-y-4 pt-3 border-t border-slate-200/90">
+        {/* Issued number + Language switcher that retains exact same record/ID/QR */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-slate-500">
+              {tr('Issued Membership Number', 'जारी केलेला सदस्य क्रमांक', 'जारी सदस्य क्रमांक')}
+            </p>
+            <p
+              data-testid="issued-membership-code"
+              className="text-sm sm:text-base font-mono font-bold text-[#0A1B42] tabular-nums select-all"
             >
-              {langOpt === 'mr' ? 'मराठी' : langOpt === 'hi' ? 'हिंदी' : 'English'}
-            </button>
-          ))}
+              {record.membershipCode}
+            </p>
+          </div>
+
+          <div
+            className="flex items-center gap-1.5"
+            role="group"
+            aria-label={tr('Download card language', 'ओळखपत्र भाषा', 'कार्ड भाषा')}
+          >
+            {(['mr', 'en', 'hi'] as CardLanguage[]).map((langOpt) => (
+              <button
+                key={langOpt}
+                type="button"
+                data-testid={`card-lang-switch-${langOpt}`}
+                onClick={() => onChangeLang(langOpt)}
+                aria-pressed={displayLang === langOpt}
+                className={`px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  displayLang === langOpt
+                    ? 'bg-[#073997] text-white'
+                    : 'bg-slate-100 text-[#0A1B42] hover:bg-slate-200'
+                }`}
+              >
+                {langOpt === 'mr' ? 'मराठी' : langOpt === 'hi' ? 'हिंदी' : 'English'}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {/* Primary Download + Front/Back Image + Share + Copy Controls */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            data-testid="download-card-pdf-btn"
+            disabled={exportBusy !== null}
+            onClick={() => void handleDownloadPdf(model)}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-3 min-h-[48px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-xs sm:text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {exportBusy === 'pdf' ? (
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            ) : isPersonal ? (
+              <Download className="w-4 h-4 shrink-0" />
+            ) : (
+              <Lock className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {isPersonal
+                ? tr('Download My Card (PDF)', 'माझे ओळखपत्र डाउनलोड (PDF)', 'मेरा कार्ड डाउनलोड (PDF)')
+                : tr('Unlock Full PDF', 'संपूर्ण PDF अनलॉक करा', 'पूर्ण PDF अनलॉक करें')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="copy-membership-number-btn"
+            onClick={() => void handleCopyNumber(record.membershipCode)}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-3 min-h-[48px] rounded-xl bg-[#FAF9F5] hover:bg-[#FFF033]/50 border border-slate-300 text-[#0A1B42] text-xs sm:text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Copy className="w-4 h-4 shrink-0" />
+            <span>{tr('Copy Membership Number', 'सदस्य क्रमांक कॉपी करा', 'सदस्य क्रमांक कॉपी करें')}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="download-front-png-btn"
+            disabled={exportBusy !== null}
+            onClick={() => void handleDownloadPng(model, 'front')}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <ImageIcon className="w-4 h-4 text-[#073997] shrink-0" />
+            <span>{tr('Front Image + QR (PNG)', 'समोरील प्रतिमा + QR (PNG)', 'सामने की छवि + QR (PNG)')}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="download-back-png-btn"
+            disabled={exportBusy !== null}
+            onClick={() => void handleDownloadPng(model, 'back')}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {isPersonal ? (
+              <ImageIcon className="w-4 h-4 text-[#073997] shrink-0" />
+            ) : (
+              <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            )}
+            <span>{tr('Back Image (PNG)', 'मागील प्रतिमा (PNG)', 'पिछली छवि (PNG)')}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            data-testid="enlarge-qr-btn"
+            onClick={() => setEnlargedQrRecord(record)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-[#FAF9F5] hover:bg-[#FFF033]/50 border border-slate-300 text-[#0A1B42] text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <QrCode className="w-4 h-4 text-[#073997] shrink-0" />
+            <span>{tr('Enlarge Front QR', 'मोठा QR पहा', 'बड़ा QR देखें')}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="share-card-btn"
+            onClick={() => void handleShareCard(record)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0A1B42] text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Share2 className="w-4 h-4 text-[#073997] shrink-0" />
+            <span>{tr('Share Card', 'ओळखपत्र शेअर करा', 'कार्ड साझा करें')}</span>
+          </button>
+        </div>
+
+        {actionFeedback && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`text-xs font-semibold flex items-center gap-1.5 ${
+              actionFeedback.type === 'success' ? 'text-emerald-800' : 'text-rose-700'
+            }`}
+          >
+            {actionFeedback.type === 'success' ? (
+              <Check className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{actionFeedback.text}</span>
+          </p>
+        )}
       </div>
-
-      {/* Primary Download + Image + Share + Copy Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          data-testid="download-card-pdf-btn"
-          disabled={exportBusy !== null}
-          onClick={() => void handleDownloadPdf(model)}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-3 min-h-[48px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-xs sm:text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          {exportBusy === 'pdf' ? (
-            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-          ) : (
-            <Download className="w-4 h-4 shrink-0" />
-          )}
-          <span>{tr('Download Card (PDF)', 'ओळखपत्र डाउनलोड (PDF)', 'कार्ड डाउनलोड (PDF)')}</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="copy-membership-number-btn"
-          onClick={() => void handleCopyNumber(record.membershipCode)}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-3 min-h-[48px] rounded-xl bg-[#FAF9F5] hover:bg-[#FFF033]/50 border border-slate-300 text-[#0A1B42] text-xs sm:text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Copy className="w-4 h-4 shrink-0" />
-          <span>{tr('Copy Membership Number', 'सदस्य क्रमांक कॉपी करा', 'सदस्य क्रमांक कॉपी करें')}</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="download-front-png-btn"
-          disabled={exportBusy !== null}
-          onClick={() => void handleDownloadPng(model, 'front')}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <ImageIcon className="w-4 h-4 text-[#073997] shrink-0" />
-          <span>{tr('Front Image (PNG)', 'समोरील प्रतिमा (PNG)', 'सामने की छवि (PNG)')}</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="download-back-png-btn"
-          disabled={exportBusy !== null}
-          onClick={() => void handleDownloadPng(model, 'back')}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <ImageIcon className="w-4 h-4 text-[#073997] shrink-0" />
-          <span>{tr('Back Image + QR (PNG)', 'मागील प्रतिमा + QR (PNG)', 'पिछली छवि + QR (PNG)')}</span>
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          data-testid="enlarge-qr-btn"
-          onClick={() => setEnlargedQrRecord(record)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-[#FAF9F5] hover:bg-[#FFF033]/50 border border-slate-300 text-[#0A1B42] text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <QrCode className="w-4 h-4 text-[#073997] shrink-0" />
-          <span>{tr('Enlarge QR to Scan', 'स्कॅनसाठी मोठा QR पहा', 'स्कैन हेतु बड़ा QR देखें')}</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="share-card-btn"
-          onClick={() => void handleShareCard(record)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0A1B42] text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Share2 className="w-4 h-4 text-[#073997] shrink-0" />
-          <span>{tr('Share Card', 'ओळखपत्र शेअर करा', 'कार्ड साझा करें')}</span>
-        </button>
-      </div>
-
-      {actionFeedback && (
-        <p
-          role="status"
-          aria-live="polite"
-          className={`text-xs font-semibold flex items-center gap-1.5 ${
-            actionFeedback.type === 'success' ? 'text-emerald-800' : 'text-rose-700'
-          }`}
-        >
-          {actionFeedback.type === 'success' ? (
-            <Check className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{actionFeedback.text}</span>
-        </p>
-      )}
-    </div>
-  );
+    );
+  };
 
   const renderSideSwitcher = (
     side: CardSide,
     onSelect: (side: CardSide) => void,
-    testPrefix: string
+    testPrefix: string,
+    isProtectedBack = false
   ) => (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div
         className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200"
         role="group"
@@ -860,36 +1059,49 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           data-testid={`${testPrefix}-side-front`}
           aria-pressed={side === 'front'}
           onClick={() => onSelect('front')}
-          className={`px-4 py-2 min-h-[42px] rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+          className={`px-3.5 py-2 min-h-[42px] rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
             side === 'front'
               ? 'bg-[#073997] text-white shadow-xs'
               : 'text-[#0A1B42] hover:bg-white/70'
           }`}
         >
-          {tr('Front', 'समोरील बाजू', 'सामने का भाग')}
+          {testPrefix === 'lookup'
+            ? tr('View Card Front', 'समोरील बाजू पहा', 'सामने का भाग देखें')
+            : tr('Front', 'समोरील बाजू', 'सामने का भाग')}
         </button>
         <button
           type="button"
           data-testid={`${testPrefix}-side-back`}
           aria-pressed={side === 'back'}
-          onClick={() => onSelect('back')}
-          className={`px-4 py-2 min-h-[42px] rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+          onClick={() => {
+            onSelect('back');
+            if (isProtectedBack) {
+              setShowUnlockPanel(true);
+            }
+          }}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
             side === 'back'
               ? 'bg-[#073997] text-white shadow-xs'
               : 'text-[#0A1B42] hover:bg-white/70'
           }`}
         >
-          {tr('Back', 'मागील बाजू', 'पिछला भाग')}
+          {isProtectedBack && <Lock className="w-3.5 h-3.5 shrink-0" />}
+          <span>
+            {testPrefix === 'lookup'
+              ? tr('View Card Back', 'मागील बाजू पहा', 'पिछला भाग देखें')
+              : tr('Back', 'मागील बाजू', 'पिछला भाग')}
+          </span>
         </button>
       </div>
 
-      {/* Quiet draft/saved status text outside card artwork */}
       <span
         data-testid={`${testPrefix}-state-label`}
         className="text-xs font-semibold text-slate-600"
       >
         {testPrefix === 'lookup'
-          ? tr('Saved Record · 27:17', 'जतन अभिलेख · 27:17', 'सहेजा गया अभिलेख · 27:17')
+          ? isProtectedBack
+            ? tr('Public Card View · 27:17', 'सार्वजनिक दृश्य · 27:17', 'सार्वजनिक दृश्य · 27:17')
+            : tr('Full Personal Card · 27:17', 'संपूर्ण वैयक्तिक कार्ड · 27:17', 'पूर्ण व्यक्तिगत कार्ड · 27:17')
           : recordState === 'saved'
           ? tr('Saved Card · Issued', 'जतन ओळखपत्र · जारी', 'सहेजा गया कार्ड · जारी')
           : recordState === 'saving'
@@ -988,7 +1200,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </div>
         </header>
 
-        {/* Backend Unavailability Notice (Only if backend health explicitly reports unavailable) */}
         {backendHealth && !backendHealth.available && (
           <div
             role="alert"
@@ -998,16 +1209,16 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             <div>
               <p className="font-bold">
                 {tr(
-                  'Live card issuance is currently unavailable on this server.',
-                  'या सर्व्हरवर थेट ओळखपत्र जारी सुविधा सध्या उपलब्ध नाही.',
-                  'इस सर्वर पर लाइव कार्ड जारी करना वर्तमान में उपलब्ध नहीं है।'
+                  'Service Temporarily Unavailable',
+                  'सेवा तात्पुरती अनुपलब्ध आहे',
+                  'सेवा अस्थायी रूप से अनुपलब्ध है'
                 )}
               </p>
               <p className="text-xs text-amber-900 mt-0.5">
                 {tr(
-                  'You can still preview your local draft layout below. Configure a public HTTPS origin (PUBLIC_SITE_ORIGIN) and persistent database to enable issuance.',
-                  'तुम्ही खाली मसुदा पूर्वावलोकन पाहू शकता. ओळखपत्र जारी करण्यासाठी सर्व्हरवर सार्वजनिक HTTPS पत्ता व डेटाबेस कॉन्फिगर करणे आवश्यक आहे.',
-                  'आप नीचे स्थानीय ड्राफ्ट पूर्वावलोकन देख सकते हैं। कार्ड जारी करने के लिए सर्वर पर सार्वजनिक HTTPS मूल और डेटाबेस कॉन्फ़िगर करना आवश्यक है।'
+                  'You can still preview your local draft card layout below. Live issuance will resume shortly.',
+                  'तुम्ही खाली मसुदा पूर्वावलोकन पाहू शकता. थेट ओळखपत्र जारी सुविधा लवकरच पुन्हा सुरू होईल.',
+                  'आप नीचे स्थानीय ड्राफ्ट पूर्वावलोकन देख सकते हैं। लाइव कार्ड जारी सेवा शीघ्र ही पुनः उपलब्ध होगी।'
                 )}
               </p>
             </div>
@@ -1086,9 +1297,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </h3>
                       <p className="text-sm text-slate-600 leading-relaxed">
                         {tr(
-                          'Keep your membership number safe. Scan the QR on the back of your card anytime to open this saved record.',
-                          'तुमचा सदस्य क्रमांक जपून ठेवा. ओळखपत्राच्या मागील बाजूचा QR स्कॅन करून तुम्ही कधीही हे जतन ओळखपत्र पाहू शकता.',
-                          'अपना सदस्य क्रमांक सुरक्षित रखें। कार्ड के पीछे स्थित QR कोड को स्कैन करके आप कभी भी यह सहेजा गया अभिलेख खोल सकते हैं।'
+                          'Keep your membership number safe. Scan the unique QR code on the front of your card anytime to open this saved digital membership card.',
+                          'तुमचा सदस्य क्रमांक जपून ठेवा. ओळखपत्राच्या समोरील बाजूचा अद्वितीय QR कोड स्कॅन करून तुम्ही कधीही हे जतन डिजिटल ओळखपत्र उघडू शकता.',
+                          'अपना सदस्य क्रमांक सुरक्षित रखें। कार्ड के सामने स्थित अद्वितीय QR कोड को स्कैन करके आप कभी भी यह सहेजा गया डिजिटल कार्ड खोल सकते हैं।'
                         )}
                       </p>
                     </div>
@@ -1567,15 +1778,55 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </div>
                     </fieldset>
 
-                    {/* 7. Clear Membership & Public Card Consent */}
+                    {/* 7. Clear Membership & Privacy-Protected Card Consent */}
                     <div className="rounded-xl border border-slate-200 bg-[#FAF9F5] p-4 space-y-3">
                       <p className="text-xs text-slate-700 leading-relaxed">
                         {tr(
-                          'Public card notice: Anyone who has your membership number or scans the QR code on the back can view the details shown on your card (photograph, name, membership number, locality, issue date, date of birth and address). Your mobile number is never displayed or returned publicly. This is voluntary party membership enrolment and is not an identity or voter verification document.',
-                          'सार्वजनिक ओळखपत्र सूचना: ज्या व्यक्तीकडे तुमचा सदस्य क्रमांक असेल किंवा जी व्यक्ती मागील बाजूचा QR कोड स्कॅन करेल तिला ओळखपत्रावरील तपशील (छायाचित्र, नाव, सदस्य क्रमांक, परिसर, जारी तारीख, जन्मतारीख व पत्ता) दिसतील. तुमचा मोबाईल क्रमांक कधीही सार्वजनिकरित्या दाखवला जाणार नाही. ही स्वेच्छा पक्ष सदस्य नोंदणी आहे; हा ओळख किंवा मतदार पडताळणीचा पुरावा नाही.',
-                          'सार्वजनिक कार्ड सूचना: जिसके पास आपका सदस्य क्रमांक होगा या जो पीछे का QR कोड स्कैन करेगा, वह कार्ड पर प्रदर्शित विवरण (फोटो, नाम, सदस्य क्रमांक, क्षेत्र, जारी तिथि, जन्म तिथि और पता) देख सकेगा। आपका मोबाइल नंबर कभी भी सार्वजनिक नहीं किया जाएगा। यह स्वैच्छिक पार्टी सदस्यता नामांकन है, कोई पहचान या मतदाता सत्यापन प्रमाण नहीं।'
+                          'Public card & privacy notice: Scanning the QR code on the front of your card or looking up your membership number displays only your front-of-card membership details (photograph, name, membership number, locality, and issue date). Your date of birth and residential address on the reverse remain protected and require member verification to view. Your mobile number is never displayed on the card or returned publicly. This is voluntary party membership enrolment and is not an Aadhaar, voter, or government identity verification document.',
+                          'सार्वजनिक ओळखपत्र व गोपनीयता सूचना: ओळखपत्राच्या समोरील बाजूचा QR कोड स्कॅन केल्यास किंवा सदस्य क्रमांक तपासल्यास फक्त समोरील तपशील (छायाचित्र, नाव, सदस्य क्रमांक, परिसर व जारी तारीख) दिसतात. मागील बाजूवरील जन्मतारीख व पत्ता सुरक्षित राहतात आणि सदस्य पडताळणीनंतरच दिसतात. तुमचा मोबाईल क्रमांक कधीही ओळखपत्रावर किंवा सार्वजनिकरित्या दाखवला जात नाही. ही स्वेच्छा पक्ष सदस्य नोंदणी आहे; हा आधार, मतदार किंवा शासकीय ओळख पडताळणीचा पुरावा नाही.',
+                          'सार्वजनिक कार्ड व गोपनीयता सूचना: कार्ड के सामने का QR कोड स्कैन करने या सदस्य क्रमांक जांचने पर केवल सामने के विवरण (फोटो, नाम, सदस्य क्रमांक, क्षेत्र और जारी तिथि) दिखते हैं। पीछे की जन्म तिथि और पता सुरक्षित रहते हैं और सदस्य सत्यापन के बाद ही दिखते हैं। आपका मोबाइल नंबर कभी भी कार्ड पर या सार्वजनिक रूप से नहीं दिखाया जाता। यह स्वैच्छिक पार्टी सदस्यता नामांकन है, कोई आधार, मतदाता या सरकारी पहचान सत्यापन नहीं।'
                         )}
                       </p>
+
+                      {/* Optional Google account linking (never required for voluntary registration) */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-white px-3 py-2">
+                        <div className="flex items-center gap-2 text-xs text-slate-600">
+                          <ShieldCheck className="w-4 h-4 text-[#073997] shrink-0" />
+                          <span>
+                            {googleSession
+                              ? tr(
+                                  `Linked for quick card unlock: ${googleSession.email}`,
+                                  `जलद कार्ड अनलॉकसाठी जोडले: ${googleSession.email}`,
+                                  `त्वरित कार्ड अनलॉक हेतु जुड़ा: ${googleSession.email}`
+                                )
+                              : tr(
+                                  'Optional: Link Google account to unlock your card back faster later.',
+                                  'ऐच्छिक: मागील बाजू जलद उघडण्यासाठी Google खाते जोडा.',
+                                  'वैकल्पिक: पिछला भाग जल्दी अनलॉक करने हेतु Google खाता जोड़ें।'
+                                )}
+                          </span>
+                        </div>
+                        {googleSession ? (
+                          <button
+                            type="button"
+                            onClick={() => setGoogleSession(null)}
+                            className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            {tr('Unlink', 'काढा', 'हटाएं')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={googleBusy}
+                            onClick={() => void handleLinkGoogleAccount()}
+                            className="text-xs font-bold text-[#073997] hover:text-[#0A1B42] underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                          >
+                            {googleBusy
+                              ? tr('Connecting…', 'जोडत आहे…', 'जुड़ रहा है…')
+                              : tr('Link Google (Optional)', 'Google जोडा (ऐच्छिक)', 'Google जोड़ें (वैकल्पिक)')}
+                          </button>
+                        )}
+                      </div>
 
                       <label className="flex items-start gap-3 cursor-pointer">
                         <input
@@ -1617,9 +1868,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                         />
                         <span className="text-xs sm:text-sm text-[#0A1B42] leading-snug">
                           {tr(
-                            'I consent to publish my card fields (photograph, name, locality, date of birth and address) for read-only viewing via my membership number and QR code.',
-                            'माझ्या सदस्य क्रमांकाद्वारे व QR कोडद्वारे ओळखपत्रावरील तपशील (छायाचित्र, नाव, परिसर, जन्मतारीख व पत्ता) फक्त पाहण्यासाठी उपलब्ध करण्यास माझी संमती आहे.',
-                            'मैं अपने सदस्य क्रमांक और QR कोड के माध्यम से अपने कार्ड के विवरण (फोटो, नाम, क्षेत्र, जन्म तिथि और पता) को केवल देखने हेतु उपलब्ध कराने की सहमति देता/देती हूँ।'
+                            'I consent to publish my front-of-card fields (photograph, name, membership number, locality, and issue date) for read-only viewing via my unique QR code and membership number.',
+                            'माझ्या अद्वितीय QR कोड व सदस्य क्रमांकाद्वारे ओळखपत्रावरील समोरील तपशील (छायाचित्र, नाव, सदस्य क्रमांक, परिसर व जारी तारीख) फक्त पाहण्यासाठी उपलब्ध करण्यास माझी संमती आहे.',
+                            'मैं अपने अद्वितीय QR कोड और सदस्य क्रमांक के माध्यम से कार्ड के सामने के विवरण (फोटो, नाम, सदस्य क्रमांक, क्षेत्र और जारी तिथि) को केवल देखने हेतु उपलब्ध कराने की सहमति देता/देती हूँ।'
                           )}
                         </span>
                       </label>
@@ -1698,9 +1949,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   ) : (
                     <p className="text-xs text-slate-500 leading-relaxed">
                       {tr(
-                        'Draft preview stays local on your device until you submit. Your unique membership number, issue date, and back-side QR are created only after saving.',
-                        'तुम्ही सबमिट करेपर्यंत मसुदा तुमच्या डिव्हाइसवरच राहतो. जतन केल्यानंतरच तुमचा सदस्य क्रमांक, जारी तारीख आणि मागील बाजूचा QR तयार होतो.',
-                        'सबमिट करने तक ड्राफ्ट आपके डिवाइस पर ही रहता है। सहेजने के बाद ही आपका सदस्य क्रमांक, जारी तिथि और पीछे का QR बनता है।'
+                        'Draft preview stays local on your device until you submit. Your unique membership number, issue date, and front-of-card QR are created only after saving.',
+                        'तुम्ही सबमिट करेपर्यंत मसुदा तुमच्या डिव्हाइसवरच राहतो. जतन केल्यानंतरच तुमचा सदस्य क्रमांक, जारी तारीख आणि समोरील बाजूचा अद्वितीय QR तयार होतो.',
+                        'सबमिट करने तक ड्राफ्ट आपके डिवाइस पर ही रहता है। सहेजने के बाद ही आपका सदस्य क्रमांक, जारी तिथि और सामने का अद्वितीय QR बनता है।'
                       )}
                     </p>
                   )}
@@ -1710,7 +1961,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </div>
         )}
 
-        {/* TAB 2: MY BVA MEMBERSHIP CARD (EXISTING-CARD READ-ONLY LOOKUP) */}
+        {/* TAB 2: MY BVA MEMBERSHIP CARD (SCAN QR & RETRIEVE SAVED DIGITAL CARD) */}
         {activeTab === 'lookup' && (
           <div
             id="panel-bva-lookup"
@@ -1719,19 +1970,60 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             className="max-w-3xl mx-auto space-y-6"
           >
             <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-[0_10px_32px_rgba(10,27,66,0.05)] space-y-5">
-              <div className="space-y-1">
-                <h3 className="text-lg sm:text-xl font-extrabold text-[#0A1B42] font-marathi">
-                  {tabLabels.lookup}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600">
-                  {tr(
-                    'Enter or paste your exact BVA membership number to view and download your saved card.',
-                    'तुमचे जतन केलेले ओळखपत्र पाहण्यासाठी व डाउनलोड करण्यासाठी तुमचा अचूक बविआ सदस्य क्रमांक प्रविष्ट किंवा पेस्ट करा.',
-                    'अपना सहेजा गया कार्ड देखने और डाउनलोड करने के लिए अपना सटीक बविआ सदस्य क्रमांक दर्ज या पेस्ट करें।'
-                  )}
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h3 className="text-lg sm:text-xl font-extrabold text-[#0A1B42] font-marathi">
+                    {tabLabels.lookup}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    {tr(
+                      'Scan the unique QR code on the front of a BVA card, upload a card photo/screenshot, or enter a membership number.',
+                      'बविआ ओळखपत्राच्या समोरील अद्वितीय QR कोड स्कॅन करा, ओळखपत्राचा फोटो/स्क्रीनशॉट अपलोड करा किंवा सदस्य क्रमांक प्रविष्ट करा.',
+                      'बविआ कार्ड के सामने स्थित अद्वितीय QR कोड स्कैन करें, कार्ड का फोटो/स्क्रीनशॉट अपलोड करें, या सदस्य क्रमांक दर्ज करें।'
+                    )}
+                  </p>
+                </div>
+
+                {!scannerExpanded && (
+                  <button
+                    type="button"
+                    data-testid="reopen-qr-scanner-btn"
+                    onClick={() => setScannerExpanded(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-[#073997]/10 hover:bg-[#073997]/15 text-[#073997] text-xs font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    <ScanLine className="w-4 h-4" />
+                    <span>{tr('Scan Membership QR', 'सदस्यत्व QR स्कॅन करा', 'सदस्यता QR स्कैन करें')}</span>
+                  </button>
+                )}
               </div>
 
+              {/* Integrated Front-Card QR Scanner (auto-closes smoothly once a saved card is located) */}
+              {scannerExpanded && (
+                <BvaQrScannerPanel
+                  currentLang={currentLang}
+                  prefersReducedMotion={prefersReducedMotion}
+                  onFocusManualEntry={() => {
+                    lookupInputRef.current?.focus();
+                    lookupInputRef.current?.scrollIntoView({
+                      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+                      block: 'center'
+                    });
+                  }}
+                  onCodeDetected={(code) => {
+                    setLookupInput(code);
+                    void executeLookup(code, { fromScanner: true }).then(() => {
+                      window.setTimeout(() => {
+                        lookupResultRef.current?.scrollIntoView({
+                          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+                          block: 'nearest'
+                        });
+                      }, 150);
+                    });
+                  }}
+                />
+              )}
+
+              {/* Direct Membership Number Entry */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1741,9 +2033,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
               >
                 <div className="flex-1">
                   <label htmlFor="bva-lookup-code" className="sr-only">
-                    {tr('Membership Number', 'सदस्य क्रमांक', 'सदस्य क्रमांक')}
+                    {tr('Enter Membership Number', 'सदस्य क्रमांक प्रविष्ट करा', 'सदस्य क्रमांक दर्ज करें')}
                   </label>
                   <input
+                    ref={lookupInputRef}
                     id="bva-lookup-code"
                     data-testid="membership-lookup-input"
                     type="text"
@@ -1766,28 +2059,17 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   ) : (
                     <Search className="w-4 h-4" />
                   )}
-                  <span>{tr('View My Card', 'माझे ओळखपत्र पहा', 'मेरा कार्ड देखें')}</span>
+                  <span>
+                    {tr(
+                      'View Saved Membership Card',
+                      'जतन सदस्य ओळखपत्र पहा',
+                      'सहेजा गया सदस्य कार्ड देखें'
+                    )}
+                  </span>
                 </button>
               </form>
 
-              {/* Integrated Live Camera + Card Image QR Scanner Infrastructure */}
-              <BvaQrScannerPanel
-                currentLang={currentLang}
-                prefersReducedMotion={prefersReducedMotion}
-                onCodeDetected={(code) => {
-                  setLookupInput(code);
-                  void executeLookup(code).then(() => {
-                    window.setTimeout(() => {
-                      lookupResultRef.current?.scrollIntoView({
-                        behavior: prefersReducedMotion ? 'auto' : 'smooth',
-                        block: 'nearest'
-                      });
-                    }, 160);
-                  });
-                }}
-              />
-
-              {/* Concise Polite Status Area (4 explicit states) */}
+              {/* Concise Polite Status Area */}
               <div
                 role="status"
                 aria-live="polite"
@@ -1800,67 +2082,217 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                     <span>
                       {tr(
-                        'Finding your card…',
-                        'तुमचे ओळखपत्र शोधत आहे…',
-                        'आपका कार्ड खोजा जा रहा है…'
+                        'Locating saved membership record…',
+                        'जतन सदस्यत्व नोंद शोधत आहे…',
+                        'सहेजा गया सदस्य अभिलेख खोजा जा रहा है…'
                       )}
                     </span>
                   </p>
                 )}
                 {lookupStatus === 'found' && (
-                  <p className="text-sm font-semibold text-emerald-800 flex items-center gap-2">
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span>
-                      {tr(
-                        'Card record found.',
-                        'ओळखपत्र अभिलेख सापडला.',
-                        'कार्ड अभिलेख मिल गया।'
-                      )}
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start gap-2.5 text-emerald-900">
+                      <Check className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+                      <div>
+                        <p className="text-sm font-extrabold">
+                          {tr(
+                            'Membership Card Found',
+                            'सदस्य ओळखपत्र सापडले',
+                            'सदस्य पहचान पत्र मिल गया'
+                          )}
+                        </p>
+                        <p className="text-xs text-emerald-800">
+                          {tr(
+                            'The membership record has been located successfully.',
+                            'सदस्यत्व अभिलेख यशस्वीरित्या सापडला आहे.',
+                            'सदस्यता अभिलेख सफलतापूर्वक मिल गया है।'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-emerald-200 text-[11px] font-bold text-emerald-900">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>
+                        {tr(
+                          'Active Voluntary Membership Record',
+                          'सक्रिय स्वेच्छा सदस्यत्व नोंद',
+                          'सक्रिय स्वैच्छिक सदस्यता अभिलेख'
+                        )}
+                      </span>
                     </span>
-                  </p>
+                  </div>
                 )}
                 {lookupStatus === 'not-found' && (
-                  <p className="text-sm font-semibold text-rose-700 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {tr(
-                        'No card found for this number. Please check and try again.',
-                        'या क्रमांकासाठी कोणतेही ओळखपत्र सापडले नाही. कृपया तपासून पुन्हा प्रयत्न करा.',
-                        'इस क्रमांक के लिए कोई कार्ड नहीं मिला। कृपया जांच कर पुनः प्रयास करें।'
-                      )}
-                    </span>
-                  </p>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-800 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-extrabold">
+                        {tr('Membership Not Found', 'सदस्यत्व नोंद सापडली नाही', 'सदस्यता अभिलेख नहीं मिला')}
+                      </p>
+                      <p className="text-xs text-rose-700">
+                        {tr(
+                          'No membership record matches this code.',
+                          'या क्रमांकाशी जुळणारी कोणतीही सदस्यत्व नोंद सापडली नाही.',
+                          'इस कोड से मेल खाने वाला कोई सदस्यता अभिलेख नहीं मिला।'
+                        )}
+                      </p>
+                    </div>
+                  </div>
                 )}
                 {lookupStatus === 'error' && (
-                  <p className="text-sm font-semibold text-amber-800 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {tr(
-                        'We could not retrieve the card right now. Please try again.',
-                        'सध्या ओळखपत्र मिळवता आले नाही. कृपया पुन्हा प्रयत्न करा.',
-                        'अभी कार्ड प्राप्त नहीं हो सका। कृपया पुनः प्रयास करें।'
-                      )}
-                    </span>
-                  </p>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-extrabold">
+                        {tr(
+                          'Service Temporarily Unavailable',
+                          'सेवा तात्पुरती अनुपलब्ध आहे',
+                          'सेवा अस्थायी रूप से अनुपलब्ध है'
+                        )}
+                      </p>
+                      <p className="text-xs text-amber-800">
+                        {tr(
+                          'We could not retrieve the membership record right now. Please try again in a moment.',
+                          'सध्या सदस्यत्व नोंद मिळवता आली नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',
+                          'अभी सदस्यता अभिलेख प्राप्त नहीं हो सका। कृपया थोड़ी देर बाद पुनः प्रयास करें।'
+                        )}
+                      </p>
+                    </div>
+                  </div>
                 )}
               </div>
 
-              {/* Retrieved Read-Only Card + Download/Share Controls */}
+              {/* Retrieved Digital Membership Card + Protected Personal Unlock + Actions */}
               {lookupStatus === 'found' && lookupRecord && lookupCardModel && (
-                <div
+                <motion.div
                   ref={lookupResultRef}
                   data-testid="membership-lookup-result"
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
                   className="pt-4 border-t border-slate-200 space-y-5"
                 >
-                  {renderSideSwitcher(lookupSide, setLookupSide, 'lookup')}
+                  {renderSideSwitcher(
+                    lookupSide,
+                    setLookupSide,
+                    'lookup',
+                    !lookupCardModel.hasPersonalAccess
+                  )}
 
-                  <div className="max-w-[540px] mx-auto">
+                  <div className="max-w-[560px] mx-auto">
                     <MembershipCardPreview
                       model={lookupCardModel}
                       activeSide={lookupSide}
                       prefersReducedMotion={prefersReducedMotion}
+                      issuanceSweepKey={lookupSweepKey}
                     />
                   </div>
+
+                  {/* Protected Member Access Unlock Panel (shown when public scan requests Back/PDF) */}
+                  {!lookupCardModel.hasPersonalAccess && (
+                    <div
+                      ref={unlockPanelRef}
+                      data-testid="personal-unlock-panel"
+                      className="rounded-xl border border-[#073997]/20 bg-[#FAF9F5] p-4 sm:p-5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Lock className="w-4 h-4 text-[#073997] shrink-0" />
+                          <p className="text-xs sm:text-sm font-extrabold text-[#0A1B42]">
+                            {tr(
+                              'Unlock Full Personal Card (Back Side & 2-Page PDF)',
+                              'संपूर्ण वैयक्तिक कार्ड अनलॉक करा (मागील बाजू व २-पानी PDF)',
+                              'पूर्ण व्यक्तिगत कार्ड अनलॉक करें (पिछला भाग व 2-पृष्ठ PDF)'
+                            )}
+                          </p>
+                        </div>
+                        {!showUnlockPanel && (
+                          <button
+                            type="button"
+                            data-testid="open-personal-unlock-btn"
+                            onClick={() => setShowUnlockPanel(true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#073997] text-white text-xs font-bold cursor-pointer"
+                          >
+                            <Unlock className="w-3.5 h-3.5" />
+                            <span>{tr('Verify Member Access', 'सदस्य पडताळणी करा', 'सदस्य सत्यापन करें')}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {tr(
+                          'Public QR scans display only front-of-card details to protect member privacy. Enter your registered 10-digit mobile number to view your date of birth, residential address, and download the full 2-page PDF.',
+                          'सदस्य गोपनीयतेसाठी सार्वजनिक QR स्कॅनवर फक्त समोरील तपशील दिसतात. जन्मतारीख, पत्ता पाहण्यासाठी व संपूर्ण २-पानी PDF डाउनलोडसाठी तुमचा नोंदणीकृत १०-अंकी मोबाईल क्रमांक प्रविष्ट करा.',
+                          'सदस्य गोपनीयता के लिए सार्वजनिक QR स्कैन पर केवल सामने के विवरण दिखते हैं। जन्म तिथि, पता देखने और पूर्ण 2-पृष्ठ PDF डाउनलोड करने के लिए अपना पंजीकृत 10-अंकीय मोबाइल नंबर दर्ज करें।'
+                        )}
+                      </p>
+
+                      {showUnlockPanel && (
+                        <div className="space-y-3 pt-1">
+                          <form
+                            onSubmit={(e) => void handleUnlockWithMobile(e)}
+                            className="flex flex-col sm:flex-row gap-2.5"
+                          >
+                            <input
+                              type="tel"
+                              inputMode="numeric"
+                              data-testid="unlock-mobile-input"
+                              value={unlockMobileInput}
+                              onChange={(e) => setUnlockMobileInput(e.target.value)}
+                              placeholder={tr(
+                                'Registered 10-digit mobile number',
+                                'नोंदणीकृत १०-अंकी मोबाईल क्रमांक',
+                                'पंजीकृत 10-अंकीय मोबाइल नंबर'
+                              )}
+                              className="flex-1 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                            />
+                            <button
+                              type="submit"
+                              data-testid="unlock-personal-submit-btn"
+                              disabled={unlockBusy}
+                              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              {unlockBusy ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Unlock className="w-4 h-4" />
+                              )}
+                              <span>{tr('Unlock Full Card', 'संपूर्ण कार्ड उघडा', 'पूर्ण कार्ड खोलें')}</span>
+                            </button>
+                          </form>
+
+                          {lookupRecord.hasLinkedGoogleAccount && (
+                            <button
+                              type="button"
+                              disabled={unlockBusy}
+                              onClick={() => void handleUnlockWithGoogle()}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#073997] hover:text-[#0A1B42] underline underline-offset-4 cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>
+                                {tr(
+                                  'Or verify with linked Google account',
+                                  'किंवा जोडलेल्या Google खात्याने पडताळणी करा',
+                                  'या जुड़े Google खाते से सत्यापन करें'
+                                )}
+                              </span>
+                            </button>
+                          )}
+
+                          {unlockError && (
+                            <p
+                              role="alert"
+                              data-testid="unlock-personal-error"
+                              className="text-xs font-semibold text-rose-700 flex items-center gap-1.5"
+                            >
+                              <AlertCircle className="w-4 h-4 shrink-0" />
+                              <span>{unlockError}</span>
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {renderDownloadAndShareControls(
                     lookupRecord,
@@ -1868,7 +2300,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                     lookupDisplayLang,
                     setLookupDisplayLang
                   )}
-                </div>
+                </motion.div>
               )}
             </div>
           </div>

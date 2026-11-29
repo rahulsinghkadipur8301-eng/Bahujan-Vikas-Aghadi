@@ -73,16 +73,44 @@ export interface MembershipDraftInput {
   consentPublicCard: boolean;
 }
 
+export type MembershipRecordStatus = 'active';
+
+/**
+ * Deliberately public fields returned by unrestricted QR scans or membership-number lookup.
+ * NEVER includes dateOfBirth, residential address, mobile number, Aadhaar, or internal IDs.
+ */
 export interface PublicMembershipCardRecord {
   membershipCode: string;
   fullName: string;
   locality: string;
-  dateOfBirth: string;
-  address: string;
   cardLanguage: CardLanguage;
   photoDataUrl: string;
   issuedAt: string;
   qrUrl: string;
+  recordStatus: MembershipRecordStatus;
+  accessLevel: 'public';
+  hasLinkedGoogleAccount?: boolean;
+}
+
+/**
+ * Protected personal card record returned ONLY immediately upon issuance or after
+ * server-verified member access (registered mobile verification or linked Google sign-in).
+ */
+export interface PersonalMembershipCardRecord
+  extends Omit<PublicMembershipCardRecord, 'accessLevel'> {
+  accessLevel: 'personal';
+  dateOfBirth: string;
+  address: string;
+}
+
+export type SavedMembershipCardRecord =
+  | PublicMembershipCardRecord
+  | PersonalMembershipCardRecord;
+
+export function isPersonalMembershipRecord(
+  record: SavedMembershipCardRecord | null | undefined
+): record is PersonalMembershipCardRecord {
+  return Boolean(record && record.accessLevel === 'personal');
 }
 
 export interface MembershipCardLabels {
@@ -99,10 +127,14 @@ export interface MembershipCardLabels {
   tagline: string;
   regionLine: string;
   appaLine: string;
+  protectedReverseTitle: string;
+  protectedReverseNote: string;
 }
 
 export interface MembershipCardModel {
   isIssued: boolean;
+  hasPersonalAccess: boolean;
+  recordStatus: 'draft' | MembershipRecordStatus;
   cardLanguage: CardLanguage;
   labels: MembershipCardLabels;
   fullName: string;
@@ -143,7 +175,10 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       address: 'Address',
       tagline: PARTY_TAGLINE_MR,
       regionLine: REGION_LINE_EN,
-      appaLine: APPA_REVERSE_LINE_MR
+      appaLine: APPA_REVERSE_LINE_MR,
+      protectedReverseTitle: 'Personal Reverse Details Protected',
+      protectedReverseNote:
+        'Date of birth and residential address are hidden on public QR scans. Verify member access below to view the full card back.'
     };
   }
   if (lang === 'hi') {
@@ -160,7 +195,10 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       address: 'पता',
       tagline: PARTY_TAGLINE_MR,
       regionLine: REGION_LINE_MR,
-      appaLine: APPA_REVERSE_LINE_MR
+      appaLine: APPA_REVERSE_LINE_MR,
+      protectedReverseTitle: 'निजी विवरण सुरक्षित हैं',
+      protectedReverseNote:
+        'सार्वजनिक QR स्कैन पर जन्म तिथि और पता छिपा रहता है। पिछला भाग देखने के लिए नीचे सदस्य सत्यापन पूरा करें।'
     };
   }
   return {
@@ -176,7 +214,10 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
     address: 'पत्ता',
     tagline: PARTY_TAGLINE_MR,
     regionLine: REGION_LINE_MR,
-    appaLine: APPA_REVERSE_LINE_MR
+    appaLine: APPA_REVERSE_LINE_MR,
+    protectedReverseTitle: 'वैयक्तिक तपशील सुरक्षित आहेत',
+    protectedReverseNote:
+      'सार्वजनिक QR स्कॅनवर जन्मतारीख व पत्ता दाखवला जात नाही. संपूर्ण मागील बाजू पाहण्यासाठी खाली सदस्य पडताळणी करा.'
   };
 }
 
@@ -515,15 +556,18 @@ export function validateMembershipDraft(
  */
 export function buildMembershipCardModel(params: {
   draft?: Partial<MembershipDraftInput>;
-  savedRecord?: PublicMembershipCardRecord | null;
+  savedRecord?: SavedMembershipCardRecord | null;
   displayLanguage: CardLanguage;
 }): MembershipCardModel {
   const { draft, savedRecord, displayLanguage } = params;
   const labels = getCardLabels(displayLanguage);
 
   if (savedRecord) {
+    const personal = isPersonalMembershipRecord(savedRecord);
     return {
       isIssued: true,
+      hasPersonalAccess: personal,
+      recordStatus: savedRecord.recordStatus || 'active',
       cardLanguage: displayLanguage,
       labels,
       fullName: savedRecord.fullName,
@@ -532,8 +576,10 @@ export function buildMembershipCardModel(params: {
       issueDateFormatted: formatCardDate(savedRecord.issuedAt, displayLanguage, {
         isServerTimestamp: true
       }),
-      dateOfBirthFormatted: formatCardDate(savedRecord.dateOfBirth, displayLanguage),
-      address: savedRecord.address,
+      dateOfBirthFormatted: personal
+        ? formatCardDate(savedRecord.dateOfBirth, displayLanguage)
+        : '',
+      address: personal ? savedRecord.address : '',
       photoDataUrl: savedRecord.photoDataUrl,
       qrUrl: savedRecord.qrUrl
     };
@@ -541,6 +587,8 @@ export function buildMembershipCardModel(params: {
 
   return {
     isIssued: false,
+    hasPersonalAccess: true,
+    recordStatus: 'draft',
     cardLanguage: displayLanguage,
     labels,
     fullName: sanitizeCardText(draft?.fullName || ''),

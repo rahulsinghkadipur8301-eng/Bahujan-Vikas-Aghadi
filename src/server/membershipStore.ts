@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
-  CROCKFORD_ALPHABET,
   CardLanguage,
   MembershipDraftInput,
+  PersonalMembershipCardRecord,
   PublicMembershipCardRecord,
   buildPublicMembershipQrUrl,
   isValidMembershipCode,
@@ -13,194 +13,183 @@ import {
   normalizeMobileDigits,
   sanitizeCardText,
   validateMembershipDraft
-} from '../utils/membershipRules';
-import { validateAndSanitizePhotoDataUrl } from './photoSanitizer';
+} from '../utils/membershipRules.ts';
+import { validateAndSanitizePhotoDataUrl } from './photoSanitizer.ts';
+import {
+  CreateMembershipResult,
+  MembershipRepository,
+  PHOTO_OBJECT_KEY_REGEX,
+  PersonalUnlockResult,
+  PublicLookupResult,
+  SlidingWindowRateLimiter,
+  StoredPhotoPayload,
+  buildPhotoRouteUrl,
+  generateCryptographicMembershipCode,
+  hashClientIp,
+  hashMobileNumber,
+  signPersonalAccessToken,
+  verifyMobileNumberHash,
+  verifyPersonalAccessToken
+} from './membershipSecurity.ts';
 
-interface MembershipRow {
+export {
+  generateCryptographicMembershipCode,
+  SlidingWindowRateLimiter
+};
+
+interface StoredMembershipRow {
   membership_code: string;
+  idempotency_key: string;
   full_name: string;
-  locality: string;
+  mobile_number_hash: string;
+  mobile_last4: string;
   date_of_birth: string;
+  locality: string;
   address: string;
-  card_language: CardLanguage;
-  photo_data_url: string;
+  card_language: string;
+  photo_object_key: string;
+  record_status: string;
+  owner_firebase_uid: string | null;
   issued_at: string;
 }
 
-export interface CreateMembershipResult {
-  ok: true;
-  created: boolean;
-  record: PublicMembershipCardRecord;
+function normalizeLang(raw: string): CardLanguage {
+  return raw === 'en' || raw === 'hi' ? raw : 'mr';
 }
 
-export interface MembershipStoreError {
-  ok: false;
-  status: number;
-  code: string;
-  message: string;
-  fieldErrors?: Record<string, string>;
-}
-
-/**
- * Generates a cryptographically secure, nonsequential Crockford Base32 membership code:
- * BVA-XXXXX-XXXXX-XXXXX-XXXXX (20 random Base32 characters = 100 bits of entropy).
- */
-export function generateCryptographicMembershipCode(): string {
-  const bytes = crypto.randomBytes(20);
-  let chars = '';
-  for (let i = 0; i < 20; i++) {
-    // 256 is an exact multiple of 32 (8 * 32 = 256) so modulo 32 has zero bias
-    chars += CROCKFORD_ALPHABET[bytes[i] & 31];
-  }
-  return `BVA-${chars.slice(0, 5)}-${chars.slice(5, 10)}-${chars.slice(10, 15)}-${chars.slice(15, 20)}`;
-}
-
-/**
- * Strict server-side response whitelist: ONLY the consented public card fields leave the server.
- * Internal mobile_number, idempotency_key, id, and IP hashes are NEVER returned.
- */
-function toPublicCardRecord(
-  row: MembershipRow,
+function toPublicRecord(
+  row: Pick<
+    StoredMembershipRow,
+    | 'membership_code'
+    | 'full_name'
+    | 'locality'
+    | 'card_language'
+    | 'photo_object_key'
+    | 'issued_at'
+    | 'owner_firebase_uid'
+  >,
   publicOrigin: string
 ): PublicMembershipCardRecord {
   return {
     membershipCode: row.membership_code,
     fullName: row.full_name,
     locality: row.locality,
-    dateOfBirth: row.date_of_birth,
-    address: row.address,
-    cardLanguage: row.card_language,
-    photoDataUrl: row.photo_data_url,
+    cardLanguage: normalizeLang(row.card_language),
+    photoDataUrl: buildPhotoRouteUrl(row.photo_object_key),
     issuedAt: row.issued_at,
-    qrUrl: buildPublicMembershipQrUrl(publicOrigin, row.membership_code)
+    qrUrl: buildPublicMembershipQrUrl(publicOrigin, row.membership_code),
+    recordStatus: 'active',
+    accessLevel: 'public',
+    hasLinkedGoogleAccount: Boolean(row.owner_firebase_uid)
   };
 }
 
-export class SlidingWindowRateLimiter {
-  private readonly hits = new Map<string, number[]>();
-  private readonly maxRequests: number;
-  private readonly windowMs: number;
-
-  constructor(maxRequests: number, windowMs: number) {
-    this.maxRequests = maxRequests;
-    this.windowMs = windowMs;
-  }
-
-  check(key: string, now = Date.now()): { allowed: boolean; retryAfterSec: number } {
-    const cutoff = now - this.windowMs;
-    const prev = (this.hits.get(key) || []).filter((ts) => ts > cutoff);
-    if (prev.length >= this.maxRequests) {
-      const oldest = prev[0];
-      const retryAfterSec = Math.max(1, Math.ceil((oldest + this.windowMs - now) / 1000));
-      this.hits.set(key, prev);
-      return { allowed: false, retryAfterSec };
-    }
-    prev.push(now);
-    this.hits.set(key, prev);
-    // Prevent unbounded growth on long-running processes
-    if (this.hits.size > 4000) {
-      for (const [k, list] of this.hits.entries()) {
-        if (list.every((ts) => ts <= cutoff)) {
-          this.hits.delete(k);
-        }
-      }
-    }
-    return { allowed: true, retryAfterSec: 0 };
-  }
+function toPersonalRecord(
+  row: StoredMembershipRow,
+  publicOrigin: string
+): PersonalMembershipCardRecord {
+  return {
+    membershipCode: row.membership_code,
+    fullName: row.full_name,
+    locality: row.locality,
+    dateOfBirth: row.date_of_birth,
+    address: row.address,
+    cardLanguage: normalizeLang(row.card_language),
+    photoDataUrl: buildPhotoRouteUrl(row.photo_object_key),
+    issuedAt: row.issued_at,
+    qrUrl: buildPublicMembershipQrUrl(publicOrigin, row.membership_code),
+    recordStatus: 'active',
+    accessLevel: 'personal',
+    hasLinkedGoogleAccount: Boolean(row.owner_firebase_uid)
+  };
 }
 
-export class MembershipStore {
+/**
+ * Local SQLite implementation matching the exact same MembershipRepository contract
+ * and public/personal security boundaries as PostgresMembershipStore.
+ * Used for offline unit tests and local fallback when Cloud SQL env vars are absent.
+ */
+export class MembershipStore implements MembershipRepository {
   private readonly db: Database.Database;
-  private readonly ipHashSalt: string;
   private readonly codeGenerator: () => string;
 
-  constructor(options: {
-    dbPath: string;
-    migrationSqlPath?: string;
-    ipHashSalt?: string;
-    codeGenerator?: () => string;
-  }) {
+  constructor(options: { dbPath: string; codeGenerator?: () => string }) {
     if (options.dbPath !== ':memory:') {
-      const dir = path.dirname(options.dbPath);
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(path.dirname(options.dbPath), { recursive: true });
     }
     this.db = new Database(options.dbPath);
     this.db.pragma('journal_mode = WAL');
+    this.db.pragma('synchronous = FULL');
     this.db.pragma('foreign_keys = ON');
-    this.ipHashSalt =
-      options.ipHashSalt || crypto.randomBytes(16).toString('hex');
     this.codeGenerator = options.codeGenerator || generateCryptographicMembershipCode;
-
-    const migrationPath =
-      options.migrationSqlPath ||
-      path.resolve(process.cwd(), 'db', 'migrations', '001_create_bva_memberships.sql');
-    const sql = fs.readFileSync(migrationPath, 'utf8');
-    this.db.exec(sql);
+    this.initializeSchema();
   }
 
-  close(): void {
-    this.db.close();
+  private initializeSchema(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS bva_member_photos_v3 (
+        object_key TEXT PRIMARY KEY,
+        mime_type TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        data_base64 TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS bva_memberships_v3 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        membership_code TEXT NOT NULL UNIQUE,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        full_name TEXT NOT NULL,
+        mobile_number_hash TEXT NOT NULL,
+        mobile_last4 TEXT NOT NULL,
+        date_of_birth TEXT NOT NULL,
+        locality TEXT NOT NULL,
+        address TEXT NOT NULL,
+        card_language TEXT NOT NULL DEFAULT 'mr',
+        photo_object_key TEXT NOT NULL REFERENCES bva_member_photos_v3(object_key),
+        record_status TEXT NOT NULL DEFAULT 'active',
+        consent_voluntary INTEGER NOT NULL CHECK (consent_voluntary = 1),
+        consent_public_card INTEGER NOT NULL CHECK (consent_public_card = 1),
+        owner_firebase_uid TEXT,
+        created_ip_hash TEXT,
+        issued_at TEXT NOT NULL
+      );
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_bva_v3_code ON bva_memberships_v3(membership_code);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_bva_v3_idem ON bva_memberships_v3(idempotency_key);
+      CREATE INDEX IF NOT EXISTS idx_bva_v3_owner_uid ON bva_memberships_v3(owner_firebase_uid);
+    `);
   }
 
-  private hashIp(ip: string | undefined): string | null {
-    if (!ip) return null;
-    return crypto
-      .createHmac('sha256', this.ipHashSalt)
-      .update(ip)
-      .digest('hex')
-      .slice(0, 24);
-  }
-
-  createMembership(params: {
+  public async createMembership(params: {
     input: MembershipDraftInput;
     idempotencyKey: string;
     publicOrigin: string;
     clientIp?: string;
-  }): CreateMembershipResult | MembershipStoreError {
-    const cleanKey = (params.idempotencyKey || '').trim();
-    if (!cleanKey || cleanKey.length < 12 || cleanKey.length > 128) {
+    ownerFirebaseUid?: string | null;
+  }): Promise<CreateMembershipResult> {
+    const cleanIdempotency = (params.idempotencyKey || '').trim();
+    if (cleanIdempotency.length < 8 || cleanIdempotency.length > 128) {
       return {
         ok: false,
         status: 400,
         code: 'INVALID_IDEMPOTENCY_KEY',
-        message: 'A valid Idempotency-Key header is required.'
+        message: 'A valid Idempotency-Key header is required to issue a membership card.'
       };
     }
 
-    // Fast path: return existing record if this idempotency key was already saved
-    const selectByKey = this.db.prepare<[string], MembershipRow>(
-      `SELECT membership_code, full_name, locality, date_of_birth, address, card_language, photo_data_url, issued_at
-       FROM bva_memberships
-       WHERE idempotency_key = ?`
-    );
-    const existing = selectByKey.get(cleanKey);
-    if (existing) {
-      return {
-        ok: true,
-        created: false,
-        record: toPublicCardRecord(existing, params.publicOrigin)
-      };
-    }
-
-    // Validate fields strictly on the server
-    const uiLang: CardLanguage =
-      params.input.cardLanguage === 'mr' ||
-      params.input.cardLanguage === 'hi' ||
-      params.input.cardLanguage === 'en'
-        ? params.input.cardLanguage
-        : 'en';
-    const validation = validateMembershipDraft(params.input, uiLang);
+    const validation = validateMembershipDraft(params.input, params.input.cardLanguage || 'en');
     if (!validation.valid) {
       return {
         ok: false,
         status: 400,
         code: 'VALIDATION_ERROR',
-        message: 'Please review the highlighted membership fields.',
+        message: 'Please review the highlighted membership fields and try again.',
         fieldErrors: validation.errors
       };
     }
 
-    // Validate binary image magic bytes + strip EXIF / ancillary metadata
     const sanitizedPhoto = validateAndSanitizePhotoDataUrl(params.input.photoDataUrl);
     if (!sanitizedPhoto.ok) {
       return {
@@ -212,132 +201,346 @@ export class MembershipStore {
       };
     }
 
-    const fullName = sanitizeCardText(params.input.fullName);
-    const mobileNumber = normalizeMobileDigits(params.input.mobileNumber);
-    const dateOfBirth = params.input.dateOfBirth.trim();
-    const locality = sanitizeCardText(params.input.locality);
-    const address = sanitizeCardText(params.input.address);
-    const issuedAt = new Date().toISOString();
-    const ipHash = this.hashIp(params.clientIp);
+    const cleanFullName = sanitizeCardText(params.input.fullName);
+    const cleanMobile = normalizeMobileDigits(params.input.mobileNumber);
+    const mobileHash = hashMobileNumber(cleanMobile);
+    const mobileLast4 = cleanMobile.slice(-4);
+    const cleanDob = params.input.dateOfBirth.trim();
+    const cleanLocality = sanitizeCardText(params.input.locality);
+    const cleanAddress = sanitizeCardText(params.input.address);
+    const cleanLang = normalizeLang(params.input.cardLanguage);
+    const ipHash = hashClientIp(params.clientIp);
 
-    const insertStmt = this.db.prepare(
-      `INSERT INTO bva_memberships (
-         membership_code,
-         idempotency_key,
-         full_name,
-         mobile_number,
-         date_of_birth,
-         locality,
-         address,
-         card_language,
-         photo_data_url,
-         consent_voluntary,
-         consent_public_card,
-         issued_at,
-         created_ip_hash
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)`
+    const commaIndex = sanitizedPhoto.dataUrl.indexOf(',');
+    const photoBase64 = commaIndex >= 0 ? sanitizedPhoto.dataUrl.slice(commaIndex + 1) : '';
+    const photoSha256 = crypto
+      .createHash('sha256')
+      .update(Buffer.from(photoBase64, 'base64'))
+      .digest('hex');
+
+    const findByIdemStmt = this.db.prepare<[string], StoredMembershipRow>(
+      `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
+              date_of_birth, locality, address, card_language, photo_object_key,
+              record_status, owner_firebase_uid, issued_at
+       FROM bva_memberships_v3
+       WHERE idempotency_key = ?
+       LIMIT 1`
     );
 
-    const atomicCreate = this.db.transaction((): CreateMembershipResult => {
-      // Re-check inside transaction for concurrency safety
-      const raced = selectByKey.get(cleanKey);
-      if (raced) {
+    const insertPhotoStmt = this.db.prepare(
+      `INSERT INTO bva_member_photos_v3 (object_key, mime_type, byte_size, sha256, data_base64, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+
+    const insertMemberStmt = this.db.prepare(
+      `INSERT INTO bva_memberships_v3 (
+        membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
+        date_of_birth, locality, address, card_language, photo_object_key,
+        record_status, consent_voluntary, consent_public_card, owner_firebase_uid,
+        created_ip_hash, issued_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
+    );
+
+    const runTx = this.db.transaction((): CreateMembershipResult => {
+      const existing = findByIdemStmt.get(cleanIdempotency);
+      if (existing) {
+        const record = toPersonalRecord(existing, params.publicOrigin);
         return {
           ok: true,
           created: false,
-          record: toPublicCardRecord(raced, params.publicOrigin)
+          record,
+          personalAccessToken: signPersonalAccessToken(record.membershipCode)
         };
       }
 
-      const MAX_COLLISION_RETRIES = 6;
-      for (let attempt = 0; attempt < MAX_COLLISION_RETRIES; attempt++) {
+      const issuedAt = new Date().toISOString();
+      const photoObjectKey = crypto.randomUUID();
+      insertPhotoStmt.run(
+        photoObjectKey,
+        sanitizedPhoto.mimeType,
+        sanitizedPhoto.byteLength,
+        photoSha256,
+        photoBase64,
+        issuedAt
+      );
+
+      for (let attempt = 0; attempt < 6; attempt++) {
         const candidateCode = this.codeGenerator();
         try {
-          insertStmt.run(
+          insertMemberStmt.run(
             candidateCode,
-            cleanKey,
-            fullName,
-            mobileNumber,
-            dateOfBirth,
-            locality,
-            address,
-            uiLang,
-            sanitizedPhoto.dataUrl,
-            issuedAt,
-            ipHash
+            cleanIdempotency,
+            cleanFullName,
+            mobileHash,
+            mobileLast4,
+            cleanDob,
+            cleanLocality,
+            cleanAddress,
+            cleanLang,
+            photoObjectKey,
+            params.ownerFirebaseUid || null,
+            ipHash,
+            issuedAt
           );
+
+          const record: PersonalMembershipCardRecord = {
+            membershipCode: candidateCode,
+            fullName: cleanFullName,
+            locality: cleanLocality,
+            dateOfBirth: cleanDob,
+            address: cleanAddress,
+            cardLanguage: cleanLang,
+            photoDataUrl: buildPhotoRouteUrl(photoObjectKey),
+            issuedAt,
+            qrUrl: buildPublicMembershipQrUrl(params.publicOrigin, candidateCode),
+            recordStatus: 'active',
+            accessLevel: 'personal',
+            hasLinkedGoogleAccount: Boolean(params.ownerFirebaseUid)
+          };
+
           return {
             ok: true,
             created: true,
-            record: toPublicCardRecord(
-              {
-                membership_code: candidateCode,
-                full_name: fullName,
-                locality,
-                date_of_birth: dateOfBirth,
-                address,
-                card_language: uiLang,
-                photo_data_url: sanitizedPhoto.dataUrl,
-                issued_at: issuedAt
-              },
-              params.publicOrigin
-            )
+            record,
+            personalAccessToken: signPersonalAccessToken(candidateCode)
           };
         } catch (err) {
           const msg = err instanceof Error ? err.message : '';
-          if (msg.includes('UNIQUE constraint failed: bva_memberships.idempotency_key')) {
-            const winner = selectByKey.get(cleanKey);
-            if (winner) {
+          if (msg.includes('UNIQUE constraint failed') && msg.includes('membership_code')) {
+            continue;
+          }
+          if (msg.includes('UNIQUE constraint failed') && msg.includes('idempotency_key')) {
+            const raced = findByIdemStmt.get(cleanIdempotency);
+            if (raced) {
+              const record = toPersonalRecord(raced, params.publicOrigin);
               return {
                 ok: true,
                 created: false,
-                record: toPublicCardRecord(winner, params.publicOrigin)
+                record,
+                personalAccessToken: signPersonalAccessToken(record.membershipCode)
               };
             }
-          }
-          if (msg.includes('UNIQUE constraint failed: bva_memberships.membership_code')) {
-            continue; // Safe collision retry
           }
           throw err;
         }
       }
-      throw new Error('Could not allocate a unique membership code after retries.');
-    });
 
-    try {
-      return atomicCreate();
-    } catch {
       return {
         ok: false,
         status: 500,
-        code: 'PERSISTENCE_ERROR',
-        message: 'Could not save the membership record right now. Please try again.'
+        code: 'CODE_GENERATION_FAILED',
+        message: 'Unable to issue a unique membership number right now. Please try again.'
       };
-    }
+    });
+
+    return runTx();
   }
 
-  getPublicMembershipByCode(
+  public async getPublicMembershipByCode(
     rawCode: string,
     publicOrigin: string
-  ): { found: true; record: PublicMembershipCardRecord } | { found: false; invalidFormat?: boolean } {
+  ): Promise<PublicLookupResult> {
     const normalized = normalizeMembershipCode(rawCode);
     if (!isValidMembershipCode(normalized)) {
-      return { found: false, invalidFormat: true };
+      return { found: false, reason: 'invalid-format' };
     }
+
     const row = this.db
-      .prepare<[string], MembershipRow>(
-        `SELECT membership_code, full_name, locality, date_of_birth, address, card_language, photo_data_url, issued_at
-         FROM bva_memberships
-         WHERE membership_code = ?`
+      .prepare<
+        [string],
+        Pick<
+          StoredMembershipRow,
+          | 'membership_code'
+          | 'full_name'
+          | 'locality'
+          | 'card_language'
+          | 'photo_object_key'
+          | 'issued_at'
+          | 'owner_firebase_uid'
+        >
+      >(
+        `SELECT membership_code, full_name, locality, card_language,
+                photo_object_key, issued_at, owner_firebase_uid
+         FROM bva_memberships_v3
+         WHERE membership_code = ? AND record_status = 'active'
+         LIMIT 1`
       )
       .get(normalized);
 
     if (!row) {
-      return { found: false };
+      return { found: false, reason: 'not-found' };
     }
+
     return {
       found: true,
-      record: toPublicCardRecord(row, publicOrigin)
+      record: toPublicRecord(row, publicOrigin)
     };
+  }
+
+  public async unlockPersonalMembership(params: {
+    rawCode: string;
+    mobileNumber?: string;
+    firebaseUid?: string | null;
+    publicOrigin: string;
+  }): Promise<PersonalUnlockResult> {
+    const normalized = normalizeMembershipCode(params.rawCode);
+    if (!isValidMembershipCode(normalized)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_CODE',
+        message: 'Invalid membership number format.'
+      };
+    }
+
+    const row = this.db
+      .prepare<[string], StoredMembershipRow>(
+        `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
+                date_of_birth, locality, address, card_language, photo_object_key,
+                record_status, owner_firebase_uid, issued_at
+         FROM bva_memberships_v3
+         WHERE membership_code = ? AND record_status = 'active'
+         LIMIT 1`
+      )
+      .get(normalized);
+
+    if (!row) {
+      return {
+        ok: false,
+        status: 404,
+        code: 'NOT_FOUND',
+        message: 'No membership record matches this number.'
+      };
+    }
+
+    const verifiedByFirebase = Boolean(
+      params.firebaseUid &&
+        row.owner_firebase_uid &&
+        params.firebaseUid === row.owner_firebase_uid
+    );
+    const cleanMobile = normalizeMobileDigits(params.mobileNumber || '');
+    const verifiedByMobile = Boolean(
+      cleanMobile.length === 10 && verifyMobileNumberHash(cleanMobile, row.mobile_number_hash)
+    );
+
+    if (!verifiedByFirebase && !verifiedByMobile) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'VERIFICATION_FAILED',
+        message: 'Verification did not match the registered member details.'
+      };
+    }
+
+    const record = toPersonalRecord(row, params.publicOrigin);
+    return {
+      ok: true,
+      record,
+      personalAccessToken: signPersonalAccessToken(record.membershipCode)
+    };
+  }
+
+  public async getPersonalMembershipByCode(
+    rawCode: string,
+    publicOrigin: string,
+    accessCheck: { personalAccessToken?: string; firebaseUid?: string | null }
+  ): Promise<PersonalUnlockResult> {
+    const normalized = normalizeMembershipCode(rawCode);
+    if (!isValidMembershipCode(normalized)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_CODE',
+        message: 'Invalid membership number format.'
+      };
+    }
+
+    const tokenValid = Boolean(
+      accessCheck.personalAccessToken &&
+        verifyPersonalAccessToken(accessCheck.personalAccessToken, normalized)
+    );
+
+    if (!tokenValid && !accessCheck.firebaseUid) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Member access verification is required to view personal card details.'
+      };
+    }
+
+    const row = this.db
+      .prepare<[string], StoredMembershipRow>(
+        `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
+                date_of_birth, locality, address, card_language, photo_object_key,
+                record_status, owner_firebase_uid, issued_at
+         FROM bva_memberships_v3
+         WHERE membership_code = ? AND record_status = 'active'
+         LIMIT 1`
+      )
+      .get(normalized);
+
+    if (!row) {
+      return {
+        ok: false,
+        status: 404,
+        code: 'NOT_FOUND',
+        message: 'No membership record matches this number.'
+      };
+    }
+
+    const firebaseMatch = Boolean(
+      accessCheck.firebaseUid &&
+        row.owner_firebase_uid &&
+        accessCheck.firebaseUid === row.owner_firebase_uid
+    );
+
+    if (!tokenValid && !firebaseMatch) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'You do not have access to personal details for this membership card.'
+      };
+    }
+
+    const record = toPersonalRecord(row, publicOrigin);
+    return {
+      ok: true,
+      record,
+      personalAccessToken:
+        accessCheck.personalAccessToken && tokenValid
+          ? accessCheck.personalAccessToken
+          : signPersonalAccessToken(record.membershipCode)
+    };
+  }
+
+  public async getPhotoByObjectKey(objectKey: string): Promise<StoredPhotoPayload | null> {
+    if (!PHOTO_OBJECT_KEY_REGEX.test(objectKey || '')) {
+      return null;
+    }
+    const row = this.db
+      .prepare<
+        [string],
+        { object_key: string; mime_type: string; sha256: string; data_base64: string }
+      >(
+        `SELECT object_key, mime_type, sha256, data_base64
+         FROM bva_member_photos_v3
+         WHERE object_key = ?
+         LIMIT 1`
+      )
+      .get(objectKey);
+
+    if (!row) return null;
+    return {
+      objectKey: row.object_key,
+      mimeType: row.mime_type,
+      buffer: Buffer.from(row.data_base64, 'base64'),
+      sha256: row.sha256
+    };
+  }
+
+  public close(): void {
+    this.db.close();
   }
 }

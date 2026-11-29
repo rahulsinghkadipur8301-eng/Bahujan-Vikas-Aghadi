@@ -181,13 +181,15 @@ interface CropSpec {
 /**
  * Ordered multi-pass scan regions optimized for:
  * 1. Full image / close-up camera capture
- * 2. Official BVA Back Membership Card QR position (right side x: 58%-100%, y: 24%-90%)
- * 3. Centered handheld photo crop
- * 4. Downscaled full frame (helps when camera images are 4K and modules are slightly noisy)
+ * 2. Official BVA Front Membership Card QR position (right panel x: 65%-100%, y: 30%-84%)
+ * 3. Broader card right-half crop (handles angled photos/screenshots with margins)
+ * 4. Centered handheld photo crop
+ * 5. Downscaled full frame (helps when camera images are 4K and modules are slightly noisy)
  */
 const MULTI_PASS_CROPS: CropSpec[] = [
   { name: 'full', sxRatio: 0, syRatio: 0, swRatio: 1, shRatio: 1, targetMaxDim: 1200 },
-  { name: 'bva-card-qr-roi', sxRatio: 0.58, syRatio: 0.24, swRatio: 0.42, shRatio: 0.66, targetMaxDim: 960 },
+  { name: 'bva-front-qr-roi', sxRatio: 0.65, syRatio: 0.3, swRatio: 0.35, shRatio: 0.54, targetMaxDim: 960 },
+  { name: 'bva-card-qr-roi', sxRatio: 0.56, syRatio: 0.22, swRatio: 0.44, shRatio: 0.68, targetMaxDim: 960 },
   { name: 'center-crop', sxRatio: 0.16, syRatio: 0.16, swRatio: 0.68, shRatio: 0.68, targetMaxDim: 1000 },
   { name: 'full-compact', sxRatio: 0, syRatio: 0, swRatio: 1, shRatio: 1, targetMaxDim: 680 }
 ];

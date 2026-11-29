@@ -9,6 +9,11 @@ import {
   generateCryptographicMembershipCode
 } from './membershipStore';
 import {
+  verifyPersonalAccessToken,
+  hashMobileNumber,
+  verifyMobileNumberHash
+} from './membershipSecurity';
+import {
   stripJpegMetadata,
   stripPngMetadata,
   validateAndSanitizePhotoDataUrl
@@ -25,7 +30,6 @@ function makeSamplePngDataUrl(withTextChunk = false): string {
   }
   let buf = PNG.sync.write(png);
   if (withTextChunk) {
-    // Inject a tEXt metadata chunk right before IEND
     const iendOffset = buf.length - 12;
     const keyVal = Buffer.from('Comment\0GPS-SECRET-LOCATION-19.45');
     const chunkLen = Buffer.alloc(4);
@@ -83,17 +87,25 @@ test('photo sanitizer validates magic bytes and strips PNG/JPEG metadata segment
   assert.ok(cleanPngBuf.includes('IEND'));
 });
 
-test('MembershipStore creates atomic idempotent records, handles code collisions, and strips private mobile from responses', () => {
+test('mobile scrypt hashing uses unique per-record salts and constant-time verification', () => {
+  const hashA = hashMobileNumber('9820998877');
+  const hashB = hashMobileNumber('9820998877');
+  assert.notEqual(hashA, hashB, 'Same mobile should produce different salted hashes');
+  assert.equal(hashA.includes('9820998877'), false);
+  assert.equal(verifyMobileNumberHash('9820998877', hashA), true);
+  assert.equal(verifyMobileNumberHash('9820998878', hashA), false);
+});
+
+test('MembershipStore enforces atomic idempotency, collision retry, strict public PII exclusion, and protected unlock', async () => {
   const firstCode = generateCryptographicMembershipCode();
   const secondCode = generateCryptographicMembershipCode();
   assert.equal(isValidMembershipCode(firstCode), true);
   assert.equal(isValidMembershipCode(secondCode), true);
   assert.notEqual(firstCode, secondCode);
 
-  // Force a code collision on second record to verify safe retry
   const scriptedCodes = [
     'BVA-AAAAA-BBBBB-CCCCC-DDDDD',
-    'BVA-AAAAA-BBBBB-CCCCC-DDDDD', // collides!
+    'BVA-AAAAA-BBBBB-CCCCC-DDDDD', // forced collision
     'BVA-EEEEE-FFFFF-GGGGG-HHHHH'
   ];
   let idx = 0;
@@ -119,41 +131,66 @@ test('MembershipStore creates atomic idempotent records, handles code collisions
       consentPublicCard: true
     };
 
-    const first = store.createMembership({
-      input: baseInput,
-      idempotencyKey: 'idem-key-submission-0001',
-      publicOrigin,
-      clientIp: '203.0.113.10'
-    });
-    assert.equal(first.ok, true);
-    if (!first.ok) return;
-    assert.equal(first.created, true);
-    assert.equal(first.record.membershipCode, 'BVA-AAAAA-BBBBB-CCCCC-DDDDD');
+    // Concurrent duplicate submission with identical Idempotency-Key yields ONE record
+    const [first, concurrentDup] = await Promise.all([
+      store.createMembership({
+        input: baseInput,
+        idempotencyKey: 'idem-key-submission-0001',
+        publicOrigin,
+        clientIp: '203.0.113.10',
+        ownerFirebaseUid: 'firebase-uid-owner-1'
+      }),
+      store.createMembership({
+        input: baseInput,
+        idempotencyKey: 'idem-key-submission-0001',
+        publicOrigin,
+        clientIp: '203.0.113.10',
+        ownerFirebaseUid: 'firebase-uid-owner-1'
+      })
+    ]);
 
-    // Strict response whitelist: mobileNumber MUST NOT exist on public record
+    assert.equal(first.ok, true);
+    assert.equal(concurrentDup.ok, true);
+    if (!first.ok || !concurrentDup.ok) return;
+
+    assert.equal(first.record.membershipCode, 'BVA-AAAAA-BBBBB-CCCCC-DDDDD');
+    assert.equal(concurrentDup.record.membershipCode, first.record.membershipCode);
+    assert.equal(first.created !== concurrentDup.created, true);
+    assert.equal(first.record.accessLevel, 'personal');
+    assert.equal(first.record.dateOfBirth, '1989-11-04');
+    assert.equal(first.record.address, baseInput.address);
+    assert.equal(first.record.hasLinkedGoogleAccount, true);
+    assert.equal(
+      verifyPersonalAccessToken(first.personalAccessToken, first.record.membershipCode),
+      true
+    );
+
+    // Mobile number MUST NEVER appear in any returned record
+    const createdSerialized = JSON.stringify(first.record);
+    assert.equal(createdSerialized.includes('9820998877'), false);
     assert.equal('mobileNumber' in first.record, false);
-    assert.equal('mobile_number' in first.record, false);
-    assert.equal(JSON.stringify(first.record).includes('9820998877'), false);
+    assert.equal('mobileLast4' in first.record, false);
+    assert.equal('mobileNumberHash' in first.record, false);
     assert.equal(
       first.record.qrUrl,
       'https://bva.example.org/?card=BVA-AAAAA-BBBBB-CCCCC-DDDDD#bva-membership'
     );
 
-    // Retry with same idempotency key returns EXACT same record without duplicate insert
-    const retry = store.createMembership({
-      input: baseInput,
-      idempotencyKey: 'idem-key-submission-0001',
-      publicOrigin
-    });
-    assert.equal(retry.ok, true);
-    if (!retry.ok) return;
-    assert.equal(retry.created, false);
-    assert.equal(retry.record.membershipCode, first.record.membershipCode);
-    assert.equal(retry.record.issuedAt, first.record.issuedAt);
+    // Photo URL points to private photo route and serves EXIF-stripped image bytes
+    assert.ok(first.record.photoDataUrl.startsWith('/api/memberships/photos/'));
+    const photoKey = first.record.photoDataUrl.replace('/api/memberships/photos/', '');
+    const fetchedPhoto = await store.getPhotoByObjectKey(photoKey);
+    assert.ok(fetchedPhoto);
+    assert.equal(fetchedPhoto.mimeType, 'image/png');
+    assert.equal(fetchedPhoto.buffer.includes('GPS-SECRET-LOCATION'), false);
+
+    // Path traversal / non-UUID photo keys are strictly rejected
+    assert.equal(await store.getPhotoByObjectKey('../etc/passwd'), null);
+    assert.equal(await store.getPhotoByObjectKey('not-a-valid-uuid'), null);
 
     // Second distinct submission collides once then succeeds with next random code
-    const second = store.createMembership({
-      input: { ...baseInput, fullName: 'प्रिया कुलकर्णी' },
+    const second = await store.createMembership({
+      input: { ...baseInput, fullName: 'प्रिया कुलकर्णी', mobileNumber: '9820112233' },
       idempotencyKey: 'idem-key-submission-0002',
       publicOrigin
     });
@@ -161,18 +198,99 @@ test('MembershipStore creates atomic idempotent records, handles code collisions
     if (!second.ok) return;
     assert.equal(second.record.membershipCode, 'BVA-EEEEE-FFFFF-GGGGG-HHHHH');
 
-    // Exact read-only lookup normalizes case/spaces and omits mobile
-    const lookup = store.getPublicMembershipByCode(
+    // CRITICAL: Public QR/code lookup strictly excludes DOB, address, mobile, and internal ID
+    const publicLookup = await store.getPublicMembershipByCode(
       'bva aaaaa bbbbb ccccc ddddd',
       publicOrigin
     );
-    assert.equal(lookup.found, true);
-    if (lookup.found) {
-      assert.equal(lookup.record.fullName, 'संतोष पाटील');
-      assert.equal(JSON.stringify(lookup.record).includes('9820998877'), false);
+    assert.equal(publicLookup.found, true);
+    if (publicLookup.found) {
+      const pub = publicLookup.record;
+      assert.equal(pub.fullName, 'संतोष पाटील');
+      assert.equal(pub.locality, 'विरार पश्चिम');
+      assert.equal(pub.accessLevel, 'public');
+      assert.equal(pub.recordStatus, 'active');
+
+      const pubJson = JSON.stringify(pub);
+      assert.equal('dateOfBirth' in pub, false, 'Public API must NOT expose dateOfBirth');
+      assert.equal('address' in pub, false, 'Public API must NOT expose address');
+      assert.equal('mobileNumber' in pub, false, 'Public API must NOT expose mobileNumber');
+      assert.equal('id' in pub, false, 'Public API must NOT expose internal numeric id');
+      assert.equal(pubJson.includes('1989-11-04'), false);
+      assert.equal(pubJson.includes('ग्लोबल सिटी'), false);
+      assert.equal(pubJson.includes('9820998877'), false);
     }
 
-    const unknown = store.getPublicMembershipByCode(
+    // Protected unlock: wrong mobile and wrong Firebase UID must fail with 403
+    const wrongMobileUnlock = await store.unlockPersonalMembership({
+      rawCode: first.record.membershipCode,
+      mobileNumber: '9820000000',
+      publicOrigin
+    });
+    assert.equal(wrongMobileUnlock.ok, false);
+    if (!wrongMobileUnlock.ok) assert.equal(wrongMobileUnlock.status, 403);
+
+    const wrongUidUnlock = await store.unlockPersonalMembership({
+      rawCode: first.record.membershipCode,
+      firebaseUid: 'firebase-uid-stranger',
+      publicOrigin
+    });
+    assert.equal(wrongUidUnlock.ok, false);
+    if (!wrongUidUnlock.ok) assert.equal(wrongUidUnlock.status, 403);
+
+    // Protected unlock: correct registered mobile succeeds and reveals DOB + address
+    const validMobileUnlock = await store.unlockPersonalMembership({
+      rawCode: first.record.membershipCode,
+      mobileNumber: '+91 98209-98877',
+      publicOrigin
+    });
+    assert.equal(validMobileUnlock.ok, true);
+    if (validMobileUnlock.ok) {
+      assert.equal(validMobileUnlock.record.accessLevel, 'personal');
+      assert.equal(validMobileUnlock.record.dateOfBirth, '1989-11-04');
+      assert.equal(validMobileUnlock.record.address, baseInput.address);
+    }
+
+    // Protected unlock: matching Firebase UID succeeds
+    const validUidUnlock = await store.unlockPersonalMembership({
+      rawCode: first.record.membershipCode,
+      firebaseUid: 'firebase-uid-owner-1',
+      publicOrigin
+    });
+    assert.equal(validUidUnlock.ok, true);
+
+    // Protected personal fetch: accepts valid scoped token, rejects cross-card token & missing auth
+    const personalWithValidToken = await store.getPersonalMembershipByCode(
+      first.record.membershipCode,
+      publicOrigin,
+      { personalAccessToken: first.personalAccessToken }
+    );
+    assert.equal(personalWithValidToken.ok, true);
+
+    const personalWithOtherCardToken = await store.getPersonalMembershipByCode(
+      first.record.membershipCode,
+      publicOrigin,
+      { personalAccessToken: second.personalAccessToken }
+    );
+    assert.equal(personalWithOtherCardToken.ok, false);
+    if (!personalWithOtherCardToken.ok) assert.equal(personalWithOtherCardToken.status, 401);
+
+    const personalWithTamperedToken = await store.getPersonalMembershipByCode(
+      first.record.membershipCode,
+      publicOrigin,
+      { personalAccessToken: `${first.personalAccessToken}tampered` }
+    );
+    assert.equal(personalWithTamperedToken.ok, false);
+
+    const personalWithWrongUid = await store.getPersonalMembershipByCode(
+      first.record.membershipCode,
+      publicOrigin,
+      { firebaseUid: 'firebase-uid-stranger' }
+    );
+    assert.equal(personalWithWrongUid.ok, false);
+    if (!personalWithWrongUid.ok) assert.equal(personalWithWrongUid.status, 403);
+
+    const unknown = await store.getPublicMembershipByCode(
       'BVA-99999-99999-99999-99999',
       publicOrigin
     );

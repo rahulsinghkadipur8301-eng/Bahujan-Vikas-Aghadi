@@ -356,10 +356,10 @@ export async function renderMembershipCardSideToCanvas(
   const labelFont = model.cardLanguage === 'en' ? `600 18px ${latinFont}` : `600 20px ${devFont}`;
 
   if (side === 'front') {
-    // Left Portrait Frame (exact match to template PDF)
+    // Left Portrait Frame (rebalanced cleanly alongside center details and right Front QR)
     const frameX = 44;
-    const frameY = 244;
-    const frameW = 220;
+    const frameY = 242;
+    const frameW = 204;
     const frameH = 294;
 
     ctx.save();
@@ -370,10 +370,10 @@ export async function renderMembershipCardSideToCanvas(
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    const photoX = frameX + 14;
-    const photoY = frameY + 14;
-    const photoW = frameW - 28;
-    const photoH = model.photoDataUrl ? frameH - 28 : 216;
+    const photoX = frameX + 12;
+    const photoY = frameY + 12;
+    const photoW = frameW - 24;
+    const photoH = model.photoDataUrl ? frameH - 24 : 216;
 
     drawRoundedRectPath(ctx, photoX, photoY, photoW, photoH, 12);
     ctx.save();
@@ -410,133 +410,159 @@ export async function renderMembershipCardSideToCanvas(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-      ctx.font = model.cardLanguage === 'en' ? `600 15px ${latinFont}` : `600 18px ${devFont}`;
+      ctx.font = model.cardLanguage === 'en' ? `600 14px ${latinFont}` : `600 17px ${devFont}`;
       ctx.fillText(model.labels.photoCaption, frameX + frameW / 2, frameY + frameH - 30);
     }
     ctx.restore();
 
-    // Right Details Column (FULL WIDTH — NO FRONT QR!)
-    const colX = 298;
-    const maxW = 736;
+    // Center Details Column (balanced width x: 266..734 so NOTHING overlaps the right QR panel)
+    const colX = 266;
+    const maxW = 468;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
 
     // 1. Full Name
-    let cursorY = 242;
+    let cursorY = 238;
     ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
     ctx.font = labelFont;
     ctx.fillText(model.labels.fullName, colX, cursorY);
-    cursorY += 26;
+    cursorY += 24;
 
     if (model.fullName) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 29px ${devFont}`;
+      ctx.font = `700 26px ${devFont}`;
       const nameLines = wrapTextLines(ctx, model.fullName, maxW, 2);
       for (const line of nameLines) {
         ctx.fillText(line, colX, cursorY);
-        cursorY += 34;
+        cursorY += 30;
       }
     } else {
-      cursorY += 34;
+      cursorY += 30;
     }
 
-    // 2. Member Number
-    cursorY = Math.max(cursorY + 12, 326);
+    // 2. Unique Member Number
+    cursorY = Math.max(cursorY + 8, 326);
     ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
     ctx.font = labelFont;
     ctx.fillText(model.labels.memberNumber, colX, cursorY);
-    cursorY += 26;
+    cursorY += 24;
 
     if (model.membershipCode) {
       ctx.fillStyle = '#F2CA52';
-      ctx.font = `700 22px ${monoFont}`;
+      ctx.font = `700 19.5px ${monoFont}`;
       ctx.fillText(model.membershipCode, colX, cursorY);
     }
 
     // 3. Locality
-    cursorY = 408;
+    cursorY = 404;
     ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
     ctx.font = labelFont;
     ctx.fillText(model.labels.locality, colX, cursorY);
-    cursorY += 25;
+    cursorY += 24;
 
     if (model.locality) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 23px ${devFont}`;
+      ctx.font = `700 21px ${devFont}`;
       const locLines = wrapTextLines(ctx, model.locality, maxW, 2);
       for (const line of locLines) {
         ctx.fillText(line, colX, cursorY);
-        cursorY += 27;
+        cursorY += 25;
       }
     }
 
-    // 4. Issue Date
-    cursorY = 492;
+    // 4. Date of Issue
+    cursorY = 490;
     ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
     ctx.font = labelFont;
     ctx.fillText(model.labels.issueDate, colX, cursorY);
-    cursorY += 25;
+    cursorY += 24;
 
     if (model.issueDateFormatted) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 22px ${devFont}`;
+      ctx.font = `700 21px ${devFont}`;
       ctx.fillText(model.issueDateFormatted, colX, cursorY);
     }
-  } else {
-    // BACK SIDE: DOB + Address on left, SINGLE operational QR on right (NO repeated member number, NO terms block)
-    const leftX = 48;
-    const leftMaxW = 664;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
 
-    // Date of Birth
-    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
-    ctx.font = labelFont;
-    ctx.fillText(model.labels.dateOfBirth, leftX, 246);
-
-    if (model.dateOfBirthFormatted) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 26px ${devFont}`;
-      ctx.fillText(model.dateOfBirthFormatted, leftX, 274);
-    }
-
-    // Address
-    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
-    ctx.font = labelFont;
-    ctx.fillText(model.labels.address, leftX, 332);
-
-    if (model.address) {
-      ctx.fillStyle = '#FFFFFF';
-      // Adapt comfortably between 23px and 20px only if extremely long so EVERY line prints with ZERO ellipses
-      let fontSize = 23;
-      let lineHeight = 31;
-      ctx.font = `600 ${fontSize}px ${devFont}`;
-      let lines = wrapTextLines(ctx, model.address, leftMaxW, 8);
-      if (lines.length > 5) {
-        fontSize = 20;
-        lineHeight = 27;
-        ctx.font = `600 ${fontSize}px ${devFont}`;
-        lines = wrapTextLines(ctx, model.address, leftMaxW, 7);
-      }
-      let y = 362;
-      for (const line of lines) {
-        ctx.fillText(line, leftX, y);
-        y += lineHeight;
-      }
-    }
-
-    // Right QR Panel (plain white surround, static QR only when issued)
-    const qrBoxSize = 282;
-    const qrBoxX = 750;
-    const qrBoxY = 246;
+    // Right Dedicated FRONT QR Panel (high-contrast white surround, static QR only when saved)
+    const qrBoxSize = 280;
+    const qrBoxX = 756;
+    const qrBoxY = 242;
     if (model.isIssued && model.qrUrl) {
       drawQrMatrix(ctx, model.qrUrl, qrBoxX, qrBoxY, qrBoxSize);
     } else {
       ctx.save();
       drawRoundedRectPath(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 18);
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.fill();
+      ctx.strokeStyle = 'rgba(223, 185, 85, 0.52)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
       ctx.restore();
+    }
+  } else {
+    // BACK SIDE: Spacious Date of Birth + Residential Address (NO QR, NO repeated member number, NO terms block)
+    const leftX = 48;
+    const fullMaxW = 984;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+
+    if (model.isIssued && !model.hasPersonalAccess) {
+      ctx.save();
+      drawRoundedRectPath(ctx, 48, 256, 984, 260, 20);
+      ctx.fillStyle = 'rgba(7, 26, 71, 0.56)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(223, 185, 85, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#F2CA52';
+      ctx.font = `700 28px ${devFont}`;
+      ctx.fillText(model.labels.protectedReverseTitle, 84, 306);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.font = `500 22px ${devFont}`;
+      const noteLines = wrapTextLines(ctx, model.labels.protectedReverseNote, 900, 4);
+      let ny = 358;
+      for (const line of noteLines) {
+        ctx.fillText(line, 84, ny);
+        ny += 32;
+      }
+      ctx.restore();
+    } else {
+      // Date of Birth
+      ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+      ctx.font = labelFont;
+      ctx.fillText(model.labels.dateOfBirth, leftX, 248);
+
+      if (model.dateOfBirthFormatted) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 28px ${devFont}`;
+        ctx.fillText(model.dateOfBirthFormatted, leftX, 278);
+      }
+
+      // Residential Address
+      ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+      ctx.font = labelFont;
+      ctx.fillText(model.labels.address, leftX, 342);
+
+      if (model.address) {
+        ctx.fillStyle = '#FFFFFF';
+        let fontSize = 25;
+        let lineHeight = 34;
+        ctx.font = `600 ${fontSize}px ${devFont}`;
+        let lines = wrapTextLines(ctx, model.address, fullMaxW, 6);
+        if (lines.length > 5) {
+          fontSize = 22;
+          lineHeight = 30;
+          ctx.font = `600 ${fontSize}px ${devFont}`;
+          lines = wrapTextLines(ctx, model.address, fullMaxW, 6);
+        }
+        let y = 374;
+        for (const line of lines) {
+          ctx.fillText(line, leftX, y);
+          y += lineHeight;
+        }
+      }
     }
   }
 
@@ -561,14 +587,14 @@ export async function exportMembershipCardPngBlob(
 
 /**
  * Generates an exact 2-page BVA Membership Card PDF:
- * - Page 1: Front
- * - Page 2: Back (with single operational QR)
+ * - Page 1: Front (with single operational unique QR)
+ * - Page 2: Back (Date of Birth + Residential Address, no QR)
  * - Exact page size: 243 × 153 points = 3.375 × 2.125 inches (CR80 / 27:17)
  */
 export async function exportMembershipCardPdfBlob(
   model: MembershipCardModel
 ): Promise<Blob> {
-  // Render at 2x logical (2160 x 1360 = 640 DPI!) so Devanagari & QR are razor-sharp in print
+  // Render at 2x logical (2160 x 1360 = 640 DPI!) so Devanagari & Front QR are razor-sharp in print
   const [frontCanvas, backCanvas] = await Promise.all([
     renderMembershipCardSideToCanvas(model, 'front', { width: 2160, height: 1360 }),
     renderMembershipCardSideToCanvas(model, 'back', { width: 2160, height: 1360 })

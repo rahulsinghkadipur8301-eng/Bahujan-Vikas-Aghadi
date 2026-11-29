@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import { Lock } from 'lucide-react';
 import {
   CARD_LOGICAL_HEIGHT,
   CARD_LOGICAL_WIDTH,
@@ -98,7 +99,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
     }
   }, [isFormFocused, prefersReducedMotion, isVisible]);
 
-  // Generate high-contrast static QR ONLY after record is genuinely saved
+  // Generate high-contrast static QR for the FRONT of the card ONLY after record is genuinely saved
   useEffect(() => {
     let cancelled = false;
     if (!model.isIssued || !model.qrUrl) {
@@ -107,7 +108,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
     }
     QRCode.toDataURL(model.qrUrl, {
       errorCorrectionLevel: 'M',
-      margin: 3,
+      margin: 4,
       width: 768,
       color: {
         dark: '#000000',
@@ -149,11 +150,11 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
     }
   }, [model.cardLanguage, prefersReducedMotion]);
 
-  // Single 500ms golden light sweep along card border on genuine successful issuance
+  // Single 520ms golden light sweep along card border on confirmed issuance or QR scan match
   useEffect(() => {
     if (issuanceSweepKey <= 0 || prefersReducedMotion || !isVisible) return;
     setSweepActive(true);
-    const timer = window.setTimeout(() => setSweepActive(false), 560);
+    const timer = window.setTimeout(() => setSweepActive(false), 580);
     return () => window.clearTimeout(timer);
   }, [issuanceSweepKey, prefersReducedMotion, isVisible]);
 
@@ -204,7 +205,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
 
   const renderSharedHeader = (side: CardSide) => (
     <>
-      {/* Subtle sweeping translucent royal-blue decorative arcs (matching template PDF) */}
+      {/* Subtle sweeping translucent royal-blue decorative arcs */}
       <div
         aria-hidden="true"
         style={{
@@ -234,7 +235,19 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         }}
       />
 
-      {/* Top-right approved leader portrait cutout (preserving face & aspect ratio) */}
+      {/* Subtle directional surface specular highlight for physical card depth */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(640px 280px at 22% 12%, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0) 70%)',
+          pointerEvents: 'none'
+        }}
+      />
+
+      {/* Top-right approved leader portrait cutout (preserving exact face & proportions) */}
       <div
         aria-hidden="true"
         style={{
@@ -400,9 +413,9 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         data-testid="card-front-photo-area"
         style={{
           position: 'absolute',
-          top: 244,
+          top: 242,
           left: 44,
-          width: 220,
+          width: 204,
           height: 294,
           borderRadius: 18,
           backgroundColor: 'rgba(7, 26, 71, 0.55)',
@@ -410,7 +423,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             focusedField === 'photo' && !model.isIssued
               ? '3px solid #FFF033'
               : '2.2px solid #DFB955',
-          padding: 13,
+          padding: 12,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
@@ -452,7 +465,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               fontFamily: isDevCard
                 ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
                 : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 18 : 15,
+              fontSize: isDevCard ? 17 : 14,
               fontWeight: 600,
               lineHeight: 1.2,
               paddingTop: 6,
@@ -465,14 +478,14 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         )}
       </div>
 
-      {/* Front Details Stack (Full width right side — NO FRONT QR!) */}
+      {/* Center Member Details Column (x: 262..736 — zero overlap with right Front QR) */}
       <div
         style={{
           position: 'absolute',
-          top: 238,
-          left: 292,
-          right: 44,
-          bottom: 122,
+          top: 234,
+          left: 260,
+          width: 478,
+          bottom: 120,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between'
@@ -481,7 +494,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         {/* Full Name */}
         <div
           data-testid="card-front-fullname"
-          style={{ padding: '4px 8px', ...focusRingStyle('fullName') }}
+          style={{ padding: '3px 7px', ...focusRingStyle('fullName') }}
         >
           <div
             style={{
@@ -489,9 +502,9 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               fontFamily: isDevCard
                 ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
                 : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 20 : 18,
+              fontSize: isDevCard ? 19 : 17,
               fontWeight: 600,
-              lineHeight: 1.2,
+              lineHeight: 1.18,
               letterSpacing: 0,
               ...labelFadeStyle
             }}
@@ -502,11 +515,11 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             style={{
               color: '#FFFFFF',
               fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 28,
+              fontSize: 26,
               fontWeight: 700,
-              lineHeight: 1.2,
+              lineHeight: 1.18,
               marginTop: 2,
-              minHeight: 34,
+              minHeight: 31,
               wordBreak: 'break-word',
               overflowWrap: 'anywhere',
               letterSpacing: 0
@@ -516,17 +529,17 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
           </div>
         </div>
 
-        {/* Member Number (server-issued only; blank in draft) */}
-        <div data-testid="card-front-number" style={{ padding: '3px 8px' }}>
+        {/* Unique Membership Number (server-issued only; blank in draft) */}
+        <div data-testid="card-front-number" style={{ padding: '2px 7px' }}>
           <div
             style={{
               color: 'rgba(191, 219, 254, 0.9)',
               fontFamily: isDevCard
                 ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
                 : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 20 : 18,
+              fontSize: isDevCard ? 19 : 17,
               fontWeight: 600,
-              lineHeight: 1.2,
+              lineHeight: 1.18,
               letterSpacing: 0,
               ...labelFadeStyle
             }}
@@ -537,11 +550,12 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             style={{
               color: '#F2CA52',
               fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-              fontSize: 22,
+              fontSize: 19.5,
               fontWeight: 700,
-              lineHeight: 1.25,
+              lineHeight: 1.24,
               marginTop: 2,
-              minHeight: 28,
+              minHeight: 25,
+              whiteSpace: 'nowrap',
               fontVariantNumeric: 'tabular-nums'
             }}
           >
@@ -552,7 +566,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         {/* Locality */}
         <div
           data-testid="card-front-locality"
-          style={{ padding: '4px 8px', ...focusRingStyle('locality') }}
+          style={{ padding: '3px 7px', ...focusRingStyle('locality') }}
         >
           <div
             style={{
@@ -560,9 +574,9 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               fontFamily: isDevCard
                 ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
                 : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 20 : 18,
+              fontSize: isDevCard ? 19 : 17,
               fontWeight: 600,
-              lineHeight: 1.2,
+              lineHeight: 1.18,
               letterSpacing: 0,
               ...labelFadeStyle
             }}
@@ -573,11 +587,11 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             style={{
               color: '#FFFFFF',
               fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 23,
+              fontSize: 21,
               fontWeight: 700,
-              lineHeight: 1.22,
+              lineHeight: 1.2,
               marginTop: 2,
-              minHeight: 28,
+              minHeight: 26,
               wordBreak: 'break-word',
               letterSpacing: 0
             }}
@@ -586,17 +600,17 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
           </div>
         </div>
 
-        {/* Issue Date (server-issued only; blank in draft) */}
-        <div data-testid="card-front-issuedate" style={{ padding: '3px 8px' }}>
+        {/* Date of Issue (server-issued only; blank in draft) */}
+        <div data-testid="card-front-issuedate" style={{ padding: '2px 7px' }}>
           <div
             style={{
               color: 'rgba(191, 219, 254, 0.9)',
               fontFamily: isDevCard
                 ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
                 : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 20 : 18,
+              fontSize: isDevCard ? 19 : 17,
               fontWeight: 600,
-              lineHeight: 1.2,
+              lineHeight: 1.18,
               letterSpacing: 0,
               ...labelFadeStyle
             }}
@@ -607,11 +621,11 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             style={{
               color: '#FFFFFF',
               fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 22,
+              fontSize: 21,
               fontWeight: 700,
               lineHeight: 1.2,
               marginTop: 2,
-              minHeight: 27,
+              minHeight: 25,
               letterSpacing: 0
             }}
           >
@@ -620,7 +634,43 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         </div>
       </div>
 
-      {/* Deep Navy Footer Band with Gold Tagline */}
+      {/* ONE Unique Membership QR Panel ON THE FRONT (High-contrast white surround; empty reserved slot while draft) */}
+      <div
+        data-testid="card-front-qr-panel"
+        style={{
+          position: 'absolute',
+          top: 242,
+          right: 44,
+          width: 280,
+          height: 280,
+          borderRadius: 18,
+          backgroundColor: model.isIssued ? '#FFFFFF' : 'rgba(255, 255, 255, 0.08)',
+          border: model.isIssued ? 'none' : '2px solid rgba(223, 185, 85, 0.52)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: model.isIssued ? 8 : 16,
+          boxSizing: 'border-box',
+          boxShadow: model.isIssued ? '0 8px 22px rgba(5, 16, 48, 0.32)' : 'none'
+        }}
+      >
+        {model.isIssued && qrDataUrl ? (
+          <img
+            data-testid="card-front-qr-image"
+            src={qrDataUrl}
+            alt={`Membership QR code for ${model.membershipCode}`}
+            draggable={false}
+            style={{
+              width: '100%',
+              height: '100%',
+              display: 'block',
+              imageRendering: 'pixelated'
+            }}
+          />
+        ) : null}
+      </div>
+
+      {/* Deep Navy Footer Band with Fixed Marathi Tagline */}
       <div
         style={{
           position: 'absolute',
@@ -679,7 +729,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
     </div>
   );
 
-  const renderBackFace = () => (
+  const renderBackFace = (flatReducedMotion = false) => (
     <div
       data-testid="membership-card-back"
       aria-hidden={activeSide !== 'back'}
@@ -689,135 +739,166 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         borderRadius: 28,
         overflow: 'hidden',
         background: cardSurfaceGradient,
-        backfaceVisibility: 'hidden',
-        WebkitBackfaceVisibility: 'hidden',
-        transform: 'rotateY(180deg)'
+        backfaceVisibility: flatReducedMotion ? 'visible' : 'hidden',
+        WebkitBackfaceVisibility: flatReducedMotion ? 'visible' : 'hidden',
+        transform: flatReducedMotion ? 'none' : 'rotateY(180deg)'
       }}
     >
       {renderSharedHeader('back')}
 
-      {/* Reverse Details (Left: DOB & Address ONLY — no repeated member number, no terms block) */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 242,
-          left: 40,
-          width: 676,
-          bottom: 124,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 18
-        }}
-      >
-        {/* Date of Birth */}
+      {/* Reverse Details: Full-width Date of Birth + Residential Address (NO QR, NO repeated member number, NO terms) */}
+      {model.isIssued && !model.hasPersonalAccess ? (
         <div
-          data-testid="card-back-dob"
-          style={{ padding: '4px 8px', ...focusRingStyle('dateOfBirth') }}
+          data-testid="card-back-protected-notice"
+          style={{
+            position: 'absolute',
+            top: 256,
+            left: 48,
+            right: 48,
+            bottom: 148,
+            borderRadius: 20,
+            backgroundColor: 'rgba(7, 26, 71, 0.56)',
+            border: '2px solid rgba(223, 185, 85, 0.55)',
+            padding: '34px 40px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: 14,
+            boxSizing: 'border-box'
+          }}
         >
-          <div
-            style={{
-              color: 'rgba(191, 219, 254, 0.9)',
-              fontFamily: isDevCard
-                ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 20 : 18,
-              fontWeight: 600,
-              lineHeight: 1.2,
-              letterSpacing: 0,
-              ...labelFadeStyle
-            }}
-          >
-            {model.labels.dateOfBirth}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 12,
+                backgroundColor: 'rgba(242, 202, 82, 0.16)',
+                border: '1.5px solid rgba(242, 202, 82, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#F2CA52',
+                flexShrink: 0
+              }}
+            >
+              <Lock style={{ width: 24, height: 24 }} />
+            </div>
+            <div
+              style={{
+                color: '#F2CA52',
+                fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Outfit', sans-serif",
+                fontSize: 28,
+                fontWeight: 800,
+                lineHeight: 1.2,
+                letterSpacing: 0
+              }}
+            >
+              {model.labels.protectedReverseTitle}
+            </div>
           </div>
           <div
             style={{
-              color: '#FFFFFF',
+              color: 'rgba(255, 255, 255, 0.92)',
               fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 26,
-              fontWeight: 700,
-              lineHeight: 1.25,
-              marginTop: 3,
-              minHeight: 33,
+              fontSize: 22,
+              fontWeight: 500,
+              lineHeight: 1.4,
               letterSpacing: 0
             }}
           >
-            {model.dateOfBirthFormatted}
+            {model.labels.protectedReverseNote}
           </div>
         </div>
-
-        {/* Address */}
+      ) : (
         <div
-          data-testid="card-back-address"
-          style={{ padding: '4px 8px', flex: 1, ...focusRingStyle('address') }}
+          style={{
+            position: 'absolute',
+            top: 244,
+            left: 44,
+            right: 44,
+            bottom: 124,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 20
+          }}
         >
+          {/* Date of Birth */}
           <div
-            style={{
-              color: 'rgba(191, 219, 254, 0.9)',
-              fontFamily: isDevCard
-                ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 20 : 18,
-              fontWeight: 600,
-              lineHeight: 1.2,
-              letterSpacing: 0,
-              ...labelFadeStyle
-            }}
+            data-testid="card-back-dob"
+            style={{ padding: '4px 8px', ...focusRingStyle('dateOfBirth') }}
           >
-            {model.labels.address}
+            <div
+              style={{
+                color: 'rgba(191, 219, 254, 0.9)',
+                fontFamily: isDevCard
+                  ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
+                  : "'Outfit', 'Inter', sans-serif",
+                fontSize: isDevCard ? 20 : 18,
+                fontWeight: 600,
+                lineHeight: 1.2,
+                letterSpacing: 0,
+                ...labelFadeStyle
+              }}
+            >
+              {model.labels.dateOfBirth}
+            </div>
+            <div
+              style={{
+                color: '#FFFFFF',
+                fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
+                fontSize: 28,
+                fontWeight: 700,
+                lineHeight: 1.25,
+                marginTop: 4,
+                minHeight: 35,
+                letterSpacing: 0
+              }}
+            >
+              {model.dateOfBirthFormatted}
+            </div>
           </div>
+
+          {/* Residential Address */}
           <div
-            style={{
-              color: '#FFFFFF',
-              fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: model.address.length > 115 ? 20 : 23,
-              fontWeight: 600,
-              lineHeight: 1.32,
-              marginTop: 4,
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              letterSpacing: 0
-            }}
+            data-testid="card-back-address"
+            style={{ padding: '4px 8px', flex: 1, ...focusRingStyle('address') }}
           >
-            {model.address}
+            <div
+              style={{
+                color: 'rgba(191, 219, 254, 0.9)',
+                fontFamily: isDevCard
+                  ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
+                  : "'Outfit', 'Inter', sans-serif",
+                fontSize: isDevCard ? 20 : 18,
+                fontWeight: 600,
+                lineHeight: 1.2,
+                letterSpacing: 0,
+                ...labelFadeStyle
+              }}
+            >
+              {model.labels.address}
+            </div>
+            <div
+              style={{
+                color: '#FFFFFF',
+                fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
+                fontSize: model.address.length > 135 ? 22 : 25,
+                fontWeight: 600,
+                lineHeight: 1.35,
+                marginTop: 5,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                letterSpacing: 0
+              }}
+            >
+              {model.address}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* ONE Clear Back-Side QR Panel with Plain Pure-White Surround */}
-      <div
-        data-testid="card-back-qr-panel"
-        style={{
-          position: 'absolute',
-          top: 246,
-          right: 48,
-          width: 282,
-          height: 282,
-          borderRadius: 18,
-          backgroundColor: '#FFFFFF',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 8,
-          boxSizing: 'border-box'
-        }}
-      >
-        {model.isIssued && qrDataUrl ? (
-          <img
-            data-testid="card-back-qr-image"
-            src={qrDataUrl}
-            alt="Membership verification QR code"
-            draggable={false}
-            style={{
-              width: '100%',
-              height: '100%',
-              display: 'block',
-              imageRendering: 'pixelated'
-            }}
-          />
-        ) : null}
-      </div>
-
-      {/* Deep Navy Footer Band with Approved Appa Line */}
+      {/* Deep Navy Footer Band with Exact Approved Appa Line */}
       <div
         style={{
           position: 'absolute',
@@ -867,12 +948,13 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
       data-testid="membership-card-stage"
       data-active-side={activeSide}
       data-issued={model.isIssued ? 'true' : 'false'}
+      data-personal-access={model.hasPersonalAccess ? 'true' : 'false'}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className="relative w-full select-none"
       style={{
         aspectRatio: '27 / 17',
-        perspective: prefersReducedMotion ? 'none' : '1450px'
+        perspective: prefersReducedMotion ? 'none' : '1500px'
       }}
     >
       {/* Scaled exact 1080x680 logical surface */}
@@ -901,192 +983,36 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               : `transform 260ms ${EASE_CONTROLLED}`
           }}
         >
-          {/* Flip rotor */}
+          {/* Flip rotor with layered realistic physical-card shadow */}
           <div
             style={{
               position: 'relative',
               width: '100%',
               height: '100%',
               borderRadius: 28,
-              boxShadow: '0 22px 48px rgba(8, 25, 70, 0.24), 0 4px 14px rgba(8, 25, 70, 0.14)',
+              boxShadow:
+                '0 26px 56px rgba(8, 25, 70, 0.28), 0 8px 20px rgba(8, 25, 70, 0.16), 0 1px 0 rgba(242, 202, 82, 0.35)',
               transformStyle: prefersReducedMotion ? 'flat' : 'preserve-3d',
               transform: prefersReducedMotion ? 'none' : `rotateY(${flipRotateY}deg)`,
               transition: prefersReducedMotion
                 ? 'none'
-                : `transform 500ms ${EASE_CONTROLLED}`
+                : `transform 520ms ${EASE_CONTROLLED}`
             }}
           >
             {prefersReducedMotion ? (
               activeSide === 'front' ? (
                 <div style={{ position: 'absolute', inset: 0 }}>{renderFrontFace()}</div>
               ) : (
-                <div style={{ position: 'absolute', inset: 0 }}>
-                  <div
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      transform: 'none'
-                    }}
-                  >
-                    {/* In reduced-motion mode render back face flat without rotateY(180deg) */}
-                    <div
-                      data-testid="membership-card-back"
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        borderRadius: 28,
-                        overflow: 'hidden',
-                        background: cardSurfaceGradient
-                      }}
-                    >
-                      {renderSharedHeader('back')}
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: 242,
-                          left: 40,
-                          width: 676,
-                          bottom: 124,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 18
-                        }}
-                      >
-                        <div data-testid="card-back-dob" style={{ padding: '4px 8px' }}>
-                          <div
-                            style={{
-                              color: 'rgba(191, 219, 254, 0.9)',
-                              fontFamily: isDevCard
-                                ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                                : "'Outfit', 'Inter', sans-serif",
-                              fontSize: isDevCard ? 20 : 18,
-                              fontWeight: 600
-                            }}
-                          >
-                            {model.labels.dateOfBirth}
-                          </div>
-                          <div
-                            style={{
-                              color: '#FFFFFF',
-                              fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-                              fontSize: 26,
-                              fontWeight: 700,
-                              marginTop: 3,
-                              minHeight: 33
-                            }}
-                          >
-                            {model.dateOfBirthFormatted}
-                          </div>
-                        </div>
-                        <div data-testid="card-back-address" style={{ padding: '4px 8px', flex: 1 }}>
-                          <div
-                            style={{
-                              color: 'rgba(191, 219, 254, 0.9)',
-                              fontFamily: isDevCard
-                                ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                                : "'Outfit', 'Inter', sans-serif",
-                              fontSize: isDevCard ? 20 : 18,
-                              fontWeight: 600
-                            }}
-                          >
-                            {model.labels.address}
-                          </div>
-                          <div
-                            style={{
-                              color: '#FFFFFF',
-                              fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-                              fontSize: model.address.length > 115 ? 20 : 23,
-                              fontWeight: 600,
-                              lineHeight: 1.32,
-                              marginTop: 4,
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word'
-                            }}
-                          >
-                            {model.address}
-                          </div>
-                        </div>
-                      </div>
-                      <div
-                        data-testid="card-back-qr-panel"
-                        style={{
-                          position: 'absolute',
-                          top: 246,
-                          right: 48,
-                          width: 282,
-                          height: 282,
-                          borderRadius: 18,
-                          backgroundColor: '#FFFFFF',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: 8,
-                          boxSizing: 'border-box'
-                        }}
-                      >
-                        {model.isIssued && qrDataUrl ? (
-                          <img
-                            data-testid="card-back-qr-image"
-                            src={qrDataUrl}
-                            alt="Membership verification QR code"
-                            draggable={false}
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              display: 'block',
-                              imageRendering: 'pixelated'
-                            }}
-                          />
-                        ) : null}
-                      </div>
-                      <div
-                        style={{
-                          position: 'absolute',
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          height: 112,
-                          backgroundColor: '#071A47',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <div
-                          aria-hidden="true"
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 42,
-                            right: 42,
-                            height: 1.75,
-                            backgroundColor: '#DFB955'
-                          }}
-                        />
-                        <div
-                          data-testid="card-back-appa-line"
-                          style={{
-                            color: '#F2CA52',
-                            fontFamily: "'Mukta', 'Noto Sans Devanagari', sans-serif",
-                            fontSize: 33,
-                            fontWeight: 800
-                          }}
-                        >
-                          {model.labels.appaLine}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <div style={{ position: 'absolute', inset: 0 }}>{renderBackFace(true)}</div>
               )
             ) : (
               <>
                 {renderFrontFace()}
-                {renderBackFace()}
+                {renderBackFace(false)}
               </>
             )}
 
-            {/* One restrained 500ms light sweep along border upon genuine successful issuance */}
+            {/* One restrained 520ms golden light sweep along card edge on issuance or verified QR scan */}
             {sweepActive && !prefersReducedMotion && (
               <div
                 aria-hidden="true"
