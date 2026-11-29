@@ -40,6 +40,7 @@ export const HOME_SECTION_IDS = [
   'home-vision',
   'home-elections',
   'nagarsevak-roster',
+  'bva-membership',
   'home-explore'
 ] as const;
 
@@ -70,6 +71,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionId, LocalizedText> = {
   'home-vision': { mr: 'भविष्यदृष्टी', en: 'Our Vision', hi: 'हमारा दृष्टिकोण' },
   'home-elections': { mr: 'निवडणुका व शिट्टी चिन्ह', en: 'Elections & Mandate', hi: 'चुनाव एवं जनादेश' },
   'nagarsevak-roster': { mr: '७० बविआ नगरसेवक', en: '70 BVA Nagarsevaks', hi: '70 बविआ नगरसेवक' },
+  'bva-membership': { mr: 'बविआ सदस्यत्व', en: 'BVA Membership', hi: 'बविआ सदस्यता' },
   'home-explore': { mr: 'वसई–विरार पर्यटन नकाशा', en: 'Explore Vasai–Virar', hi: 'वसई–विरार पर्यटन' }
 };
 
@@ -82,12 +84,13 @@ export function isHomeSectionId(val: string | undefined): val is HomeSectionId {
  * into a strongly typed RouteId + optional subTab + optional Homepage sectionId.
  */
 export function parseRouteFromHash(hash: string): ParsedRoute {
-  const cleaned = hash.replace(/^#\/?/, '').trim();
+  const withoutQuery = hash.split('?')[0] || '';
+  const cleaned = withoutQuery.replace(/^#\/?/, '').trim();
   if (!cleaned) return { route: 'home' };
   const [rawRoute, rawSub] = cleaned.split('/');
   const normalized = rawRoute.toLowerCase();
 
-  // Direct homepage section deep-links (e.g. #home-work, #home-leadership, #home-elections)
+  // Direct homepage section deep-links (e.g. #home-work, #home-leadership, #bva-membership)
   if (isHomeSectionId(normalized)) {
     return { route: 'home', sectionId: normalized };
   }

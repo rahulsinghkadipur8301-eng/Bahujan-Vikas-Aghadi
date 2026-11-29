@@ -1,0 +1,603 @@
+import QRCode from 'qrcode';
+import { jsPDF } from 'jspdf';
+import {
+  CARD_EXPORT_PNG_HEIGHT,
+  CARD_EXPORT_PNG_WIDTH,
+  CARD_LOGICAL_HEIGHT,
+  CARD_LOGICAL_WIDTH,
+  CARD_PDF_HEIGHT_PT,
+  CARD_PDF_WIDTH_PT,
+  CardSide,
+  MembershipCardModel
+} from './membershipRules';
+
+const ASSET_URLS = {
+  whistleMark: '/bva_whistle_mark.png',
+  frontLeader: '/hitendra_solo.png',
+  backLeader: '/kshitij_card_cutout.png'
+} as const;
+
+const imageCache = new Map<string, Promise<HTMLImageElement>>();
+
+function loadImageCached(src: string): Promise<HTMLImageElement> {
+  if (!src) {
+    return Promise.reject(new Error('Empty image source'));
+  }
+  const existing = imageCache.get(src);
+  if (existing) return existing;
+
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      imageCache.delete(src);
+      reject(new Error(`Failed to load image asset: ${src.slice(0, 64)}`));
+    };
+    img.src = src;
+  });
+
+  if (!src.startsWith('data:')) {
+    imageCache.set(src, promise);
+  }
+  return promise;
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+/**
+ * Wraps text across multiple lines cleanly without adding ellipses.
+ * Supports Devanagari & Latin text cleanly, falling back to character breaks for unbroken tokens.
+ */
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const paragraphs = text.split('\n');
+  const lines: string[] = [];
+
+  for (const para of paragraphs) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+    let current = '';
+
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        if (current) {
+          lines.push(current);
+          current = '';
+        }
+        // If a single word exceeds maxWidth, wrap by graphemes cleanly
+        if (ctx.measureText(word).width > maxWidth) {
+          const chars = Array.from(word);
+          let chunk = '';
+          for (const ch of chars) {
+            if (ctx.measureText(chunk + ch).width <= maxWidth || !chunk) {
+              chunk += ch;
+            } else {
+              lines.push(chunk);
+              chunk = ch;
+            }
+          }
+          current = chunk;
+        } else {
+          current = word;
+        }
+      }
+    }
+    if (current) lines.push(current);
+  }
+
+  return lines.slice(0, maxLines);
+}
+
+/**
+ * Draws the shared royal-blue card shell, subtle arcs, golden border, brand lockup,
+ * top-right leader portrait with smooth lower fade, divider line, and deep navy footer band.
+ */
+async function drawSharedCardChrome(
+  ctx: CanvasRenderingContext2D,
+  model: MembershipCardModel,
+  side: CardSide
+) {
+  const W = CARD_LOGICAL_WIDTH;
+  const H = CARD_LOGICAL_HEIGHT;
+  const footerTop = 568;
+
+  // Clip full card to rounded corners
+  ctx.save();
+  drawRoundedRectPath(ctx, 0, 0, W, H, 28);
+  ctx.clip();
+
+  // Royal-blue base gradient matching BVA_Membership_Card_Template.pdf
+  const bgGrad = ctx.createLinearGradient(0, 0, W, footerTop);
+  bgGrad.addColorStop(0, '#0C43B5');
+  bgGrad.addColorStop(0.52, '#0A3596');
+  bgGrad.addColorStop(1, '#082775');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle decorative royal-blue curved sweep bands (top-right, matching reference PDF)
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+  ctx.beginPath();
+  ctx.ellipse(900, 12, 540, 220, -0.18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(10, 48, 138, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(945, -44, 460, 185, -0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Deep navy footer band
+  ctx.fillStyle = '#071A47';
+  ctx.fillRect(0, footerTop, W, H - footerTop);
+
+  // Thin warm-gold rule above footer band
+  ctx.fillStyle = '#DFB955';
+  ctx.fillRect(42, footerTop, W - 84, 1.75);
+
+  // Top-right leader portrait cutout (preserving facial features & exact aspect ratio)
+  const leaderSrc = side === 'front' ? ASSET_URLS.frontLeader : ASSET_URLS.backLeader;
+  try {
+    const leaderImg = await loadImageCached(leaderSrc);
+    const boxW = 224;
+    const boxH = 198;
+    const boxX = 824;
+    const boxY = 18;
+
+    // Render onto temporary canvas so bottom fade blends smoothly into royal blue
+    const off = document.createElement('canvas');
+    off.width = boxW * 2;
+    off.height = boxH * 2;
+    const octx = off.getContext('2d');
+    if (octx) {
+      octx.scale(2, 2);
+      const imgAspect = leaderImg.naturalWidth / leaderImg.naturalHeight;
+      const boxAspect = boxW / boxH;
+      let drawW = boxW;
+      let drawH = boxH;
+      let dx = 0;
+      let dy = 0;
+      if (imgAspect > boxAspect) {
+        drawH = boxH;
+        drawW = boxH * imgAspect;
+        dx = (boxW - drawW) / 2;
+      } else {
+        drawW = boxW;
+        drawH = boxW / imgAspect;
+        dy = 0; // Keep top of head fully preserved
+      }
+      octx.drawImage(leaderImg, dx, dy, drawW, drawH);
+
+      // Soft bottom alpha feather matching the reference PDF
+      octx.globalCompositeOperation = 'destination-in';
+      const fadeGrad = octx.createLinearGradient(0, 0, 0, boxH);
+      fadeGrad.addColorStop(0, 'rgba(0,0,0,1)');
+      fadeGrad.addColorStop(0.76, 'rgba(0,0,0,1)');
+      fadeGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      octx.fillStyle = fadeGrad;
+      octx.fillRect(0, 0, boxW, boxH);
+
+      ctx.drawImage(off, boxX, boxY, boxW, boxH);
+    }
+  } catch {
+    // Keep layout clean if asset fails
+  }
+
+  // Yellow rounded square emblem with exact official royal-blue whistle mark
+  ctx.save();
+  drawRoundedRectPath(ctx, 44, 38, 96, 96, 14);
+  ctx.fillStyle = '#FFF000';
+  ctx.fill();
+  try {
+    const whistleImg = await loadImageCached(ASSET_URLS.whistleMark);
+    ctx.drawImage(whistleImg, 50, 44, 84, 84);
+  } catch {
+    // Fallback skipped
+  }
+  ctx.restore();
+
+  // Party Name Lockup (no decorative letter-spacing on Marathi)
+  const devFont = '"Mukta", "Noto Sans Devanagari", sans-serif';
+  const latinFont = '"Outfit", "Inter", "Mukta", sans-serif';
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font =
+    model.cardLanguage === 'en'
+      ? `800 37px ${latinFont}`
+      : `800 44px ${devFont}`;
+  ctx.fillText(model.labels.partyPrimary, 160, model.cardLanguage === 'en' ? 42 : 34);
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.font =
+    model.cardLanguage === 'en'
+      ? `700 24px ${devFont}`
+      : `600 24px ${latinFont}`;
+  ctx.fillText(model.labels.partySecondary, 160, 92);
+
+  // Gold Membership Card subtitle heading
+  ctx.fillStyle = '#F2CA52';
+  ctx.font =
+    model.cardLanguage === 'en'
+      ? `800 27px ${latinFont}`
+      : `800 29px ${devFont}`;
+  ctx.fillText(model.labels.cardHeading, 44, 156);
+
+  // Subtle horizontal divider rule beneath header
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.fillRect(42, 214, W - 84, 1.5);
+
+  // Crisp outer golden border frame matching reference PDF
+  ctx.save();
+  drawRoundedRectPath(ctx, 13, 13, W - 26, H - 26, 22);
+  ctx.strokeStyle = '#DFB955';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.restore();
+
+  // Footer text
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#F2CA52';
+  if (side === 'front') {
+    ctx.font = `800 31px ${devFont}`;
+    ctx.fillText(model.labels.tagline, W / 2, 606);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+    ctx.font =
+      model.cardLanguage === 'en'
+        ? `600 18px ${latinFont}`
+        : `600 19px ${devFont}`;
+    ctx.fillText(model.labels.regionLine, W / 2, 643);
+  } else {
+    ctx.font = `800 33px ${devFont}`;
+    ctx.fillText(model.labels.appaLine, W / 2, 618);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws the high-contrast static QR matrix directly onto the canvas with exact
+ * library quiet-zone margin (no logos, gradients, or overlays over modules).
+ */
+function drawQrMatrix(
+  ctx: CanvasRenderingContext2D,
+  qrUrl: string,
+  boxX: number,
+  boxY: number,
+  boxSize: number
+) {
+  // Plain pure-white surround
+  ctx.save();
+  drawRoundedRectPath(ctx, boxX, boxY, boxSize, boxSize, 18);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+
+  const qr = QRCode.create(qrUrl, { errorCorrectionLevel: 'M' });
+  const moduleCount = qr.modules.size;
+  const quietModules = 4; // Strict ISO/QR-spec 4-module quiet zone
+  const totalModules = moduleCount + quietModules * 2;
+  const padding = 4;
+  const drawableSize = boxSize - padding * 2;
+  const cellSize = drawableSize / totalModules;
+  const originX = boxX + padding + quietModules * cellSize;
+  const originY = boxY + padding + quietModules * cellSize;
+
+  ctx.fillStyle = '#000000';
+  for (let row = 0; row < moduleCount; row++) {
+    for (let col = 0; col < moduleCount; col++) {
+      if (qr.modules.get(row, col)) {
+        const px = Math.floor(originX + col * cellSize);
+        const py = Math.floor(originY + row * cellSize);
+        const nextPx = Math.floor(originX + (col + 1) * cellSize);
+        const nextPy = Math.floor(originY + (row + 1) * cellSize);
+        ctx.fillRect(px, py, Math.max(1, nextPx - px), Math.max(1, nextPy - py));
+      }
+    }
+  }
+  ctx.restore();
+}
+
+export async function renderMembershipCardSideToCanvas(
+  model: MembershipCardModel,
+  side: CardSide,
+  dimensions: { width: number; height: number } = {
+    width: CARD_EXPORT_PNG_WIDTH,
+    height: CARD_EXPORT_PNG_HEIGHT
+  }
+): Promise<HTMLCanvasElement> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = dimensions.width;
+  canvas.height = dimensions.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Could not initialize 2D canvas context for card export.');
+  }
+
+  const scaleX = dimensions.width / CARD_LOGICAL_WIDTH;
+  const scaleY = dimensions.height / CARD_LOGICAL_HEIGHT;
+  ctx.scale(scaleX, scaleY);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  await drawSharedCardChrome(ctx, model, side);
+
+  const devFont = '"Mukta", "Noto Sans Devanagari", sans-serif';
+  const latinFont = '"Outfit", "Inter", "Mukta", sans-serif';
+  const monoFont = '"JetBrains Mono", ui-monospace, monospace';
+  const labelFont = model.cardLanguage === 'en' ? `600 18px ${latinFont}` : `600 20px ${devFont}`;
+
+  if (side === 'front') {
+    // Left Portrait Frame (exact match to template PDF)
+    const frameX = 44;
+    const frameY = 244;
+    const frameW = 220;
+    const frameH = 294;
+
+    ctx.save();
+    drawRoundedRectPath(ctx, frameX, frameY, frameW, frameH, 18);
+    ctx.fillStyle = 'rgba(7, 26, 71, 0.55)';
+    ctx.fill();
+    ctx.strokeStyle = '#DFB955';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    const photoX = frameX + 14;
+    const photoY = frameY + 14;
+    const photoW = frameW - 28;
+    const photoH = model.photoDataUrl ? frameH - 28 : 216;
+
+    drawRoundedRectPath(ctx, photoX, photoY, photoW, photoH, 12);
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(photoX, photoY, photoW, photoH);
+
+    if (model.photoDataUrl) {
+      try {
+        const photoImg = await loadImageCached(model.photoDataUrl);
+        const imgAspect = photoImg.naturalWidth / photoImg.naturalHeight;
+        const boxAspect = photoW / photoH;
+        let dw = photoW;
+        let dh = photoH;
+        let dx = photoX;
+        let dy = photoY;
+        if (imgAspect > boxAspect) {
+          dh = photoH;
+          dw = photoH * imgAspect;
+          dx = photoX - (dw - photoW) / 2;
+        } else {
+          dw = photoW;
+          dh = photoW / imgAspect;
+          dy = photoY - (dh - photoH) * 0.25;
+        }
+        ctx.drawImage(photoImg, dx, dy, dw, dh);
+      } catch {
+        // Leave clean blank area if photo cannot decode
+      }
+    }
+    ctx.restore();
+
+    if (!model.photoDataUrl) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+      ctx.font = model.cardLanguage === 'en' ? `600 15px ${latinFont}` : `600 18px ${devFont}`;
+      ctx.fillText(model.labels.photoCaption, frameX + frameW / 2, frameY + frameH - 30);
+    }
+    ctx.restore();
+
+    // Right Details Column (FULL WIDTH — NO FRONT QR!)
+    const colX = 298;
+    const maxW = 736;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+
+    // 1. Full Name
+    let cursorY = 242;
+    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+    ctx.font = labelFont;
+    ctx.fillText(model.labels.fullName, colX, cursorY);
+    cursorY += 26;
+
+    if (model.fullName) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 29px ${devFont}`;
+      const nameLines = wrapTextLines(ctx, model.fullName, maxW, 2);
+      for (const line of nameLines) {
+        ctx.fillText(line, colX, cursorY);
+        cursorY += 34;
+      }
+    } else {
+      cursorY += 34;
+    }
+
+    // 2. Member Number
+    cursorY = Math.max(cursorY + 12, 326);
+    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+    ctx.font = labelFont;
+    ctx.fillText(model.labels.memberNumber, colX, cursorY);
+    cursorY += 26;
+
+    if (model.membershipCode) {
+      ctx.fillStyle = '#F2CA52';
+      ctx.font = `700 22px ${monoFont}`;
+      ctx.fillText(model.membershipCode, colX, cursorY);
+    }
+
+    // 3. Locality
+    cursorY = 408;
+    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+    ctx.font = labelFont;
+    ctx.fillText(model.labels.locality, colX, cursorY);
+    cursorY += 25;
+
+    if (model.locality) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 23px ${devFont}`;
+      const locLines = wrapTextLines(ctx, model.locality, maxW, 2);
+      for (const line of locLines) {
+        ctx.fillText(line, colX, cursorY);
+        cursorY += 27;
+      }
+    }
+
+    // 4. Issue Date
+    cursorY = 492;
+    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+    ctx.font = labelFont;
+    ctx.fillText(model.labels.issueDate, colX, cursorY);
+    cursorY += 25;
+
+    if (model.issueDateFormatted) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 22px ${devFont}`;
+      ctx.fillText(model.issueDateFormatted, colX, cursorY);
+    }
+  } else {
+    // BACK SIDE: DOB + Address on left, SINGLE operational QR on right (NO repeated member number, NO terms block)
+    const leftX = 48;
+    const leftMaxW = 664;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+
+    // Date of Birth
+    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+    ctx.font = labelFont;
+    ctx.fillText(model.labels.dateOfBirth, leftX, 246);
+
+    if (model.dateOfBirthFormatted) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 26px ${devFont}`;
+      ctx.fillText(model.dateOfBirthFormatted, leftX, 274);
+    }
+
+    // Address
+    ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+    ctx.font = labelFont;
+    ctx.fillText(model.labels.address, leftX, 332);
+
+    if (model.address) {
+      ctx.fillStyle = '#FFFFFF';
+      // Adapt comfortably between 23px and 20px only if extremely long so EVERY line prints with ZERO ellipses
+      let fontSize = 23;
+      let lineHeight = 31;
+      ctx.font = `600 ${fontSize}px ${devFont}`;
+      let lines = wrapTextLines(ctx, model.address, leftMaxW, 8);
+      if (lines.length > 5) {
+        fontSize = 20;
+        lineHeight = 27;
+        ctx.font = `600 ${fontSize}px ${devFont}`;
+        lines = wrapTextLines(ctx, model.address, leftMaxW, 7);
+      }
+      let y = 362;
+      for (const line of lines) {
+        ctx.fillText(line, leftX, y);
+        y += lineHeight;
+      }
+    }
+
+    // Right QR Panel (plain white surround, static QR only when issued)
+    const qrBoxSize = 282;
+    const qrBoxX = 750;
+    const qrBoxY = 246;
+    if (model.isIssued && model.qrUrl) {
+      drawQrMatrix(ctx, model.qrUrl, qrBoxX, qrBoxY, qrBoxSize);
+    } else {
+      ctx.save();
+      drawRoundedRectPath(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 18);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  return canvas;
+}
+
+export async function exportMembershipCardPngBlob(
+  model: MembershipCardModel,
+  side: CardSide
+): Promise<Blob> {
+  const canvas = await renderMembershipCardSideToCanvas(model, side, {
+    width: CARD_EXPORT_PNG_WIDTH,
+    height: CARD_EXPORT_PNG_HEIGHT
+  });
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('Could not encode card PNG image.'));
+    }, 'image/png');
+  });
+}
+
+/**
+ * Generates an exact 2-page BVA Membership Card PDF:
+ * - Page 1: Front
+ * - Page 2: Back (with single operational QR)
+ * - Exact page size: 243 × 153 points = 3.375 × 2.125 inches (CR80 / 27:17)
+ */
+export async function exportMembershipCardPdfBlob(
+  model: MembershipCardModel
+): Promise<Blob> {
+  // Render at 2x logical (2160 x 1360 = 640 DPI!) so Devanagari & QR are razor-sharp in print
+  const [frontCanvas, backCanvas] = await Promise.all([
+    renderMembershipCardSideToCanvas(model, 'front', { width: 2160, height: 1360 }),
+    renderMembershipCardSideToCanvas(model, 'back', { width: 2160, height: 1360 })
+  ]);
+
+  const frontDataUrl = frontCanvas.toDataURL('image/png');
+  const backDataUrl = backCanvas.toDataURL('image/png');
+
+  const pdf = new jsPDF({
+    orientation: 'landscape',
+    unit: 'pt',
+    format: [CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT],
+    compress: true
+  });
+
+  pdf.addImage(frontDataUrl, 'PNG', 0, 0, CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT, undefined, 'FAST');
+  pdf.addPage([CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT], 'landscape');
+  pdf.addImage(backDataUrl, 'PNG', 0, 0, CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT, undefined, 'FAST');
+
+  return pdf.output('blob');
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}

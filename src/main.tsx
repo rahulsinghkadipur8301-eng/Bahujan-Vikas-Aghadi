@@ -1,19 +1,47 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import {
+  GOOGLE_MAPS_CONFIG_FAILED_EVENT,
+  GOOGLE_MAPS_QUOTA_EXCEEDED_EVENT,
+  classifyGoogleMapsConsoleError,
+  markSessionMapConfigFailed
+} from './utils/googleMapsConfig';
 
-// Google Maps Platform Demo Key Quota Defense (Tier 1: Maps JS API auth & tile quota listener)
+// Google Maps Platform runtime error & quota listener (Maps JS API auth, mapId config, and tile quota)
 if (typeof window !== 'undefined') {
-  (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
-    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+  const handleGoogleMapsLog = (args: unknown[]) => {
+    const msg = args.map((a) => String(a)).join(' ');
+    const category = classifyGoogleMapsConsoleError(msg);
+    if (category === 'quota') {
+      markSessionMapConfigFailed();
+      window.dispatchEvent(new CustomEvent(GOOGLE_MAPS_QUOTA_EXCEEDED_EVENT));
+    } else if (category === 'map_config' || category === 'auth') {
+      markSessionMapConfigFailed();
+      window.dispatchEvent(
+        new CustomEvent(GOOGLE_MAPS_CONFIG_FAILED_EVENT, { detail: { category } })
+      );
+    }
   };
+
+  (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
+    markSessionMapConfigFailed();
+    window.dispatchEvent(new CustomEvent(GOOGLE_MAPS_QUOTA_EXCEEDED_EVENT));
+    window.dispatchEvent(
+      new CustomEvent(GOOGLE_MAPS_CONFIG_FAILED_EVENT, { detail: { category: 'auth' } })
+    );
+  };
+
   const origError = console.error;
   console.error = (...args: unknown[]) => {
     origError.apply(console, args);
-    const msg = args.map((a) => String(a)).join(' ');
-    if (msg.includes('OverQuotaMapError') || msg.includes('QuotaExceededError')) {
-      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-    }
+    handleGoogleMapsLog(args);
+  };
+
+  const origWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    origWarn.apply(console, args);
+    handleGoogleMapsLog(args);
   };
 }
 

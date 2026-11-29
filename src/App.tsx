@@ -498,7 +498,13 @@ export default function App() {
       case 'vision':
         return <VisionView currentLang={currentLang} />;
       case 'elections':
-        return <ElectionsView currentLang={currentLang} initialSubTab={navState.subTab} />;
+        return (
+          <ElectionsView
+            currentLang={currentLang}
+            initialSubTab={navState.subTab}
+            onNavigate={handleNavigate}
+          />
+        );
       case 'news':
         return (
           <NewsMediaPubsView

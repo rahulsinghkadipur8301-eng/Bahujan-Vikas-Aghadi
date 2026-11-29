@@ -597,6 +597,58 @@
   border-radius: 999px;
 }
 
+@keyframes bva-membership-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.bva-membership-issuance-sweep::after {
+  content: '';
+  position: absolute;
+  inset: -10% 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(242, 202, 82, 0.28) 45%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(242, 202, 82, 0.24) 55%,
+    transparent 100%
+  );
+  animation: bva-membership-sweep 520ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+@keyframes bva-qr-scan {
+  0% {
+    top: 10%;
+    opacity: 0.35;
+  }
+  50% {
+    top: 86%;
+    opacity: 1;
+  }
+  100% {
+    top: 10%;
+    opacity: 0.35;
+  }
+}
+
+.bva-qr-scanline {
+  animation: bva-qr-scan 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

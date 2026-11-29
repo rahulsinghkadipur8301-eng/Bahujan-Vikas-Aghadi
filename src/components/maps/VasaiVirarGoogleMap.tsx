@@ -1,18 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   APIProvider,
-  APILoadingStatus,
   AdvancedMarker,
   InfoWindow,
   Map as GoogleMap,
   Pin,
   useAdvancedMarkerRef,
-  useApiLoadingStatus,
   useMap
 } from '@vis.gl/react-google-maps';
 import { ExternalLink, Layers, Map as MapIcon, MapPin, Mountain, RotateCcw } from 'lucide-react';
 import { Lang } from '../../data/dossier/types';
 import { GoogleMapsEmbedFallback } from './GoogleMapsEmbedFallback';
+import { GoogleMapsCapabilityObserver } from './GoogleMapsCapabilityObserver';
+import {
+  GOOGLE_MAPS_ATTRIBUTION_ID,
+  hasSessionMapConfigFailed,
+  resolveGoogleMapsMapId,
+  shouldActivateEmbedFallback,
+  shouldRenderAdvancedMarkers
+} from '../../utils/googleMapsConfig';
 
 export interface GoogleMapSpot {
   id: string;
@@ -147,34 +153,6 @@ const CameraController: React.FC<{
   return null;
 };
 
-const MapStatusBanner: React.FC<{
-  lang: Lang;
-  selectedSpot?: GoogleMapSpot;
-  defaultCenter: { lat: number; lng: number };
-  defaultZoom: number;
-  mapTypeId: 'roadmap' | 'hybrid' | 'terrain';
-}> = ({ lang, selectedSpot, defaultCenter, defaultZoom, mapTypeId }) => {
-  const status = useApiLoadingStatus();
-  if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
-    const lat = selectedSpot?.lat ?? defaultCenter.lat;
-    const lng = selectedSpot?.lng ?? defaultCenter.lng;
-    return (
-      <div className="absolute inset-0 z-20">
-        <GoogleMapsEmbedFallback
-          lat={lat}
-          lng={lng}
-          zoom={selectedSpot ? 14 : defaultZoom}
-          mapMode={mapTypeId}
-          lang={lang}
-          title={selectedSpot?.title || 'Vasai–Virar, Maharashtra'}
-          directionsUrl={selectedSpot?.mapsUrl}
-        />
-      </div>
-    );
-  }
-  return null;
-};
-
 export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
   lang,
   spots,
@@ -186,10 +164,31 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
   showQuickBar = true
 }) => {
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+  const mapId = resolveGoogleMapsMapId(import.meta.env.VITE_GOOGLE_MAPS_MAP_ID);
   const [mapTypeId, setMapTypeId] = useState<'roadmap' | 'hybrid' | 'terrain'>('roadmap');
   const [activeMarker, setActiveMarker] = useState<AdvancedMarkerNode>(null);
   const [infoOpen, setInfoOpen] = useState<boolean>(true);
   const [resetCounter, setResetCounter] = useState(0);
+  const [isMapReady, setIsMapReady] = useState(false);
+  const [advancedMarkersAvailable, setAdvancedMarkersAvailable] = useState(false);
+  const [mapConfigFailed, setMapConfigFailed] = useState<boolean>(() =>
+    hasSessionMapConfigFailed()
+  );
+
+  const useEmbedFallback = shouldActivateEmbedFallback({
+    apiKey,
+    hasConfigFailure: mapConfigFailed
+  });
+  const canRenderAdvancedMarkers = shouldRenderAdvancedMarkers({
+    isMapReady,
+    isAdvancedMarkersAvailable: advancedMarkersAvailable,
+    hasConfigFailure: mapConfigFailed
+  });
+
+  const handleMapConfigFailure = useCallback(() => {
+    setMapConfigFailed(true);
+    setActiveMarker(null);
+  }, []);
 
   const sortedSpots = useMemo(
     () => [...spots].sort((a, b) => b.lat - a.lat),
@@ -284,21 +283,15 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
 
       {/* Live Google Map Canvas (Explicit CSS Height — CF2) */}
       <div className={`relative w-full ${heightClass}`}>
-        {apiKey ? (
+        {!useEmbedFallback ? (
           <APIProvider
             apiKey={apiKey}
             libraries={['marker']}
+            language="en"
             region="IN"
           >
-            <MapStatusBanner
-              lang={lang}
-              selectedSpot={selectedSpot}
-              defaultCenter={defaultCenter}
-              defaultZoom={defaultZoom}
-              mapTypeId={mapTypeId}
-            />
             <GoogleMap
-              mapId="DEMO_MAP_ID"
+              mapId={mapId}
               defaultCenter={defaultCenter}
               defaultZoom={defaultZoom}
               mapTypeId={mapTypeId}
@@ -309,9 +302,15 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
               cameraControl={false}
               rotateControl={false}
               zoomControl={true}
-              internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+              internalUsageAttributionIds={[GOOGLE_MAPS_ATTRIBUTION_ID]}
               style={{ width: '100%', height: '100%' }}
             >
+              <GoogleMapsCapabilityObserver
+                onMapReadyChange={setIsMapReady}
+                onAdvancedMarkersChange={setAdvancedMarkersAvailable}
+                onConfigFailure={handleMapConfigFailure}
+              />
+
               <CameraController
                 selectedSpot={selectedSpot}
                 defaultCenter={defaultCenter}
@@ -319,17 +318,18 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
                 resetCounter={resetCounter}
               />
 
-              {sortedSpots.map((spot, idx) => (
-                <SpotAdvancedMarker
-                  key={spot.id}
-                  spot={spot}
-                  isSelected={selectedSpot?.id === spot.id}
-                  zIndex={selectedSpot?.id === spot.id ? 1000 : idx + 1}
-                  onSelect={handleMarkerSelect}
-                />
-              ))}
+              {canRenderAdvancedMarkers &&
+                sortedSpots.map((spot, idx) => (
+                  <SpotAdvancedMarker
+                    key={spot.id}
+                    spot={spot}
+                    isSelected={selectedSpot?.id === spot.id}
+                    zIndex={selectedSpot?.id === spot.id ? 1000 : idx + 1}
+                    onSelect={handleMarkerSelect}
+                  />
+                ))}
 
-              {infoOpen && selectedSpot && activeMarker && (
+              {canRenderAdvancedMarkers && infoOpen && selectedSpot && activeMarker && (
                 <InfoWindow
                   anchor={activeMarker}
                   onCloseClick={() => setInfoOpen(false)}

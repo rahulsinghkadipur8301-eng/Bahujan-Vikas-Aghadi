@@ -30,6 +30,8 @@ import { AppaAmcheVideoCard } from '../components/media/AppaAmcheVideoCard';
 import { BvaVideoGallery } from '../components/media/BvaVideoGallery';
 import { KshitijPodium3DShowcase } from '../components/KshitijPodium3DShowcase';
 import { NagarsevakDirectory } from '../components/leadership/NagarsevakDirectory';
+import { FindMyWardLookup } from '../components/FindMyWardLookup';
+import { BvaMembershipSection } from '../components/membership/BvaMembershipSection';
 import { EditorialAttributionLine, ProjectStatusTag } from '../components/common/SourceAttribution';
 import { Lang, RouteId, t } from '../data/dossier/types';
 import {
@@ -2146,6 +2148,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
               );
             })}
           </div>
+          {/* Smart Geolocation & Locality Lookup: Find My Ward, BVA Nagarsevaks & Local Infrastructure */}
+          <FindMyWardLookup
+            currentLang={currentLang}
+            onNavigate={onNavigate}
+            onJumpToFullRoster={jumpToNagarsevakRoster}
+          />
           {/* Interactive 70 BVA Nagarsevaks Directory (Compact Expandable View + Live Ward Search) */}
           <NagarsevakDirectory
             currentLang={currentLang}
@@ -2154,6 +2162,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           />
         </div>
       </section>
+
+      <div className="bva-section-divider" aria-hidden="true" />
+
+      {/* 8.5. BVA VOLUNTARY MEMBERSHIP SECTION — Live Animated 27:17 Card Preview, Persistent Issuance & Lookup */}
+      <BvaMembershipSection currentLang={currentLang} />
 
       <div className="bva-section-divider" aria-hidden="true" />
 

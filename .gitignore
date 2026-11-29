@@ -11,3 +11,7 @@ coverage/
 .gmp_cache/
 public/assets/aistudio/
 *.mov
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+

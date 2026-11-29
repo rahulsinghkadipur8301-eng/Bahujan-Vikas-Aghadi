@@ -1,0 +1,297 @@
+import {
+  FIELD_LIMITS,
+  MembershipDraftInput,
+  PhotoCropTransform,
+  PublicMembershipCardRecord
+} from './membershipRules';
+
+export interface BackendHealthStatus {
+  available: boolean;
+  backendConfigured: boolean;
+  publicOriginConfigured: boolean;
+}
+
+export interface MembershipApiError {
+  ok: false;
+  status: number;
+  code: string;
+  message: string;
+  fieldErrors?: Record<string, string>;
+}
+
+export interface MembershipApiSuccess {
+  ok: true;
+  status: number;
+  record: PublicMembershipCardRecord;
+}
+
+export function createClientIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `bva-reg-${crypto.randomUUID()}`;
+  }
+  const rand = Array.from({ length: 24 }, () =>
+    Math.floor(Math.random() * 16).toString(16)
+  ).join('');
+  return `bva-reg-${Date.now().toString(36)}-${rand}`;
+}
+
+export async function checkMembershipBackendHealth(
+  signal?: AbortSignal
+): Promise<BackendHealthStatus> {
+  try {
+    const res = await fetch('/api/memberships/health', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal
+    });
+    const data = (await res.json().catch(() => null)) as Partial<BackendHealthStatus> | null;
+    if (!data) {
+      return {
+        available: false,
+        backendConfigured: false,
+        publicOriginConfigured: false
+      };
+    }
+    return {
+      available: Boolean(res.ok && data.available),
+      backendConfigured: Boolean(data.backendConfigured),
+      publicOriginConfigured: Boolean(data.publicOriginConfigured)
+    };
+  } catch {
+    return {
+      available: false,
+      backendConfigured: false,
+      publicOriginConfigured: false
+    };
+  }
+}
+
+export async function createMembershipRecord(
+  input: MembershipDraftInput,
+  idempotencyKey: string,
+  signal?: AbortSignal
+): Promise<MembershipApiSuccess | MembershipApiError> {
+  try {
+    const res = await fetch('/api/memberships', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Idempotency-Key': idempotencyKey
+      },
+      body: JSON.stringify(input),
+      signal
+    });
+    const payload = (await res.json().catch(() => null)) as {
+      record?: PublicMembershipCardRecord;
+      code?: string;
+      message?: string;
+      fieldErrors?: Record<string, string>;
+    } | null;
+
+    if (!res.ok || !payload?.record) {
+      return {
+        ok: false,
+        status: res.status,
+        code: payload?.code || 'REQUEST_FAILED',
+        message:
+          payload?.message ||
+          'Could not save the membership record right now. Please try again.',
+        fieldErrors: payload?.fieldErrors
+      };
+    }
+
+    return {
+      ok: true,
+      status: res.status,
+      record: payload.record
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        status: 0,
+        code: 'ABORTED',
+        message: 'Request cancelled.'
+      };
+    }
+    return {
+      ok: false,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Network error while saving your membership card. Please check your connection and try again.'
+    };
+  }
+}
+
+export async function fetchMembershipRecordByCode(
+  code: string,
+  signal?: AbortSignal
+): Promise<MembershipApiSuccess | MembershipApiError> {
+  try {
+    const res = await fetch(`/api/memberships/${encodeURIComponent(code)}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal
+    });
+    const payload = (await res.json().catch(() => null)) as {
+      record?: PublicMembershipCardRecord;
+      code?: string;
+      message?: string;
+    } | null;
+
+    if (res.status === 404) {
+      return {
+        ok: false,
+        status: 404,
+        code: 'NOT_FOUND',
+        message: 'No card found for this number.'
+      };
+    }
+    if (!res.ok || !payload?.record) {
+      return {
+        ok: false,
+        status: res.status,
+        code: payload?.code || 'LOOKUP_ERROR',
+        message: payload?.message || 'Could not retrieve the card right now.'
+      };
+    }
+
+    return {
+      ok: true,
+      status: res.status,
+      record: payload.record
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        status: 0,
+        code: 'ABORTED',
+        message: 'Lookup superseded.'
+      };
+    }
+    return {
+      ok: false,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Could not retrieve the card right now.'
+    };
+  }
+}
+
+const ALLOWED_UPLOAD_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+export interface LoadedSourcePhoto {
+  objectUrl: string;
+  naturalWidth: number;
+  naturalHeight: number;
+}
+
+export async function validateAndLoadPhotoFile(
+  file: File
+): Promise<{ ok: true; loaded: LoadedSourcePhoto } | { ok: false; errorKey: 'type' | 'size' | 'decode' }> {
+  if (!ALLOWED_UPLOAD_MIMES.has(file.type)) {
+    return { ok: false, errorKey: 'type' };
+  }
+  if (file.size <= 0 || file.size > FIELD_LIMITS.maxUploadSourceBytes) {
+    return { ok: false, errorKey: 'size' };
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth < 40 || img.naturalHeight < 40) {
+          reject(new Error('Image too small'));
+          return;
+        }
+        resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      };
+      img.onerror = () => reject(new Error('Decode failed'));
+      img.src = objectUrl;
+    });
+    return {
+      ok: true,
+      loaded: {
+        objectUrl,
+        naturalWidth: dims.w,
+        naturalHeight: dims.h
+      }
+    };
+  } catch {
+    URL.revokeObjectURL(objectUrl);
+    return { ok: false, errorKey: 'decode' };
+  }
+}
+
+/**
+ * Renders the user's selected portrait with pan/zoom fitting onto a clean metadata-free
+ * 480x540 JPEG canvas (preserving natural orientation and facial proportions).
+ */
+export async function renderFittedPortraitDataUrl(
+  objectUrl: string,
+  crop: PhotoCropTransform
+): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Unable to read portrait image'));
+    el.src = objectUrl;
+  });
+
+  const targetW = 480;
+  const targetH = 540;
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas unavailable');
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, targetW, targetH);
+
+  const imgAspect = img.naturalWidth / img.naturalHeight;
+  const targetAspect = targetW / targetH;
+  let baseW = targetW;
+  let baseH = targetH;
+  if (imgAspect > targetAspect) {
+    baseH = targetH;
+    baseW = targetH * imgAspect;
+  } else {
+    baseW = targetW;
+    baseH = targetW / imgAspect;
+  }
+
+  const zoom = Math.min(2.4, Math.max(1, crop.zoom));
+  const drawW = baseW * zoom;
+  const drawH = baseH * zoom;
+
+  const maxShiftX = Math.max(0, (drawW - targetW) / 2);
+  const maxShiftY = Math.max(0, (drawH - targetH) / 2);
+  const shiftX = (Math.max(-50, Math.min(50, crop.offsetX)) / 50) * maxShiftX;
+  const shiftY = (Math.max(-50, Math.min(50, crop.offsetY)) / 50) * maxShiftY;
+
+  // Bias default vertical anchor slightly upward (0.35) so faces stay framed cleanly by default
+  const defaultTop = -(drawH - targetH) * 0.35;
+  const clampedTop = Math.min(0, Math.max(targetH - drawH, defaultTop + shiftY));
+  const clampedLeft = Math.min(0, Math.max(targetW - drawW, (targetW - drawW) / 2 + shiftX));
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, clampedLeft, clampedTop, drawW, drawH);
+
+  // Encode within 450 KB limit cleanly
+  let quality = 0.88;
+  let dataUrl = canvas.toDataURL('image/jpeg', quality);
+  while (dataUrl.length * 0.75 > FIELD_LIMITS.maxPhotoBytes && quality > 0.55) {
+    quality -= 0.08;
+    dataUrl = canvas.toDataURL('image/jpeg', quality);
+  }
+  return dataUrl;
+}

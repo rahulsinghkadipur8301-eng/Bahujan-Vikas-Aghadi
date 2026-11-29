@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3 } from 'lucide-react';
 import { ConstituencyMap } from '../components/ConstituencyMap';
 import { NagarsevakDirectory } from '../components/leadership/NagarsevakDirectory';
+import { FindMyWardLookup } from '../components/FindMyWardLookup';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
 import {
@@ -9,16 +10,21 @@ import {
   EditorialAttributionLine,
   SourcesDrawer
 } from '../components/common/SourceAttribution';
-import { ElectionRecordItem, Lang, t } from '../data/dossier/types';
+import { ElectionRecordItem, Lang, RouteId, t } from '../data/dossier/types';
 import { ELECTION_CHART_SERIES, ELECTION_RECORDS } from '../data/dossier/visionAndElections';
 import { computeSeatPercentage } from '../utils/dossierRules';
 
 interface ElectionsViewProps {
   currentLang: Lang;
   initialSubTab?: string;
+  onNavigate?: (route: RouteId, subTab?: string, sourceSectionId?: string) => void;
 }
 
-export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang, initialSubTab }) => {
+export const ElectionsView: React.FC<ElectionsViewProps> = ({
+  currentLang,
+  initialSubTab,
+  onNavigate
+}) => {
   const [typeFilter, setTypeFilter] = useState<'all' | ElectionRecordItem['type']>('all');
 
   const scrollToRoster = () => {
@@ -172,6 +178,17 @@ export const ElectionsView: React.FC<ElectionsViewProps> = ({ currentLang, initi
               })}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Find My Ward & Nagarsevak Smart Geolocation Lookup */}
+      <section className="bg-[#FAF9F5] bva-section border-b border-slate-200">
+        <div className="bva-container">
+          <FindMyWardLookup
+            currentLang={currentLang}
+            onNavigate={onNavigate}
+            onJumpToFullRoster={scrollToRoster}
+          />
         </div>
       </section>
 

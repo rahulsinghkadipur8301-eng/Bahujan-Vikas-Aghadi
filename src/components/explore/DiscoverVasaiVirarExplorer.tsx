@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APIProvider,
-  APILoadingStatus,
   AdvancedMarker,
   Map as GoogleMap,
-  useApiLoadingStatus,
   useMap
 } from '@vis.gl/react-google-maps';
 import {
@@ -39,6 +37,14 @@ import {
 } from 'lucide-react';
 import { Lang, t } from '../../data/dossier/types';
 import { GoogleMapsEmbedFallback } from '../maps/GoogleMapsEmbedFallback';
+import { GoogleMapsCapabilityObserver } from '../maps/GoogleMapsCapabilityObserver';
+import {
+  GOOGLE_MAPS_ATTRIBUTION_ID,
+  hasSessionMapConfigFailed,
+  resolveGoogleMapsMapId,
+  shouldActivateEmbedFallback,
+  shouldRenderAdvancedMarkers
+} from '../../utils/googleMapsConfig';
 import {
   DESTINATION_CATEGORIES,
   DestinationCategory,
@@ -212,46 +218,13 @@ const MapCameraController: React.FC<{
   return null;
 };
 
-const MapApiFailureFallback: React.FC<{
-  lang: Lang;
-  activeDestination: TourismDestination | null;
-  mapMode: MapMode;
-}> = ({ lang, activeDestination, mapMode }) => {
-  const status = useApiLoadingStatus();
-  if (status !== APILoadingStatus.FAILED && status !== APILoadingStatus.AUTH_FAILURE) {
-    return null;
-  }
-
-  const lat =
-    activeDestination && typeof activeDestination.lat === 'number'
-      ? activeDestination.lat
-      : REGION_DEFAULT_CENTER.lat;
-  const lng =
-    activeDestination && typeof activeDestination.lng === 'number'
-      ? activeDestination.lng
-      : REGION_DEFAULT_CENTER.lng;
-
-  return (
-    <div className="absolute inset-0 z-30">
-      <GoogleMapsEmbedFallback
-        lat={lat}
-        lng={lng}
-        zoom={activeDestination ? 14 : REGION_DEFAULT_ZOOM}
-        mapMode={mapMode}
-        lang={lang}
-        title={activeDestination ? t(activeDestination.name, lang) : 'Vasai–Virar, Maharashtra'}
-        directionsUrl={activeDestination ? getDirectionsUrl(activeDestination, lang) : undefined}
-      />
-    </div>
-  );
-};
-
 export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProps> = ({
   currentLang,
   mode,
   onOpenFullPage
 }) => {
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+  const mapId = resolveGoogleMapsMapId(import.meta.env.VITE_GOOGLE_MAPS_MAP_ID);
 
   const [activeCategory, setActiveCategory] = useState<DestinationCategory | 'all' | 'saved'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -262,8 +235,26 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
   const [resetCounter, setResetCounter] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sharedId, setSharedId] = useState<string | null>(null);
+  const [isMapReady, setIsMapReady] = useState(false);
+  const [advancedMarkersAvailable, setAdvancedMarkersAvailable] = useState(false);
+  const [mapConfigFailed, setMapConfigFailed] = useState<boolean>(() =>
+    hasSessionMapConfigFailed()
+  );
   // Automatic scroll-to-map synchronization is always active so map pointing happens seamlessly
   const scrollSyncEnabled = true;
+
+  const useEmbedFallback = shouldActivateEmbedFallback({
+    apiKey,
+    hasConfigFailure: mapConfigFailed
+  });
+  const canRenderAdvancedMarkers = shouldRenderAdvancedMarkers({
+    isMapReady,
+    isAdvancedMarkersAvailable: advancedMarkersAvailable,
+    hasConfigFailure: mapConfigFailed
+  });
+  const handleMapConfigFailure = useCallback(() => {
+    setMapConfigFailed(true);
+  }, []);
 
   // Responsive single-mount viewport detection so only ONE GoogleMap/APIProvider mounts at a time
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
@@ -1213,15 +1204,10 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
       )}
 
       {/* Live Google Map */}
-      {apiKey ? (
-        <APIProvider apiKey={apiKey} libraries={['marker']} region="IN">
-          <MapApiFailureFallback
-            lang={currentLang}
-            activeDestination={activeDestination}
-            mapMode={mapMode}
-          />
+      {!useEmbedFallback ? (
+        <APIProvider apiKey={apiKey} libraries={['marker']} language="en" region="IN">
           <GoogleMap
-            mapId="DEMO_MAP_ID"
+            mapId={mapId}
             defaultCenter={REGION_DEFAULT_CENTER}
             defaultZoom={REGION_DEFAULT_ZOOM}
             mapTypeId={mapMode}
@@ -1232,66 +1218,73 @@ export const DiscoverVasaiVirarExplorer: React.FC<DiscoverVasaiVirarExplorerProp
             cameraControl={false}
             rotateControl={false}
             zoomControl={true}
-            internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+            internalUsageAttributionIds={[GOOGLE_MAPS_ATTRIBUTION_ID]}
             style={{ width: '100%', height: '100%' }}
           >
+            <GoogleMapsCapabilityObserver
+              onMapReadyChange={setIsMapReady}
+              onAdvancedMarkersChange={setAdvancedMarkersAvailable}
+              onConfigFailure={handleMapConfigFailure}
+            />
+
             <MapCameraController
               activeDestination={activeDestination}
               resetCounter={resetCounter}
             />
 
-            {mappableDestinations.map((dest, idx) => {
-              const isSelected = activeDestination?.id === dest.id;
-              const pinStyle = getCategoryPinStyle(dest.category);
-              if (typeof dest.lat !== 'number' || typeof dest.lng !== 'number') return null;
+            {canRenderAdvancedMarkers &&
+              mappableDestinations.map((dest, idx) => {
+                const isSelected = activeDestination?.id === dest.id;
+                const pinStyle = getCategoryPinStyle(dest.category);
+                if (typeof dest.lat !== 'number' || typeof dest.lng !== 'number') return null;
 
-              return (
-                <AdvancedMarker
-                  key={dest.id}
-                  position={{ lat: dest.lat, lng: dest.lng }}
-                  title={t(dest.name, currentLang)}
-                  zIndex={isSelected ? 1000 : idx + 1}
-                  onClick={() => handlePinClick(dest)}
-                >
-                  <div className="relative flex flex-col items-center cursor-pointer select-none">
-                    {/* Floating Active Title Callout (Active Pin ONLY) */}
-                    {isSelected && (
-                      <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-[#10285D] text-white border border-[#FFEB00] shadow-xl whitespace-nowrap max-w-[220px] truncate text-[11px] font-black font-marathi">
-                        {t(dest.name, currentLang)}
+                return (
+                  <AdvancedMarker
+                    key={dest.id}
+                    position={{ lat: dest.lat, lng: dest.lng }}
+                    title={t(dest.name, currentLang)}
+                    zIndex={isSelected ? 1000 : idx + 1}
+                    onClick={() => handlePinClick(dest)}
+                  >
+                    <div className="relative flex flex-col items-center cursor-pointer select-none">
+                      {/* Floating Active Title Callout (Active Pin ONLY) */}
+                      {isSelected && (
+                        <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-[#10285D] text-white border border-[#FFEB00] shadow-xl whitespace-nowrap max-w-[220px] truncate text-[11px] font-black font-marathi">
+                          {t(dest.name, currentLang)}
+                        </div>
+                      )}
+
+                      {/* Custom Category Pin */}
+                      <div
+                        className={`rounded-full flex items-center justify-center border-2 transition-transform duration-300 ${
+                          isSelected
+                            ? 'w-10 h-10 scale-110 shadow-[0_0_0_5px_rgba(255,235,0,0.45),0_8px_20px_rgba(16,40,93,0.45)]'
+                            : 'w-7 h-7 opacity-90 hover:opacity-100 hover:scale-110 shadow-md'
+                        }`}
+                        style={{
+                          backgroundColor: isSelected ? '#FFEB00' : pinStyle.colorHex,
+                          borderColor: isSelected ? '#10285D' : '#FFFFFF',
+                          color: isSelected ? '#10285D' : '#FFFFFF'
+                        }}
+                      >
+                        <CategoryIcon
+                          category={dest.category}
+                          className={isSelected ? 'w-4 h-4' : 'w-3.5 h-3.5'}
+                        />
                       </div>
-                    )}
 
-                    {/* Custom Category Pin */}
-                    <div
-                      className={`rounded-full flex items-center justify-center border-2 transition-transform duration-300 ${
-                        isSelected
-                          ? 'w-10 h-10 scale-110 shadow-[0_0_0_5px_rgba(255,235,0,0.45),0_8px_20px_rgba(16,40,93,0.45)]'
-                          : 'w-7 h-7 opacity-90 hover:opacity-100 hover:scale-110 shadow-md'
-                      }`}
-                      style={{
-                        backgroundColor: isSelected ? '#FFEB00' : pinStyle.colorHex,
-                        borderColor: isSelected ? '#10285D' : '#FFFFFF',
-                        color: isSelected ? '#10285D' : '#FFFFFF'
-                      }}
-                    >
-                      <CategoryIcon
-                        category={dest.category}
-                        className={isSelected ? 'w-4 h-4' : 'w-3.5 h-3.5'}
+                      {/* Pointer Stem */}
+                      <div
+                        className="w-2 h-2 rotate-45 -mt-1 border-r border-b"
+                        style={{
+                          backgroundColor: isSelected ? '#FFEB00' : pinStyle.colorHex,
+                          borderColor: isSelected ? '#10285D' : '#FFFFFF'
+                        }}
                       />
                     </div>
-
-                    {/* Pointer Stem */}
-                    <div
-                      className="w-2 h-2 rotate-45 -mt-1 border-r border-b"
-                      style={{
-                        backgroundColor: isSelected ? '#FFEB00' : pinStyle.colorHex,
-                        borderColor: isSelected ? '#10285D' : '#FFFFFF'
-                      }}
-                    />
-                  </div>
-                </AdvancedMarker>
-              );
-            })}
+                  </AdvancedMarker>
+                );
+              })}
           </GoogleMap>
         </APIProvider>
       ) : (
