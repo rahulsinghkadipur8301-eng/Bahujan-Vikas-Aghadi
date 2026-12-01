@@ -108,12 +108,48 @@ function extractBearer(req: express.Request): string | null {
   return token.startsWith('bva_ops_') ? token : null;
 }
 
-function resolvePublicOrigin(): string {
+function resolvePublicOrigin(req?: express.Request): string {
+  const candidates: string[] = [];
+
   const configured = (process.env.PUBLIC_SITE_ORIGIN || process.env.APP_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  if (configured && isAcceptablePublicOrigin(configured)) {
-    return configured;
+  if (configured) candidates.push(configured);
+
+  const vercelProdHost = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
+  if (vercelProdHost) {
+    candidates.push(
+      vercelProdHost.startsWith('http') ? vercelProdHost.replace(/\/+$/, '') : `https://${vercelProdHost}`
+    );
+  }
+
+  const vercelHost = (process.env.VERCEL_URL || '').trim();
+  if (vercelHost) {
+    candidates.push(
+      vercelHost.startsWith('http') ? vercelHost.replace(/\/+$/, '') : `https://${vercelHost}`
+    );
+  }
+
+  if (req) {
+    const forwardedHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : typeof req.headers.host === 'string'
+          ? req.headers.host.trim()
+          : '';
+    const forwardedProto =
+      typeof req.headers['x-forwarded-proto'] === 'string'
+        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+        : 'https';
+    if (forwardedHost && !forwardedHost.startsWith('localhost') && !forwardedHost.startsWith('127.0.0.1')) {
+      candidates.push(`${forwardedProto}://${forwardedHost}`.replace(/\/+$/, ''));
+    }
+  }
+
+  for (const candidate of candidates) {
+    if (isAcceptablePublicOrigin(candidate)) {
+      return candidate;
+    }
   }
   return '';
 }
@@ -763,7 +799,7 @@ export function createOpsApiRouter() {
         namedPersonReferralCount
       });
 
-      const publicOrigin = resolvePublicOrigin();
+      const publicOrigin = resolvePublicOrigin(req);
 
       return res.status(200).json({
         generatedAt: new Date().toISOString(),
@@ -909,7 +945,7 @@ export function createOpsApiRouter() {
         clientIp: getClientIp(req)
       });
 
-      const origin = resolvePublicOrigin();
+      const origin = resolvePublicOrigin(req);
 
       return res.status(200).json({
         record: {
@@ -1810,7 +1846,7 @@ export function createOpsApiRouter() {
         if (s.status !== 'active') summary.inactive += n;
       }
 
-      const origin = resolvePublicOrigin();
+      const origin = resolvePublicOrigin(req);
       const threeCharCapacity = evaluateThreeCharCapacity(Number(threeCharCountRes[0]?.total ?? 0));
 
       return res.status(200).json({
@@ -1904,7 +1940,7 @@ export function createOpsApiRouter() {
           : Promise.resolve([])
       ]);
 
-      const origin = resolvePublicOrigin();
+      const origin = resolvePublicOrigin(req);
       return res.status(200).json({
         detail: {
           code: reg.code,
@@ -2058,7 +2094,7 @@ export function createOpsApiRouter() {
               clientIp: getClientIp(req)
             });
 
-            const origin = resolvePublicOrigin();
+            const origin = resolvePublicOrigin(req);
             return res.status(201).json({
               owner: created,
               code,
@@ -2934,7 +2970,7 @@ export function createOpsApiRouter() {
   });
 
   // 21. LIVE SYSTEM HEALTH (Real PostgreSQL & Configuration Diagnostics — Zero Fake Green Checks)
-  router.get('/health', requireVerifiedStaff, requirePermission('health:read'), async (_req, res) => {
+  router.get('/health', requireVerifiedStaff, requirePermission('health:read'), async (req, res) => {
     const checkedAt = new Date().toISOString();
     try {
       const start = Date.now();
@@ -2965,7 +3001,7 @@ export function createOpsApiRouter() {
           )
       ]);
 
-      const publicOrigin = resolvePublicOrigin();
+      const publicOrigin = resolvePublicOrigin(req);
       const customMasterKey = Boolean((process.env.OPS_MASTER_SECRET || '').trim().length >= 16);
       const customTokenSecret = Boolean((process.env.MEMBERSHIP_TOKEN_SECRET || '').trim().length >= 16);
 
