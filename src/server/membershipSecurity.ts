@@ -12,7 +12,18 @@ const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getTokenSecret(): string {
   const configured = (process.env.MEMBERSHIP_TOKEN_SECRET || '').trim();
-  return configured.length >= 16 ? configured : EPHEMERAL_SECRET;
+  if (configured.length >= 16) return configured;
+  const derivedSeed = (
+    process.env.OPS_MASTER_SECRET ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.SQL_PASSWORD ||
+    ''
+  ).trim();
+  if (derivedSeed.length >= 12) {
+    return crypto.createHash('sha256').update(`bva-membership-token-v1:${derivedSeed}`).digest('hex');
+  }
+  return EPHEMERAL_SECRET;
 }
 
 /**

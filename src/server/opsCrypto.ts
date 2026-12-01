@@ -9,6 +9,8 @@ function getMasterKeyMaterial(): Buffer {
     process.env.OPS_MASTER_SECRET ||
     process.env.MEMBERSHIP_TOKEN_SECRET ||
     process.env.SQL_PASSWORD ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
     ''
   ).trim();
   const seed = configured.length >= 12 ? configured : EPHEMERAL_FALLBACK_SECRET;
