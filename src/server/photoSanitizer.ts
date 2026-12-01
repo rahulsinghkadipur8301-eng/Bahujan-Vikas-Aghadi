@@ -1,4 +1,4 @@
-import { FIELD_LIMITS } from '../utils/membershipRules';
+import { FIELD_LIMITS } from '../utils/membershipRules.ts';
 
 export interface SanitizedPhotoResult {
   ok: true;

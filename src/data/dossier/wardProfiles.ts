@@ -1,4 +1,4 @@
-import { LocalizedText, OfficeZone } from './types';
+import type { LocalizedText, OfficeZone } from './types.ts';
 
 export interface WardGeoProfile {
   wardNumber: number;
