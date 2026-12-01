@@ -25,7 +25,8 @@ export const VALID_ROUTES: RouteId[] = [
   'media',
   'publications',
   'explore',
-  'contact'
+  'contact',
+  'ops'
 ];
 
 export const HOME_SECTION_IDS = [
@@ -128,7 +129,10 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
     offices: 'jansampark-karyalay',
     karyalay: 'jansampark-karyalay',
     jansampark: 'jansampark-karyalay',
-    surya: 'development'
+    surya: 'development',
+    operations: 'ops',
+    'ops-centre': 'ops',
+    admin: 'ops'
   };
 
   if (VALID_ROUTES.includes(normalized as RouteId)) {
@@ -165,6 +169,7 @@ export function buildHashFromRoute(
   if (route === 'home' && sectionId && isHomeSectionId(sectionId) && sectionId !== 'home-hero') {
     return `/#${sectionId}`;
   }
+  if (route === 'ops') return '/ops';
   if (route === 'jansampark-karyalay') return '/jansampark-karyalay';
   if (route === 'explore' && !subTab) return '/explore-vasai-virar';
   if (route === 'home' && !subTab) return '/#home';

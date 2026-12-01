@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   APPA_REVERSE_LINE_MR,
+  BVA_3_CHAR_CRITICAL_THRESHOLD,
+  BVA_3_CHAR_TOTAL_CAPACITY,
+  BVA_3_CHAR_WARNING_THRESHOLD,
   CARD_EXPORT_PNG_HEIGHT,
   CARD_EXPORT_PNG_WIDTH,
   CARD_LOGICAL_HEIGHT,
@@ -12,12 +15,18 @@ import {
   PARTY_TAGLINE_MR,
   buildMembershipCardModel,
   buildPublicMembershipQrUrl,
+  detectReferralCodeFormat,
+  evaluateThreeCharCapacity,
   extractCardCodeFromLocation,
+  extractReferralCodeFromLocation,
   formatCardDate,
+  formatWardCardDisplay,
   isAcceptablePublicOrigin,
   isValidIndianMobileFormat,
   isValidMembershipCode,
+  isValidReferralCodeFormat,
   normalizeMembershipCode,
+  normalizeReferralCode,
   parseIsoCalendarDate,
   resolveAutoCardSide,
   validateMembershipDraft
@@ -39,15 +48,70 @@ test('card geometry, slogans, and exact bilingual tab labels match specification
   assert.equal(APPA_REVERSE_LINE_MR, 'आम्ही अप्पांचे, अप्पा आमचे.');
 });
 
-test('membership code normalization handles harmless spaces, case, and separators without altering ID', () => {
-  const canonical = 'BVA-7K9M2-PQ4RX-8V3TW-6N5YH';
-  assert.equal(isValidMembershipCode(canonical), true);
-  assert.equal(normalizeMembershipCode('bva 7k9m2 pq4rx 8v3tw 6n5yh'), canonical);
-  assert.equal(normalizeMembershipCode('  BVA-7K9M2_PQ4RX 8V3TW-6N5YH  '), canonical);
-  assert.equal(normalizeMembershipCode('7K9M2PQ4RX8V3TW6N5YH'), canonical);
+test('strict BVA 5.0 code formats and legacy backward compatibility normalize cleanly without mutating invalid characters', () => {
+  // New 5-char Member / Representative format
+  assert.equal(isValidMembershipCode('BVA-7K9M2'), true);
+  assert.equal(normalizeMembershipCode('  bva 7k9m2 '), 'BVA-7K9M2');
+  assert.equal(normalizeMembershipCode('7K9M2'), 'BVA-7K9M2');
+  assert.equal(detectReferralCodeFormat('BVA-7K9M2'), 'BVA-XXXXX');
+
+  // Named Individual 3-char and 4-char formats
+  assert.equal(normalizeReferralCode('bva 7k4'), 'BVA-7K4');
+  assert.equal(detectReferralCodeFormat('BVA-7K4'), 'BVA-XXX');
+  assert.equal(isValidReferralCodeFormat('BVA-7K4'), true);
+
+  assert.equal(normalizeReferralCode('bva_7k4m'), 'BVA-7K4M');
+  assert.equal(detectReferralCodeFormat('BVA-7K4M'), 'BVA-XXXX');
+  assert.equal(isValidReferralCodeFormat('BVA-7K4M'), true);
+
+  // Legacy 20-char Member format preserved
+  const legacyMember = 'BVA-7K9M2-PQ4RX-8V3TW-6N5YH';
+  assert.equal(isValidMembershipCode(legacyMember), true);
+  assert.equal(normalizeMembershipCode('bva 7k9m2 pq4rx 8v3tw 6n5yh'), legacyMember);
+  assert.equal(normalizeMembershipCode('  BVA-7K9M2_PQ4RX 8V3TW-6N5YH  '), legacyMember);
+  assert.equal(normalizeMembershipCode('7K9M2PQ4RX8V3TW6N5YH'), legacyMember);
+  assert.equal(detectReferralCodeFormat(legacyMember), 'LEGACY');
+
+  // Legacy W0XX-XXXX Representative format preserved
+  assert.equal(normalizeReferralCode('w023 7k4m'), 'W023-7K4M');
+  assert.equal(detectReferralCodeFormat('W023-7K4M'), 'LEGACY');
 
   // Crockford-excluded letters (I, L, O, U) must NOT be silently mutated into another ID
+  assert.equal(isValidMembershipCode(normalizeMembershipCode('BVA-IIIII')), false);
   assert.equal(isValidMembershipCode(normalizeMembershipCode('BVA-IIIII-LLLLL-OOOOO-UUUUU')), false);
+  assert.equal(isValidReferralCodeFormat(normalizeReferralCode('BVA-OIL')), false);
+  assert.equal(isValidReferralCodeFormat('BVA-7K'), false); // 2 chars invalid
+  assert.equal(isValidReferralCodeFormat('BVA-7K4M92'), false); // 6 chars invalid
+});
+
+test('3-character BVA-XXX capacity monitoring transitions cleanly through healthy, warning, critical, and exhausted states', () => {
+  assert.equal(BVA_3_CHAR_TOTAL_CAPACITY, 32768);
+
+  const healthy = evaluateThreeCharCapacity(120);
+  assert.equal(healthy.level, 'healthy');
+  assert.equal(healthy.recommendFourChar, false);
+  assert.equal(healthy.remaining, 32648);
+
+  const warning = evaluateThreeCharCapacity(BVA_3_CHAR_WARNING_THRESHOLD);
+  assert.equal(warning.level, 'warning');
+  assert.equal(warning.recommendFourChar, true);
+
+  const critical = evaluateThreeCharCapacity(BVA_3_CHAR_CRITICAL_THRESHOLD);
+  assert.equal(critical.level, 'critical');
+  assert.equal(critical.recommendFourChar, true);
+
+  const exhausted = evaluateThreeCharCapacity(BVA_3_CHAR_TOTAL_CAPACITY);
+  assert.equal(exhausted.level, 'exhausted');
+  assert.equal(exhausted.remaining, 0);
+  assert.equal(exhausted.recommendFourChar, true);
+});
+
+test('ward display formatting works across English, Marathi, and Hindi', () => {
+  assert.equal(formatWardCardDisplay(3, 'en', 'VVCMC'), 'Ward No. 3 · VVCMC');
+  assert.equal(formatWardCardDisplay(3, 'mr', 'VVCMC'), 'प्रभाग क्र. 3 · VVCMC');
+  assert.equal(formatWardCardDisplay(3, 'hi', 'VVCMC'), 'वार्ड संख्या 3 · VVCMC');
+  assert.equal(formatWardCardDisplay(null, 'en', 'VVCMC'), '');
+  assert.equal(formatWardCardDisplay(0, 'en', 'VVCMC'), '');
 });
 
 test('date parsing and formatting handle partial dates cleanly without Invalid Date', () => {
@@ -80,22 +144,27 @@ test('draft card model keeps blank fields genuinely empty with no fake ID or QR'
   assert.equal(blank.hasPersonalAccess, true);
   assert.equal(blank.fullName, '');
   assert.equal(blank.membershipCode, '');
+  assert.equal(blank.stationTown, '');
+  assert.equal(blank.wardNumberDisplay, '');
   assert.equal(blank.issueDateFormatted, '');
   assert.equal(blank.qrUrl, '');
   assert.equal(blank.labels.appaLine, 'आम्ही अप्पांचे, अप्पा आमचे.');
 });
 
-test('saved card model distinguishes public lookup records from unlocked personal records', () => {
+test('saved card model exposes Station/Town on Front and Confirmed Ward on Back, while separating public vs personal access', () => {
   const publicModel = buildMembershipCardModel({
     draft: {},
     savedRecord: {
-      membershipCode: 'BVA-7K9M2-PQ4RX-8V3TW-6N5YH',
+      membershipCode: 'BVA-7K9M2',
       fullName: 'संतोष पाटील',
-      locality: 'विरार पश्चिम',
+      stationTown: 'VIRAR',
+      locality: 'Global City, Virar West',
+      wardJurisdiction: 'VVCMC',
+      residentialWardNumber: 3,
       cardLanguage: 'mr',
       photoDataUrl: '/api/memberships/photos/00000000-0000-4000-8000-000000000001',
       issuedAt: '2026-04-10T10:00:00.000Z',
-      qrUrl: 'https://bva.example.org/?card=BVA-7K9M2-PQ4RX-8V3TW-6N5YH#bva-membership',
+      qrUrl: 'https://bva.example.org/?card=BVA-7K9M2#bva-membership',
       recordStatus: 'active',
       accessLevel: 'public',
       hasLinkedGoogleAccount: false
@@ -104,6 +173,8 @@ test('saved card model distinguishes public lookup records from unlocked persona
   });
   assert.equal(publicModel.isIssued, true);
   assert.equal(publicModel.hasPersonalAccess, false);
+  assert.equal(publicModel.stationTown, 'VIRAR');
+  assert.equal(publicModel.wardNumberDisplay, 'Ward No. 3 · VVCMC');
   assert.equal(publicModel.dateOfBirthFormatted, '');
   assert.equal(publicModel.address, '');
   assert.ok(publicModel.labels.protectedReverseTitle.length > 0);
@@ -111,38 +182,44 @@ test('saved card model distinguishes public lookup records from unlocked persona
   const personalModel = buildMembershipCardModel({
     draft: {},
     savedRecord: {
-      membershipCode: 'BVA-7K9M2-PQ4RX-8V3TW-6N5YH',
+      membershipCode: 'BVA-7K9M2',
       fullName: 'संतोष पाटील',
-      locality: 'विरार पश्चिम',
+      stationTown: 'VIRAR',
+      locality: 'Global City, Virar West',
+      wardJurisdiction: 'VVCMC',
+      residentialWardNumber: 3,
       dateOfBirth: '1989-11-04',
       address: 'B-204, Global City, Virar West',
       cardLanguage: 'mr',
       photoDataUrl: '/api/memberships/photos/00000000-0000-4000-8000-000000000001',
       issuedAt: '2026-04-10T10:00:00.000Z',
-      qrUrl: 'https://bva.example.org/?card=BVA-7K9M2-PQ4RX-8V3TW-6N5YH#bva-membership',
+      qrUrl: 'https://bva.example.org/?card=BVA-7K9M2#bva-membership',
       recordStatus: 'active',
       accessLevel: 'personal',
-      hasLinkedGoogleAccount: true
+      hasLinkedGoogleAccount: false
     },
     displayLanguage: 'en'
   });
   assert.equal(personalModel.isIssued, true);
   assert.equal(personalModel.hasPersonalAccess, true);
+  assert.equal(personalModel.stationTown, 'VIRAR');
+  assert.equal(personalModel.wardNumberDisplay, 'Ward No. 3 · VVCMC');
   assert.ok(personalModel.dateOfBirthFormatted.includes('1989'));
   assert.equal(personalModel.address, 'B-204, Global City, Virar West');
 });
 
-test('validation enforces consent checkboxes, mobile format, DOB, and printable limits', () => {
+test('validation enforces compulsory Station/Town, compulsory Municipal Ward, consents, mobile format, DOB, and printable limits', () => {
   assert.equal(isValidIndianMobileFormat('9820123456'), true);
   assert.equal(isValidIndianMobileFormat('+91 98201-23456'), true);
   assert.equal(isValidIndianMobileFormat('1234567890'), false);
 
-  const invalidRes = validateMembershipDraft(
+  // Missing stationTown and residentialWardNumber MUST fail validation
+  const missingLocationRes = validateMembershipDraft(
     {
       fullName: 'राजेश देशमुख',
       mobileNumber: '9820123456',
       dateOfBirth: '1992-05-12',
-      locality: 'Virar West',
+      locality: 'Global City',
       address: 'Bolinj Road, Virar West, Palghar 401303',
       cardLanguage: 'mr',
       photoDataUrl: 'data:image/jpeg;base64,AAAA',
@@ -151,18 +228,24 @@ test('validation enforces consent checkboxes, mobile format, DOB, and printable 
     },
     'en'
   );
-  assert.equal(invalidRes.valid, false);
-  assert.ok(invalidRes.errors.consentPublicCard);
+  assert.equal(missingLocationRes.valid, false);
+  assert.ok(missingLocationRes.errors.stationTown);
+  assert.ok(missingLocationRes.errors.residentialWard);
+  assert.ok(missingLocationRes.errors.consentPublicCard);
 
   const validRes = validateMembershipDraft(
     {
       fullName: 'राजेश देशमुख',
       mobileNumber: '9820123456',
       dateOfBirth: '1992-05-12',
-      locality: 'विरार पश्चिम',
+      stationTown: 'VIRAR',
+      locality: 'Global City',
+      pinCode: '401303',
+      residentialWardNumber: 3,
       address: 'फ्लॅट क्र. ३०२, बोळींज रोड, विरार पश्चिम, पालघर ४०१३०३',
       cardLanguage: 'mr',
       photoDataUrl: 'data:image/jpeg;base64,AAAA',
+      referralCode: 'BVA-7K4M',
       consentVoluntary: true,
       consentPublicCard: true
     },
@@ -171,27 +254,30 @@ test('validation enforces consent checkboxes, mobile format, DOB, and printable 
   assert.equal(validRes.valid, true);
 });
 
-test('public QR URL builder rejects localhost and round-trips through extractCardCodeFromLocation', () => {
+test('public QR URL builder and referral URL parser round-trip both 5-char and legacy codes', () => {
   assert.equal(isAcceptablePublicOrigin('http://localhost:3000'), false);
   assert.equal(isAcceptablePublicOrigin('http://127.0.0.1:3000'), false);
   assert.equal(isAcceptablePublicOrigin('https://bva.example.org'), true);
 
-  const code = 'BVA-7K9M2-PQ4RX-8V3TW-6N5YH';
-  const qrUrl = buildPublicMembershipQrUrl('https://bva.example.org/', code);
-  assert.equal(qrUrl, `https://bva.example.org/?card=${code}#bva-membership`);
+  const shortCode = 'BVA-7K9M2';
+  const qrUrl = buildPublicMembershipQrUrl('https://bva.example.org/', shortCode);
+  assert.equal(qrUrl, `https://bva.example.org/?card=${shortCode}#bva-membership`);
 
   const parsed = new URL(qrUrl);
-  assert.equal(extractCardCodeFromLocation(parsed.search, parsed.hash), code);
-  assert.equal(
-    extractCardCodeFromLocation('', `#bva-membership?card=${code}`),
-    code
-  );
+  assert.equal(extractCardCodeFromLocation(parsed.search, parsed.hash), shortCode);
+  assert.equal(extractCardCodeFromLocation('', `#bva-membership?card=${shortCode}`), shortCode);
+
+  // Referral query extraction
+  assert.equal(extractReferralCodeFromLocation('?ref=bva-7k4m', '#bva-membership'), 'BVA-7K4M');
+  assert.equal(extractReferralCodeFromLocation('', '#bva-membership?ref=bva%207k4'), 'BVA-7K4');
+  assert.equal(extractReferralCodeFromLocation('?ref=BVA-7K9M2', ''), 'BVA-7K9M2');
+  assert.equal(extractReferralCodeFromLocation('', '#bva-membership'), null);
 });
 
-test('auto side selection flips once on entering opposite group and honors manual override', () => {
-  // Moving from front group to DOB flips once to back
+test('auto side selection flips once on entering opposite group (including ward on back) and honors manual override', () => {
+  // Moving from front group to DOB or ward flips once to back
   const toBack = resolveAutoCardSide({
-    focusField: 'dateOfBirth',
+    focusField: 'ward',
     previousGroup: 'front',
     currentSide: 'front',
     manualOverride: false

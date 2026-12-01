@@ -35,7 +35,8 @@ export type RouteId =
   | 'media'
   | 'publications'
   | 'explore'
-  | 'contact';
+  | 'contact'
+  | 'ops';
 
 export type OfficeVerificationStatus =
   | 'officially_verified'

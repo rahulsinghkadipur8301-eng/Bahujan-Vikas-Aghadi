@@ -22,6 +22,7 @@ import { NewsMediaPubsView } from './views/NewsMediaPubsView';
 import { ExploreRegionView } from './views/ExploreRegionView';
 import { ContactView } from './views/ContactView';
 import { JansamparkKaryalayView } from './views/JansamparkKaryalayView';
+import { OperationsCentreView } from './views/OperationsCentreView';
 import { Lang, RouteId } from './data/dossier/types';
 import {
   HOME_SECTION_LABELS,
@@ -53,7 +54,8 @@ const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
   media: { mr: 'माध्यम संग्रह', en: 'Media', hi: 'मीडिया' },
   publications: { mr: 'प्रकाशने', en: 'Publications', hi: 'प्रकाशन' },
   explore: { mr: 'वसई–विरार पर्यटन नकाशा', en: 'Explore Vasai–Virar', hi: 'वसई–विरार पर्यटन मानचित्र' },
-  contact: { mr: 'संपर्क', en: 'Contact', hi: 'संपर्क' }
+  contact: { mr: 'संपर्क', en: 'Contact', hi: 'संपर्क' },
+  ops: { mr: 'सदस्यत्व व्यवस्थापन केंद्र', en: 'BVA Membership Operations Centre', hi: 'सदस्यता संचालन केंद्र' }
 };
 
 export default function App() {
@@ -98,10 +100,16 @@ export default function App() {
     return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
   }, []);
 
-  // Sync HTML lang attribute for accessibility (English default, switchable to Marathi/Hindi)
+  // Sync HTML lang attribute and restore public document title when leaving Operations Centre
   useEffect(() => {
     document.documentElement.lang = currentLang;
-  }, [currentLang]);
+    if (navState.route !== 'ops') {
+      document.title =
+        currentLang === 'mr'
+          ? 'बहुजन विकास आघाडी — अधिकृत संकेतस्थळ | वसई–विरार'
+          : 'Bahujan Vikas Aaghadi (BVA) — Official Website | Vasai–Virar';
+    }
+  }, [currentLang, navState.route]);
 
   // Guarantee first homepage opens cleanly at top (scrollY = 0) when visiting root without a section hash
   useEffect(() => {
@@ -544,6 +552,15 @@ export default function App() {
     }
   };
 
+  if (navState.route === 'ops') {
+    return (
+      <OperationsCentreView
+        initialLang={currentLang === 'mr' ? 'mr' : 'en'}
+        onExitToPublic={() => handleNavigate('home')}
+      />
+    );
+  }
+
   return (
     <div className="relative min-h-[100dvh] bg-[#FAF9F5] text-[#0A1B42] flex flex-col font-sans selection:bg-[#FFF033] selection:text-[#0A1B42]">
       {/* ONE Persistent Continuous Full-Viewport 3D Glass Whistle Background (Hero -> Footer) */}
@@ -619,6 +636,17 @@ export default function App() {
         activeRoute={navState.route}
         activeHomeSection={activeHomeSection}
         onJumpHomeSection={handleJumpHomeSection}
+        onJumpMembership={() => {
+          if (navState.route !== 'home') {
+            pendingScrollSectionRef.current = 'bva-membership';
+            pendingScrollYRef.current = null;
+            setNavState({ route: 'home' });
+            window.history.pushState(null, '', '/#bva-membership');
+          } else {
+            window.history.replaceState(null, '', '/#bva-membership');
+            scrollToElementById('bva-membership');
+          }
+        }}
         onNavigate={handleNavigate}
       />
     </div>

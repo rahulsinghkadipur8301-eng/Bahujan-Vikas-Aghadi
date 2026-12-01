@@ -550,11 +550,11 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             style={{
               color: '#F2CA52',
               fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-              fontSize: 19.5,
-              fontWeight: 700,
-              lineHeight: 1.24,
+              fontSize: model.membershipCode && model.membershipCode.length <= 12 ? 25 : 19.5,
+              fontWeight: 800,
+              lineHeight: 1.22,
               marginTop: 2,
-              minHeight: 25,
+              minHeight: 29,
               whiteSpace: 'nowrap',
               fontVariantNumeric: 'tabular-nums'
             }}
@@ -563,10 +563,15 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
           </div>
         </div>
 
-        {/* Locality */}
+        {/* Station / Town (Front Card Location Display) */}
         <div
-          data-testid="card-front-locality"
-          style={{ padding: '3px 7px', ...focusRingStyle('locality') }}
+          data-testid="card-front-station"
+          style={{
+            padding: '3px 7px',
+            ...(focusedField === 'stationTown' || focusedField === 'locality'
+              ? focusRingStyle(focusedField)
+              : {})
+          }}
         >
           <div
             style={{
@@ -581,22 +586,22 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               ...labelFadeStyle
             }}
           >
-            {model.labels.locality}
+            {model.labels.stationTown}
           </div>
           <div
             style={{
               color: '#FFFFFF',
               fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 21,
+              fontSize: 22,
               fontWeight: 700,
               lineHeight: 1.2,
               marginTop: 2,
-              minHeight: 26,
+              minHeight: 27,
               wordBreak: 'break-word',
               letterSpacing: 0
             }}
           >
-            {model.locality}
+            {model.stationTown}
           </div>
         </div>
 
@@ -746,20 +751,20 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
     >
       {renderSharedHeader('back')}
 
-      {/* Reverse Details: Full-width Date of Birth + Residential Address (NO QR, NO repeated member number, NO terms) */}
+      {/* Reverse Details: Date of Birth + Confirmed Municipal Ward Number + Residential Address (NO QR, NO repeated member number) */}
       {model.isIssued && !model.hasPersonalAccess ? (
         <div
           data-testid="card-back-protected-notice"
           style={{
             position: 'absolute',
-            top: 256,
+            top: 248,
             left: 48,
             right: 48,
-            bottom: 148,
+            bottom: 142,
             borderRadius: 20,
             backgroundColor: 'rgba(7, 26, 71, 0.56)',
             border: '2px solid rgba(223, 185, 85, 0.55)',
-            padding: '34px 40px',
+            padding: '26px 36px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
@@ -767,11 +772,32 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             boxSizing: 'border-box'
           }}
         >
+          {model.wardNumberDisplay && (
+            <div
+              data-testid="card-back-ward"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 10,
+                alignSelf: 'flex-start',
+                padding: '6px 14px',
+                borderRadius: 10,
+                backgroundColor: 'rgba(242, 202, 82, 0.14)',
+                border: '1px solid rgba(242, 202, 82, 0.45)',
+                color: '#F2CA52',
+                fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Outfit', sans-serif",
+                fontSize: 21,
+                fontWeight: 700
+              }}
+            >
+              <span>{model.wardNumberDisplay}</span>
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <div
               style={{
-                width: 48,
-                height: 48,
+                width: 46,
+                height: 46,
                 borderRadius: 12,
                 backgroundColor: 'rgba(242, 202, 82, 0.16)',
                 border: '1.5px solid rgba(242, 202, 82, 0.55)',
@@ -782,13 +808,13 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
                 flexShrink: 0
               }}
             >
-              <Lock style={{ width: 24, height: 24 }} />
+              <Lock style={{ width: 22, height: 22 }} />
             </div>
             <div
               style={{
                 color: '#F2CA52',
                 fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Outfit', sans-serif",
-                fontSize: 28,
+                fontSize: 26,
                 fontWeight: 800,
                 lineHeight: 1.2,
                 letterSpacing: 0
@@ -801,9 +827,9 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             style={{
               color: 'rgba(255, 255, 255, 0.92)',
               fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 22,
+              fontSize: 21,
               fontWeight: 500,
-              lineHeight: 1.4,
+              lineHeight: 1.38,
               letterSpacing: 0
             }}
           >
@@ -814,48 +840,85 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         <div
           style={{
             position: 'absolute',
-            top: 244,
+            top: 242,
             left: 44,
             right: 44,
             bottom: 124,
             display: 'flex',
             flexDirection: 'column',
-            gap: 20
+            gap: 18
           }}
         >
-          {/* Date of Birth */}
-          <div
-            data-testid="card-back-dob"
-            style={{ padding: '4px 8px', ...focusRingStyle('dateOfBirth') }}
-          >
+          {/* Top Row: Date of Birth + Confirmed Municipal Ward Number */}
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 36 }}>
             <div
-              style={{
-                color: 'rgba(191, 219, 254, 0.9)',
-                fontFamily: isDevCard
-                  ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                  : "'Outfit', 'Inter', sans-serif",
-                fontSize: isDevCard ? 20 : 18,
-                fontWeight: 600,
-                lineHeight: 1.2,
-                letterSpacing: 0,
-                ...labelFadeStyle
-              }}
+              data-testid="card-back-dob"
+              style={{ flex: 1, padding: '4px 8px', ...focusRingStyle('dateOfBirth') }}
             >
-              {model.labels.dateOfBirth}
+              <div
+                style={{
+                  color: 'rgba(191, 219, 254, 0.9)',
+                  fontFamily: isDevCard
+                    ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
+                    : "'Outfit', 'Inter', sans-serif",
+                  fontSize: isDevCard ? 20 : 18,
+                  fontWeight: 600,
+                  lineHeight: 1.2,
+                  letterSpacing: 0,
+                  ...labelFadeStyle
+                }}
+              >
+                {model.labels.dateOfBirth}
+              </div>
+              <div
+                style={{
+                  color: '#FFFFFF',
+                  fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
+                  fontSize: 27,
+                  fontWeight: 700,
+                  lineHeight: 1.25,
+                  marginTop: 4,
+                  minHeight: 34,
+                  letterSpacing: 0
+                }}
+              >
+                {model.dateOfBirthFormatted}
+              </div>
             </div>
+
             <div
-              style={{
-                color: '#FFFFFF',
-                fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-                fontSize: 28,
-                fontWeight: 700,
-                lineHeight: 1.25,
-                marginTop: 4,
-                minHeight: 35,
-                letterSpacing: 0
-              }}
+              data-testid="card-back-ward"
+              style={{ flex: 1, padding: '4px 8px', ...focusRingStyle('ward') }}
             >
-              {model.dateOfBirthFormatted}
+              <div
+                style={{
+                  color: 'rgba(191, 219, 254, 0.9)',
+                  fontFamily: isDevCard
+                    ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
+                    : "'Outfit', 'Inter', sans-serif",
+                  fontSize: isDevCard ? 20 : 18,
+                  fontWeight: 600,
+                  lineHeight: 1.2,
+                  letterSpacing: 0,
+                  ...labelFadeStyle
+                }}
+              >
+                {model.labels.wardNumber}
+              </div>
+              <div
+                style={{
+                  color: '#F2CA52',
+                  fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Outfit', sans-serif",
+                  fontSize: 27,
+                  fontWeight: 800,
+                  lineHeight: 1.25,
+                  marginTop: 4,
+                  minHeight: 34,
+                  letterSpacing: 0
+                }}
+              >
+                {model.wardNumberDisplay}
+              </div>
             </div>
           </div>
 

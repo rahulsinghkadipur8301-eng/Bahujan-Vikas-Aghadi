@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, ChevronDown, Globe, Menu, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Globe, Lock, Menu, X } from 'lucide-react';
 import { BvaEmblem } from './BvaEmblem';
 import { Lang, LocalizedText, RouteId, t } from '../data/dossier/types';
 import { PRIMARY_NAV_MENU } from '../data/dossier/newsMediaLocalities';
@@ -38,6 +38,12 @@ const MOBILE_OVERLAY_PRIMARY: MobileOverlayLink[] = [
   { id: 'development', label: { mr: 'वसई–विरार विकास', en: 'Development & Infrastructure', hi: 'विकास एवं अवसंरचना' }, route: 'development', isHomeJump: true },
   { id: 'vision', label: { mr: 'भविष्यवेधी दृष्टिकोन', en: 'Vision & Priorities', hi: 'विज़न एवं प्राथमिकताएं' }, route: 'vision' },
   { id: 'elections', label: { mr: 'निवडणुका व जनादेश', en: 'Elections & Mandate', hi: 'चुनाव एवं जनादेश' }, route: 'elections', isHomeJump: true },
+  {
+    id: 'bva-membership',
+    label: { mr: 'सदस्य व्हा · बविआ ओळखपत्र', en: 'Become a BVA Member · Card', hi: 'सदस्य बनें · बविआ कार्ड' },
+    route: 'home',
+    homeAnchor: 'bva-membership'
+  },
   { id: 'explore', label: { mr: 'वसई–विरार पर्यटन नकाशा', en: 'Discover Vasai–Virar Map', hi: 'वसई–विरार पर्यटन नक्शा' }, route: 'explore', isHomeJump: true }
 ];
 
@@ -313,7 +319,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               data-testid="mobile-menu-trigger"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="xl:hidden p-2 rounded-xl border border-slate-200 bg-[#FAF9F5] active:bg-[#FFF033]/60 text-[#0A1B42] hover:border-[#073997] cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+              className="p-2 rounded-xl border border-slate-200 bg-[#FAF9F5] active:bg-[#FFF033]/60 text-[#0A1B42] hover:border-[#073997] cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
               aria-controls="bva-mobile-nav-overlay"
@@ -324,21 +330,31 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* FULL-SCREEN ACCESSIBLE MOBILE NAVIGATION OVERLAY (< xl) */}
+      {/* ACCESSIBLE HAMBURGER NAVIGATION DRAWER (Full-screen on Mobile, Sleek Right Drawer on Desktop) */}
       <AnimatePresence>
         {mobileMenuOpen && (
-          <motion.div
-            id="bva-mobile-nav-overlay"
-            data-testid="mobile-nav-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Bahujan Vikas Aaghadi Navigation Menu"
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="xl:hidden fixed inset-0 z-50 bg-white flex flex-col pt-safe pb-safe"
-          >
+          <>
+            <motion.div
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setMobileMenuOpen(false)}
+              className="hidden xl:block fixed inset-0 z-40 bg-[#0A1B42]/30 backdrop-blur-[2px]"
+            />
+            <motion.div
+              id="bva-mobile-nav-overlay"
+              data-testid="mobile-nav-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Bahujan Vikas Aaghadi Navigation Menu"
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed inset-0 xl:inset-y-0 xl:right-0 xl:left-auto xl:w-[400px] xl:border-l xl:border-slate-200 xl:shadow-2xl z-50 bg-white flex flex-col pt-safe pb-safe"
+            >
             {/* Overlay Top Bar with Emblem + Dedicated Close Button */}
             <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#E2E8F0] bg-[#FAF9F5] shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -449,7 +465,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'मीडिया, दस्तावेज़ एवं संपर्क'
                     : 'OFFICES, MEDIA & RECORDS'}
                 </p>
-                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 pb-6">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 pb-4">
                   {MOBILE_OVERLAY_SECONDARY.map((item) => {
                     const isActive = activeRoute === item.route;
                     return (
@@ -471,8 +487,29 @@ export const Navbar: React.FC<NavbarProps> = ({
                   })}
                 </div>
               </div>
+
+              {/* Final Understated Menu Item: Restricted Access (Staff Operations Centre) */}
+              <div className="pt-3 pb-4 border-t border-slate-200/80">
+                <button
+                  type="button"
+                  data-testid="nav-restricted-access-link"
+                  onClick={() => handleLinkClick('ops')}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-lg text-left text-xs font-semibold text-slate-600 hover:text-[#10285D] hover:bg-slate-50 border border-slate-200/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-2 font-marathi">
+                    <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+                    <span>
+                      {currentLang === 'mr' ? 'अधिकृत प्रवेश' : 'Restricted Access'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {currentLang === 'mr' ? 'Staff' : 'Operations'}
+                  </span>
+                </button>
+              </div>
             </div>
           </motion.div>
+          </>
         )}
       </AnimatePresence>
     </>

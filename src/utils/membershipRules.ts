@@ -1,6 +1,13 @@
 export type CardLanguage = 'mr' | 'en' | 'hi';
 export type CardSide = 'front' | 'back';
-export type CardFocusField = 'photo' | 'fullName' | 'locality' | 'dateOfBirth' | 'address';
+export type CardFocusField =
+  | 'photo'
+  | 'fullName'
+  | 'stationTown'
+  | 'locality'
+  | 'ward'
+  | 'dateOfBirth'
+  | 'address';
 export type MembershipRecordState = 'draft' | 'saving' | 'saved' | 'error';
 
 export const CARD_WIDTH_INCHES = 3.375;
@@ -35,12 +42,73 @@ export const MEMBERSHIP_TAB_LABELS: Record<
   }
 };
 
+// Crockford Base32 alphabet (excludes ambiguous I, L, O, U)
 export const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-export const MEMBERSHIP_CODE_REGEX = /^BVA-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/;
+
+// Final strict BVA 5.0 code formats
+export const BVA_SHORT_5_CODE_REGEX = /^BVA-[0-9A-HJKMNP-TV-Z]{5}$/; // Members & Ward Representatives
+export const BVA_NAMED_3_CODE_REGEX = /^BVA-[0-9A-HJKMNP-TV-Z]{3}$/; // Admin Named Individual (3 chars, capacity 32,768)
+export const BVA_NAMED_4_CODE_REGEX = /^BVA-[0-9A-HJKMNP-TV-Z]{4}$/; // Admin Named Individual (4 chars, capacity 1,048,576)
+
+// Legacy formats preserved strictly for backward-compatible lookup & attribution
+export const LEGACY_MEMBERSHIP_CODE_REGEX =
+  /^BVA-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/;
+export const LEGACY_REPRESENTATIVE_CODE_REGEX = /^W\d{3}-[0-9A-HJKMNP-TV-Z]{4,6}$/;
+
+// Exported aliases for backward compatibility with existing callers/tests
+export const MEMBERSHIP_CODE_REGEX = BVA_SHORT_5_CODE_REGEX;
+export const REPRESENTATIVE_CODE_REGEX = BVA_SHORT_5_CODE_REGEX;
+
+export const BVA_3_CHAR_TOTAL_CAPACITY = 32 ** 3; // 32,768
+export const BVA_4_CHAR_TOTAL_CAPACITY = 32 ** 4; // 1,048,576
+export const BVA_5_CHAR_TOTAL_CAPACITY = 32 ** 5; // 33,554,432
+export const BVA_3_CHAR_WARNING_THRESHOLD = Math.floor(BVA_3_CHAR_TOTAL_CAPACITY * 0.75); // 24,576 (75%)
+export const BVA_3_CHAR_CRITICAL_THRESHOLD = Math.floor(BVA_3_CHAR_TOTAL_CAPACITY * 0.92); // 30,146 (92%)
+
+export type ReferralCodeFormat = 'BVA-XXX' | 'BVA-XXXX' | 'BVA-XXXXX' | 'LEGACY';
+export type ReferralOwnerType = 'MEMBER' | 'WARD_REPRESENTATIVE' | 'NAMED_PERSON';
+export type PrimaryEnrollmentSource =
+  | 'DIRECT'
+  | 'WARD_REPRESENTATIVE'
+  | 'MEMBER_REFERRAL'
+  | 'NAMED_PERSON_REFERRAL';
+
+export interface ThreeCharCapacityStatus {
+  used: number;
+  total: number;
+  remaining: number;
+  utilizationPct: number;
+  level: 'healthy' | 'warning' | 'critical' | 'exhausted';
+  recommendFourChar: boolean;
+}
+
+export function evaluateThreeCharCapacity(usedCount: number): ThreeCharCapacityStatus {
+  const safeUsed = Math.max(0, Math.floor(usedCount));
+  const remaining = Math.max(0, BVA_3_CHAR_TOTAL_CAPACITY - safeUsed);
+  const utilizationPct = Number(((safeUsed / BVA_3_CHAR_TOTAL_CAPACITY) * 100).toFixed(2));
+  let level: ThreeCharCapacityStatus['level'] = 'healthy';
+  if (safeUsed >= BVA_3_CHAR_TOTAL_CAPACITY) {
+    level = 'exhausted';
+  } else if (safeUsed >= BVA_3_CHAR_CRITICAL_THRESHOLD) {
+    level = 'critical';
+  } else if (safeUsed >= BVA_3_CHAR_WARNING_THRESHOLD) {
+    level = 'warning';
+  }
+  return {
+    used: safeUsed,
+    total: BVA_3_CHAR_TOTAL_CAPACITY,
+    remaining,
+    utilizationPct,
+    level,
+    recommendFourChar: level !== 'healthy'
+  };
+}
 
 export const FIELD_LIMITS = {
   fullNameMin: 2,
   fullNameMax: 64,
+  stationTownMin: 2,
+  stationTownMax: 42,
   localityMin: 2,
   localityMax: 54,
   addressMin: 8,
@@ -65,15 +133,23 @@ export interface MembershipDraftInput {
   fullName: string;
   mobileNumber: string;
   dateOfBirth: string;
+  stationTown?: string;
+  localityId?: string | null;
   locality: string;
+  pinCode?: string;
   address: string;
   cardLanguage: CardLanguage;
   photoDataUrl: string;
   consentVoluntary: boolean;
   consentPublicCard: boolean;
+  wardJurisdiction?: string;
+  residentialWardId?: string;
+  residentialWardNumber?: number | null;
+  referralCode?: string;
+  referralConfirmed?: boolean;
 }
 
-export type MembershipRecordStatus = 'active';
+export type MembershipRecordStatus = 'active' | 'cancelled' | 'revoked';
 
 /**
  * Deliberately public fields returned by unrestricted QR scans or membership-number lookup.
@@ -82,6 +158,7 @@ export type MembershipRecordStatus = 'active';
 export interface PublicMembershipCardRecord {
   membershipCode: string;
   fullName: string;
+  stationTown: string;
   locality: string;
   cardLanguage: CardLanguage;
   photoDataUrl: string;
@@ -90,17 +167,22 @@ export interface PublicMembershipCardRecord {
   recordStatus: MembershipRecordStatus;
   accessLevel: 'public';
   hasLinkedGoogleAccount?: boolean;
+  wardJurisdiction?: string;
+  residentialWardId?: string | null;
+  residentialWardNumber?: number | null;
+  primaryEnrollmentSource?: PrimaryEnrollmentSource;
 }
 
 /**
  * Protected personal card record returned ONLY immediately upon issuance or after
- * server-verified member access (registered mobile verification or linked Google sign-in).
+ * server-verified member access (registered mobile verification).
  */
 export interface PersonalMembershipCardRecord
   extends Omit<PublicMembershipCardRecord, 'accessLevel'> {
   accessLevel: 'personal';
   dateOfBirth: string;
   address: string;
+  pinCode?: string;
 }
 
 export type SavedMembershipCardRecord =
@@ -120,7 +202,9 @@ export interface MembershipCardLabels {
   photoCaption: string;
   fullName: string;
   memberNumber: string;
+  stationTown: string;
   locality: string;
+  wardNumber: string;
   issueDate: string;
   dateOfBirth: string;
   address: string;
@@ -139,7 +223,10 @@ export interface MembershipCardModel {
   labels: MembershipCardLabels;
   fullName: string;
   membershipCode: string;
+  stationTown: string;
   locality: string;
+  wardNumberDisplay: string;
+  wardJurisdiction: string;
   issueDateFormatted: string;
   dateOfBirthFormatted: string;
   address: string;
@@ -152,8 +239,12 @@ export type ValidationFieldKey =
   | 'fullName'
   | 'mobileNumber'
   | 'dateOfBirth'
+  | 'stationTown'
   | 'locality'
+  | 'pinCode'
+  | 'residentialWard'
   | 'address'
+  | 'referralCode'
   | 'cardLanguage'
   | 'consentVoluntary'
   | 'consentPublicCard';
@@ -169,7 +260,9 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       photoCaption: 'Member Photograph',
       fullName: 'Full Name',
       memberNumber: 'Member Number',
+      stationTown: 'Station / Town',
       locality: 'Locality',
+      wardNumber: 'Ward No.',
       issueDate: 'Issue Date',
       dateOfBirth: 'Date of Birth',
       address: 'Address',
@@ -178,7 +271,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       appaLine: APPA_REVERSE_LINE_MR,
       protectedReverseTitle: 'Personal Reverse Details Protected',
       protectedReverseNote:
-        'Date of birth and residential address are hidden on public QR scans. Verify member access below to view the full card back.'
+        'Date of birth and residential address are hidden on public QR scans. Verify your registered mobile number below to view the full card back.'
     };
   }
   if (lang === 'hi') {
@@ -189,7 +282,9 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       photoCaption: 'सदस्य का छायाचित्र',
       fullName: 'पूरा नाम',
       memberNumber: 'सदस्य क्रमांक',
+      stationTown: 'स्टेशन / शहर',
       locality: 'क्षेत्र / परिसर',
+      wardNumber: 'वार्ड संख्या',
       issueDate: 'जारी करने की तिथि',
       dateOfBirth: 'जन्म तिथि',
       address: 'पता',
@@ -198,7 +293,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       appaLine: APPA_REVERSE_LINE_MR,
       protectedReverseTitle: 'निजी विवरण सुरक्षित हैं',
       protectedReverseNote:
-        'सार्वजनिक QR स्कैन पर जन्म तिथि और पता छिपा रहता है। पिछला भाग देखने के लिए नीचे सदस्य सत्यापन पूरा करें।'
+        'सार्वजनिक QR स्कैन पर जन्म तिथि और पता छिपा रहता है। पिछला भाग देखने के लिए नीचे पंजीकृत मोबाइल नंबर से सत्यापन करें।'
     };
   }
   return {
@@ -208,7 +303,9 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
     photoCaption: 'सदस्याचे छायाचित्र',
     fullName: 'पूर्ण नाव',
     memberNumber: 'सदस्य क्रमांक',
+    stationTown: 'स्थानक / शहर',
     locality: 'परिसर',
+    wardNumber: 'प्रभाग क्र.',
     issueDate: 'जारी करण्याची तारीख',
     dateOfBirth: 'जन्मतारीख',
     address: 'पत्ता',
@@ -217,13 +314,23 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
     appaLine: APPA_REVERSE_LINE_MR,
     protectedReverseTitle: 'वैयक्तिक तपशील सुरक्षित आहेत',
     protectedReverseNote:
-      'सार्वजनिक QR स्कॅनवर जन्मतारीख व पत्ता दाखवला जात नाही. संपूर्ण मागील बाजू पाहण्यासाठी खाली सदस्य पडताळणी करा.'
+      'सार्वजनिक QR स्कॅनवर जन्मतारीख व पत्ता दाखवला जात नाही. संपूर्ण मागील बाजू पाहण्यासाठी खाली नोंदणीकृत मोबाईल पडताळणी करा.'
   };
 }
 
+function isStrictCrockford(alnum: string): boolean {
+  for (let i = 0; i < alnum.length; i++) {
+    if (!CROCKFORD_ALPHABET.includes(alnum[i])) return false;
+  }
+  return alnum.length > 0;
+}
+
 /**
- * Normalizes harmless whitespace, case, and grouping separators on a pasted membership code
- * without altering the underlying Crockford Base32 identifier.
+ * Normalizes harmless whitespace, case, and grouping separators on a membership code.
+ * Supports BOTH:
+ * - Current standard 5-char Crockford Base32 member code: `BVA-XXXXX`
+ * - Legacy 20-char Crockford Base32 member code: `BVA-XXXXX-XXXXX-XXXXX-XXXXX`
+ * Never silently remaps invalid characters (I, L, O, U) into another ID.
  */
 export function normalizeMembershipCode(raw: string): string {
   const cleaned = (raw || '')
@@ -234,20 +341,79 @@ export function normalizeMembershipCode(raw: string): string {
 
   const withoutPrefix = cleaned.startsWith('BVA') ? cleaned.slice(3) : cleaned;
   const alnum = withoutPrefix.replace(/[^0-9A-Z]/g, '');
-  if (alnum.length !== 20) {
-    return cleaned;
+
+  if (alnum.length === 5 && isStrictCrockford(alnum)) {
+    return `BVA-${alnum}`;
   }
-  // Verify every character is strictly inside Crockford Base32 alphabet (do not silently remap I/L/O/U into another ID)
-  for (let i = 0; i < alnum.length; i++) {
-    if (!CROCKFORD_ALPHABET.includes(alnum[i])) {
-      return cleaned;
-    }
+  if (alnum.length === 20 && isStrictCrockford(alnum)) {
+    return `BVA-${alnum.slice(0, 5)}-${alnum.slice(5, 10)}-${alnum.slice(10, 15)}-${alnum.slice(15, 20)}`;
   }
-  return `BVA-${alnum.slice(0, 5)}-${alnum.slice(5, 10)}-${alnum.slice(10, 15)}-${alnum.slice(15, 20)}`;
+  return cleaned;
 }
 
 export function isValidMembershipCode(code: string): boolean {
-  return MEMBERSHIP_CODE_REGEX.test(code);
+  return BVA_SHORT_5_CODE_REGEX.test(code) || LEGACY_MEMBERSHIP_CODE_REGEX.test(code);
+}
+
+export function isLegacyMembershipCode(code: string): boolean {
+  return LEGACY_MEMBERSHIP_CODE_REGEX.test(code);
+}
+
+/**
+ * Normalizes ANY valid BVA referral code across all 3 owner categories + legacy formats:
+ * - Member: `BVA-XXXXX` (or legacy 20-char `BVA-XXXXX-XXXXX-XXXXX-XXXXX`)
+ * - Ward Representative / Nagarsevak: `BVA-XXXXX` (or legacy `W0XX-XXXX`)
+ * - Admin Named Individual: `BVA-XXX` or `BVA-XXXX`
+ */
+export function normalizeReferralCode(raw: string): string {
+  const trimmed = (raw || '').trim().toUpperCase();
+  if (!trimmed) return '';
+
+  const hyphenNormalized = trimmed.replace(/[\s\u2010-\u2015_]+/g, '-');
+  if (LEGACY_REPRESENTATIVE_CODE_REGEX.test(hyphenNormalized)) {
+    return hyphenNormalized;
+  }
+
+  const compact = trimmed.replace(/[^0-9A-Z]/g, '');
+  // Legacy W0XX-XXXX representative code
+  const legacyRepMatch = /^W(\d{3})([0-9A-HJKMNP-TV-Z]{4,6})$/.exec(compact);
+  if (legacyRepMatch) {
+    return `W${legacyRepMatch[1]}-${legacyRepMatch[2]}`;
+  }
+
+  if (compact.startsWith('BVA')) {
+    const body = compact.slice(3);
+    if ((body.length === 3 || body.length === 4 || body.length === 5) && isStrictCrockford(body)) {
+      return `BVA-${body}`;
+    }
+    if (body.length === 20 && isStrictCrockford(body)) {
+      return `BVA-${body.slice(0, 5)}-${body.slice(5, 10)}-${body.slice(10, 15)}-${body.slice(15, 20)}`;
+    }
+  }
+
+  return hyphenNormalized;
+}
+
+export function detectReferralCodeFormat(code: string): ReferralCodeFormat | null {
+  if (BVA_NAMED_3_CODE_REGEX.test(code)) return 'BVA-XXX';
+  if (BVA_NAMED_4_CODE_REGEX.test(code)) return 'BVA-XXXX';
+  if (BVA_SHORT_5_CODE_REGEX.test(code)) return 'BVA-XXXXX';
+  if (LEGACY_MEMBERSHIP_CODE_REGEX.test(code) || LEGACY_REPRESENTATIVE_CODE_REGEX.test(code)) {
+    return 'LEGACY';
+  }
+  return null;
+}
+
+export function isValidReferralCodeFormat(code: string): boolean {
+  return detectReferralCodeFormat(code) !== null;
+}
+
+export function normalizeRepresentativeCode(raw: string): string {
+  return normalizeReferralCode(raw);
+}
+
+export function isValidRepresentativeCode(code: string): boolean {
+  return BVA_SHORT_5_CODE_REGEX.test(code) || LEGACY_REPRESENTATIVE_CODE_REGEX.test(code);
 }
 
 /**
@@ -267,6 +433,15 @@ export function normalizeMobileDigits(raw: string): string {
 export function isValidIndianMobileFormat(raw: string): boolean {
   const digits = normalizeMobileDigits(raw);
   return /^[6-9]\d{9}$/.test(digits);
+}
+
+export function normalizeIndianPinCode(raw: string): string {
+  return (raw || '').replace(/\D+/g, '').slice(0, 6);
+}
+
+export function isValidIndianPinCode(raw: string): boolean {
+  const digits = normalizeIndianPinCode(raw);
+  return /^[1-9]\d{5}$/.test(digits);
 }
 
 /**
@@ -350,6 +525,23 @@ export function sanitizeCardText(raw: string): string {
     .trim();
 }
 
+export function formatWardCardDisplay(
+  wardNumber: number | null | undefined,
+  lang: CardLanguage,
+  jurisdiction?: string
+): string {
+  if (!wardNumber || !Number.isFinite(wardNumber) || wardNumber <= 0) return '';
+  const cleanJur = sanitizeCardText(jurisdiction || 'VVCMC');
+  const numStr = String(Math.floor(wardNumber));
+  if (lang === 'mr') {
+    return cleanJur ? `प्रभाग क्र. ${numStr} · ${cleanJur}` : `प्रभाग क्र. ${numStr}`;
+  }
+  if (lang === 'hi') {
+    return cleanJur ? `वार्ड संख्या ${numStr} · ${cleanJur}` : `वार्ड संख्या ${numStr}`;
+  }
+  return cleanJur ? `Ward No. ${numStr} · ${cleanJur}` : `Ward No. ${numStr}`;
+}
+
 export function isAcceptablePublicOrigin(origin: string): boolean {
   try {
     const parsed = new URL(origin);
@@ -381,8 +573,8 @@ export function buildPublicMembershipQrUrl(
 
 /**
  * Extracts a membership lookup code from either:
- * - "/?card=BVA-XXXXX-...#bva-membership"
- * - "/#bva-membership?card=BVA-XXXXX-..."
+ * - "/?card=BVA-XXXXX#bva-membership"
+ * - "/#bva-membership?card=BVA-XXXXX"
  */
 export function extractCardCodeFromLocation(search: string, hash: string): string | null {
   try {
@@ -408,7 +600,34 @@ export function extractCardCodeFromLocation(search: string, hash: string): strin
 }
 
 /**
- * Validates draft membership data against printable layout limits and consent rules.
+ * Extracts an optional referral code from URL (`/?ref=BVA-XXXX#bva-membership`).
+ */
+export function extractReferralCodeFromLocation(search: string, hash: string): string | null {
+  try {
+    if (search) {
+      const qs = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+      const fromSearch = qs.get('ref');
+      if (fromSearch && fromSearch.trim()) {
+        return normalizeReferralCode(fromSearch.trim());
+      }
+    }
+    if (hash && hash.includes('?')) {
+      const hashQuery = hash.slice(hash.indexOf('?') + 1);
+      const qs = new URLSearchParams(hashQuery);
+      const fromHash = qs.get('ref');
+      if (fromHash && fromHash.trim()) {
+        return normalizeReferralCode(fromHash.trim());
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Validates draft membership data against printable layout limits, compulsory ward confirmation,
+ * and consent rules.
  */
 export function validateMembershipDraft(
   input: MembershipDraftInput,
@@ -420,10 +639,13 @@ export function validateMembershipDraft(
     uiLang === 'mr' ? mr : uiLang === 'hi' ? hi : en;
 
   const fullName = sanitizeCardText(input.fullName);
+  const stationTown = sanitizeCardText(input.stationTown || '');
   const locality = sanitizeCardText(input.locality);
+  const pinCode = normalizeIndianPinCode(input.pinCode || '');
   const address = sanitizeCardText(input.address);
   const mobile = (input.mobileNumber || '').trim();
   const dob = (input.dateOfBirth || '').trim();
+  const rawReferral = sanitizeCardText(input.referralCode || '');
 
   if (!input.photoDataUrl || !input.photoDataUrl.startsWith('data:image/')) {
     errors.photoDataUrl = msg(
@@ -492,17 +714,53 @@ export function validateMembershipDraft(
     }
   }
 
+  if (stationTown.length < FIELD_LIMITS.stationTownMin) {
+    errors.stationTown = msg(
+      'Select your Station / Town (shown on the front of your membership card).',
+      'कृपया तुमचे स्थानक / शहर निवडा (ओळखपत्राच्या पुढील बाजूस दिसेल).',
+      'कृपया अपना स्टेशन / शहर चुनें (यह पहचान पत्र के सामने दिखेगा)।'
+    );
+  } else if (stationTown.length > FIELD_LIMITS.stationTownMax) {
+    errors.stationTown = msg(
+      `Station / Town must fit within ${FIELD_LIMITS.stationTownMax} characters.`,
+      `स्थानक / शहर जास्तीत जास्त ${FIELD_LIMITS.stationTownMax} अक्षरांत असावे.`,
+      `स्टेशन / शहर अधिकतम ${FIELD_LIMITS.stationTownMax} अक्षरों में होना चाहिए।`
+    );
+  }
+
   if (locality.length < FIELD_LIMITS.localityMin) {
     errors.locality = msg(
-      'Enter your locality or ward area.',
-      'कृपया तुमचा परिसर किंवा प्रभाग भाग प्रविष्ट करा.',
-      'कृपया अपना क्षेत्र या वार्ड परिसर दर्ज करें।'
+      'Select or enter your locality / area.',
+      'कृपया तुमचा परिसर किंवा विभाग निवडा / प्रविष्ट करा.',
+      'कृपया अपना क्षेत्र या परिसर चुनें / दर्ज करें।'
     );
   } else if (locality.length > FIELD_LIMITS.localityMax) {
     errors.locality = msg(
       `Locality must fit within ${FIELD_LIMITS.localityMax} characters for clear printing.`,
       `स्पष्ट छपाईसाठी परिसर जास्तीत जास्त ${FIELD_LIMITS.localityMax} अक्षरांत असावा.`,
       `स्पष्ट छपाई के लिए क्षेत्र अधिकतम ${FIELD_LIMITS.localityMax} अक्षरों में होना चाहिए।`
+    );
+  }
+
+  if (pinCode && !isValidIndianPinCode(pinCode)) {
+    errors.pinCode = msg(
+      'Enter a valid 6-digit Indian PIN code (e.g. 401303).',
+      'कृपया वैध ६-अंकी पिन कोड प्रविष्ट करा (उदा. ४०१३०३).',
+      'कृपया मान्य 6-अंकीय पिन कोड दर्ज करें (उदा. 401303)।'
+    );
+  }
+
+  const wardNum =
+    typeof input.residentialWardNumber === 'number' &&
+    Number.isInteger(input.residentialWardNumber) &&
+    input.residentialWardNumber > 0
+      ? input.residentialWardNumber
+      : null;
+  if (!wardNum) {
+    errors.residentialWard = msg(
+      'Please select and confirm your Municipal Ward (Required).',
+      'कृपया आपला महानगरपालिका प्रभाग निवडा आणि निश्चित करा (आवश्यक).',
+      'कृपया अपना महानगरपालिका वार्ड चुनें और पुष्टि करें (आवश्यक)।'
     );
   }
 
@@ -518,6 +776,17 @@ export function validateMembershipDraft(
       `संपूर्ण पत्ता न कापता स्पष्ट छापण्यासाठी जास्तीत जास्त ${FIELD_LIMITS.addressMax} अक्षरांत असावा.`,
       `पूरा पता स्पष्ट रूप से छपने के लिए अधिकतम ${FIELD_LIMITS.addressMax} अक्षरों में होना चाहिए।`
     );
+  }
+
+  if (rawReferral) {
+    const normalizedRef = normalizeReferralCode(rawReferral);
+    if (!isValidReferralCodeFormat(normalizedRef)) {
+      errors.referralCode = msg(
+        'Enter a valid BVA referral code (e.g. BVA-7K4M9, BVA-7K4M, or BVA-7K4) or leave blank.',
+        'वैध बविआ संदर्भ कोड प्रविष्ट करा (उदा. BVA-7K4M9, BVA-7K4M, BVA-7K4) किंवा रिकामा ठेवा.',
+        'मान्य बविआ संदर्भ कोड दर्ज करें (उदा. BVA-7K4M9, BVA-7K4M, BVA-7K4) या खाली छोड़ें।'
+      );
+    }
   }
 
   if (!['mr', 'en', 'hi'].includes(input.cardLanguage)) {
@@ -553,6 +822,8 @@ export function validateMembershipDraft(
 /**
  * Authoritative single shared card-rendering model used by BOTH live preview AND PNG/PDF export.
  * Keeps blank draft fields genuinely empty (no fake names, invented codes, or simulated QRs).
+ * Front displays Station / Town (with safe fallback to locality for legacy records).
+ * Back displays Confirmed Municipal Ward Number alongside DOB and Residential Address.
  */
 export function buildMembershipCardModel(params: {
   draft?: Partial<MembershipDraftInput>;
@@ -564,6 +835,9 @@ export function buildMembershipCardModel(params: {
 
   if (savedRecord) {
     const personal = isPersonalMembershipRecord(savedRecord);
+    const stationOrLocality =
+      sanitizeCardText(savedRecord.stationTown || '') || sanitizeCardText(savedRecord.locality || '');
+    const wardJurisdiction = sanitizeCardText(savedRecord.wardJurisdiction || 'VVCMC');
     return {
       isIssued: true,
       hasPersonalAccess: personal,
@@ -572,7 +846,14 @@ export function buildMembershipCardModel(params: {
       labels,
       fullName: savedRecord.fullName,
       membershipCode: savedRecord.membershipCode,
+      stationTown: stationOrLocality,
       locality: savedRecord.locality,
+      wardNumberDisplay: formatWardCardDisplay(
+        savedRecord.residentialWardNumber,
+        displayLanguage,
+        wardJurisdiction
+      ),
+      wardJurisdiction,
       issueDateFormatted: formatCardDate(savedRecord.issuedAt, displayLanguage, {
         isServerTimestamp: true
       }),
@@ -585,6 +866,10 @@ export function buildMembershipCardModel(params: {
     };
   }
 
+  const draftStation = sanitizeCardText(draft?.stationTown || '');
+  const draftLocality = sanitizeCardText(draft?.locality || '');
+  const draftJurisdiction = sanitizeCardText(draft?.wardJurisdiction || 'VVCMC');
+
   return {
     isIssued: false,
     hasPersonalAccess: true,
@@ -593,7 +878,14 @@ export function buildMembershipCardModel(params: {
     labels,
     fullName: sanitizeCardText(draft?.fullName || ''),
     membershipCode: '',
-    locality: sanitizeCardText(draft?.locality || ''),
+    stationTown: draftStation || draftLocality,
+    locality: draftLocality,
+    wardNumberDisplay: formatWardCardDisplay(
+      draft?.residentialWardNumber,
+      displayLanguage,
+      draftJurisdiction
+    ),
+    wardJurisdiction: draftJurisdiction,
     issueDateFormatted: '',
     dateOfBirthFormatted: formatCardDate(draft?.dateOfBirth || '', displayLanguage),
     address: sanitizeCardText(draft?.address || ''),
@@ -604,7 +896,7 @@ export function buildMembershipCardModel(params: {
 
 export function getFieldCardSide(field: CardFocusField | null): CardSide | null {
   if (!field) return null;
-  if (field === 'dateOfBirth' || field === 'address') return 'back';
+  if (field === 'dateOfBirth' || field === 'address' || field === 'ward') return 'back';
   return 'front';
 }
 

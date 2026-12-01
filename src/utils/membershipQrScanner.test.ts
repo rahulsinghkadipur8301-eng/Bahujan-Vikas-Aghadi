@@ -7,9 +7,30 @@ import {
 } from './membershipQrScanner';
 import { buildPublicMembershipQrUrl } from './membershipRules';
 
+const SHORT_CODE = 'BVA-7K4M9';
 const SAMPLE_CODE = 'BVA-7K4M9-2NP8Q-5RT3V-8WX6Z';
 
-test('extractMembershipCodeFromQrPayload extracts valid codes from full HTTPS URL, hash URL, relative URL, bare code, and embedded text', () => {
+test('extractMembershipCodeFromQrPayload extracts both strict BVA-XXXXX and legacy 20-char codes from URLs, bare codes, and embedded text', () => {
+  const shortUrl = buildPublicMembershipQrUrl('https://bva.org.in', SHORT_CODE);
+  const shortRes = extractMembershipCodeFromQrPayload(shortUrl);
+  assert.equal(shortRes.ok, true);
+  if (shortRes.ok) {
+    assert.equal(shortRes.membershipCode, SHORT_CODE);
+    assert.equal(shortRes.sourceType, 'url');
+  }
+
+  const shortBare = extractMembershipCodeFromQrPayload('  bva 7k4m9 ');
+  assert.equal(shortBare.ok, true);
+  if (shortBare.ok) {
+    assert.equal(shortBare.membershipCode, SHORT_CODE);
+  }
+
+  const shortEmbedded = extractMembershipCodeFromQrPayload(`Official BVA Member ID: ${SHORT_CODE}`);
+  assert.equal(shortEmbedded.ok, true);
+  if (shortEmbedded.ok) {
+    assert.equal(shortEmbedded.membershipCode, SHORT_CODE);
+  }
+
   const fullUrl = buildPublicMembershipQrUrl('https://bva.org.in', SAMPLE_CODE);
   const res1 = extractMembershipCodeFromQrPayload(fullUrl);
   assert.equal(res1.ok, true);

@@ -7,13 +7,19 @@ import { isPostgresConfigured } from './src/db/index.ts';
 import { getOrCreateUser } from './src/db/users.ts';
 import { AuthRequest, optionalAuth } from './src/middleware/auth.ts';
 import { MembershipStore } from './src/server/membershipStore.ts';
-import { PostgresMembershipStore } from './src/server/postgresMembershipStore.ts';
+import {
+  PostgresMembershipStore,
+  validatePublicReferralCode
+} from './src/server/postgresMembershipStore.ts';
 import {
   MembershipRepository,
   PHOTO_OBJECT_KEY_REGEX,
   SlidingWindowRateLimiter
 } from './src/server/membershipSecurity.ts';
+import { createOpsApiRouter, recordTelemetryError } from './src/server/opsRouter.ts';
+import { getLocationReferenceBundle, listVerifiedWards } from './src/server/wardSeed.ts';
 import { isAcceptablePublicOrigin } from './src/utils/membershipRules.ts';
+import { computeWardSuggestions } from './src/utils/wardSuggestionRules.ts';
 
 function resolveServerPort(): number {
   const portFlagIndex = process.argv.indexOf('--port');
@@ -127,6 +133,83 @@ export function createMembershipApiRouter(options?: {
     });
   });
 
+  // Public verified municipal ward list
+  router.get('/wards', async (_req, res) => {
+    try {
+      const wards = await listVerifiedWards();
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).json({ wards });
+    } catch {
+      return res.status(503).json({
+        code: 'WARDS_UNAVAILABLE',
+        message: 'Verified ward list is temporarily unavailable.'
+      });
+    }
+  });
+
+  // Normalized verified location reference bundle (Jurisdictions -> Towns/Stations -> Localities/Aliases -> Wards)
+  router.get('/locations', async (_req, res) => {
+    try {
+      const bundle = await getLocationReferenceBundle();
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).json(bundle);
+    } catch {
+      return res.status(503).json({
+        code: 'LOCATIONS_UNAVAILABLE',
+        message: 'Verified location directory is temporarily unavailable.'
+      });
+    }
+  });
+
+  // Honest address/locality-assisted Municipal Ward suggestions (applicant must always confirm)
+  router.post('/suggest-wards', express.json({ limit: '16kb' }), async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const bundle = await getLocationReferenceBundle();
+      const result = computeWardSuggestions(bundle, {
+        jurisdictionId: typeof body.jurisdictionId === 'string' ? body.jurisdictionId : 'VVCMC',
+        townId: typeof body.townId === 'string' ? body.townId : '',
+        localityId: typeof body.localityId === 'string' ? body.localityId : null,
+        localityText: typeof body.localityText === 'string' ? body.localityText : '',
+        addressText: typeof body.addressText === 'string' ? body.addressText : '',
+        pinCode: typeof body.pinCode === 'string' ? body.pinCode : ''
+      });
+      return res.status(200).json(result);
+    } catch {
+      return res.status(503).json({
+        code: 'SUGGESTIONS_UNAVAILABLE',
+        message: 'Ward suggestion service is temporarily unavailable.'
+      });
+    }
+  });
+
+  // Rate-limited public non-PII referral code verification (NEVER leaks personal details)
+  router.get('/referrals/validate', async (req, res) => {
+    const clientIp = getClientIp(req);
+    const rate = lookupLimiter.check(`refval:${clientIp}`);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      return res.status(429).json({
+        valid: false,
+        code: 'RATE_LIMITED',
+        messageEn: 'Too many referral checks. Please wait a moment and try again.'
+      });
+    }
+    const rawCode = typeof req.query.code === 'string' ? req.query.code : '';
+    try {
+      const result = await validatePublicReferralCode(rawCode);
+      return res.status(200).json(result);
+    } catch {
+      return res.status(503).json({
+        valid: false,
+        normalizedCode: '',
+        messageEn: 'Unable to validate referral code right now.',
+        messageMr: 'संदर्भ कोड पडताळणी सध्या उपलब्ध नाही.',
+        messageHi: 'संदर्भ कोड सत्यापन अभी उपलब्ध नहीं है।'
+      });
+    }
+  });
+
   // Private sanitized member portrait endpoint (UUID-validated, nosniff, same-origin)
   router.get('/photos/:objectKey', async (req, res) => {
     if (!store || storeInitError) {
@@ -210,7 +293,10 @@ export function createMembershipApiRouter(options?: {
             fullName: typeof body.fullName === 'string' ? body.fullName : '',
             mobileNumber: typeof body.mobileNumber === 'string' ? body.mobileNumber : '',
             dateOfBirth: typeof body.dateOfBirth === 'string' ? body.dateOfBirth : '',
+            stationTown: typeof body.stationTown === 'string' ? body.stationTown : '',
+            localityId: typeof body.localityId === 'string' ? body.localityId.trim() : null,
             locality: typeof body.locality === 'string' ? body.locality : '',
+            pinCode: typeof body.pinCode === 'string' ? body.pinCode : '',
             address: typeof body.address === 'string' ? body.address : '',
             cardLanguage:
               body.cardLanguage === 'mr' ||
@@ -220,7 +306,19 @@ export function createMembershipApiRouter(options?: {
                 : 'mr',
             photoDataUrl: typeof body.photoDataUrl === 'string' ? body.photoDataUrl : '',
             consentVoluntary: body.consentVoluntary === true,
-            consentPublicCard: body.consentPublicCard === true
+            consentPublicCard: body.consentPublicCard === true,
+            wardJurisdiction:
+              typeof body.wardJurisdiction === 'string' ? body.wardJurisdiction.trim() : 'VVCMC',
+            residentialWardId:
+              typeof body.residentialWardId === 'string' ? body.residentialWardId.trim() : undefined,
+            residentialWardNumber:
+              typeof body.residentialWardNumber === 'number' &&
+              Number.isInteger(body.residentialWardNumber)
+                ? body.residentialWardNumber
+                : undefined,
+            referralCode:
+              typeof body.referralCode === 'string' ? body.referralCode.trim() : undefined,
+            referralConfirmed: body.referralConfirmed !== false
           },
           idempotencyKey,
           publicOrigin,
@@ -229,6 +327,9 @@ export function createMembershipApiRouter(options?: {
         });
 
         if (!result.ok) {
+          if (result.status >= 400) {
+            recordTelemetryError('POST /api/memberships', result.status, result.code).catch(() => {});
+          }
           return res.status(result.status).json({
             code: result.code,
             message: result.message,
@@ -241,6 +342,7 @@ export function createMembershipApiRouter(options?: {
           personalAccessToken: result.personalAccessToken
         });
       } catch {
+        recordTelemetryError('POST /api/memberships', 503, 'SERVICE_UNAVAILABLE').catch(() => {});
         return res.status(503).json({
           code: 'SERVICE_UNAVAILABLE',
           message: 'Membership registration service is temporarily unavailable. Please try again.'
@@ -432,21 +534,105 @@ async function startServer() {
 
   const membershipApi = createMembershipApiRouter();
   app.use('/api/memberships', membershipApi.router);
+  app.use('/api/ops', createOpsApiRouter());
 
   let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
   let viteReadyPromise: Promise<void> | null = null;
 
   if (!IS_PROD) {
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
+    // In Vite 8 middlewareMode with HMR disabled, Vite still injects `/@vite/client`
+    // and unconditionally opens a WebSocket to port 24678 (which is blocked by Cloud Run / proxy),
+    // causing `[vite] failed to connect to websocket` and an Unhandled Rejection on every page load.
+    // Disable both `hmr` and `ws` on the Vite server AND serve a standards-compliant `/@vite/client`
+    // ESM shim that preserves env defines, CSS `updateStyle`/`removeStyle`, `injectQuery`,
+    // `createHotContext`, and `ErrorOverlay` with ZERO WebSocket connections.
+    const viteClientNoWsShim = [
+      'import "/node_modules/vite/dist/client/env.mjs";',
+      'const sheetsMap = new Map();',
+      'const linkSheetsMap = new Map();',
+      'if ("document" in globalThis) {',
+      '  document.querySelectorAll("style[data-vite-dev-id]").forEach((el) => {',
+      '    const id = el.getAttribute("data-vite-dev-id");',
+      '    if (id) sheetsMap.set(id, el);',
+      '  });',
+      '  document.querySelectorAll(\'link[rel="stylesheet"][data-vite-dev-id]\').forEach((el) => {',
+      '    const id = el.getAttribute("data-vite-dev-id");',
+      '    if (id) linkSheetsMap.set(id, el);',
+      '  });',
+      '}',
+      'let lastInsertedStyle;',
+      'export function updateStyle(id, content) {',
+      '  if (linkSheetsMap.has(id)) return;',
+      '  let style = sheetsMap.get(id);',
+      '  if (!style) {',
+      '    style = document.createElement("style");',
+      '    style.setAttribute("type", "text/css");',
+      '    style.setAttribute("data-vite-dev-id", id);',
+      '    style.textContent = content;',
+      '    if (!lastInsertedStyle) {',
+      '      document.head.appendChild(style);',
+      '      setTimeout(() => { lastInsertedStyle = undefined; }, 0);',
+      '    } else {',
+      '      lastInsertedStyle.insertAdjacentElement("afterend", style);',
+      '    }',
+      '    lastInsertedStyle = style;',
+      '  } else if (style.textContent !== content) {',
+      '    style.textContent = content;',
+      '  }',
+      '  sheetsMap.set(id, style);',
+      '}',
+      'export function removeStyle(id) {',
+      '  if (linkSheetsMap.has(id)) {',
+      '    document.querySelectorAll(\'link[rel="stylesheet"][data-vite-dev-id="\' + CSS.escape(id) + \'"]\').forEach((el) => el.remove());',
+      '    linkSheetsMap.delete(id);',
+      '  }',
+      '  const style = sheetsMap.get(id);',
+      '  if (style) {',
+      '    document.head.removeChild(style);',
+      '    sheetsMap.delete(id);',
+      '  }',
+      '}',
+      'export function createHotContext() {',
+      '  return {',
+      '    data: {},',
+      '    accept() {},',
+      '    acceptExports() {},',
+      '    dispose() {},',
+      '    prune() {},',
+      '    decline() {},',
+      '    invalidate() {},',
+      '    on() {},',
+      '    off() {},',
+      '    send() {}',
+      '  };',
+      '}',
+      'export function injectQuery(url, queryToInject) {',
+      '  if (url[0] !== "." && url[0] !== "/") return url;',
+      '  const pathname = url.replace(/[?#].*$/, "");',
+      '  const { search, hash } = new URL(url, "http://vite.dev");',
+      '  return pathname + "?" + queryToInject + (search ? "&" + search.slice(1) : "") + (hash || "");',
+      '}',
+      'export class ErrorOverlay extends (globalThis.HTMLElement || class {}) {}',
+      ''
+    ].join('\n');
+
     viteReadyPromise = createViteServer({
       server: {
         middlewareMode: true,
-        hmr: hmrDisabled ? false : true,
+        hmr: false,
+        ws: false,
         watch: hmrDisabled ? null : {}
       },
       appType: 'spa'
     }).then((vite) => {
       viteServer = vite;
+    });
+
+    app.get('/@vite/client', (_req, res) => {
+      res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).send(viteClientNoWsShim);
     });
 
     app.use(async (req, res, next) => {

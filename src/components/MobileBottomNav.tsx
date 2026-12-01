@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, Compass, Home, Landmark, Users } from 'lucide-react';
+import { Compass, Home, IdCard, Landmark, Users } from 'lucide-react';
 import { Lang, RouteId } from '../data/dossier/types';
 
 interface MobileBottomNavProps {
@@ -7,28 +7,30 @@ interface MobileBottomNavProps {
   activeRoute: RouteId;
   activeHomeSection: RouteId;
   onJumpHomeSection: (route: RouteId) => void;
+  onJumpMembership: () => void;
   onNavigate: (route: RouteId, subTab?: string, originSectionId?: string) => void;
 }
 
 /**
  * iOS & Android Safe-Area-Aware Mobile Bottom Quick Navigation Bar (< md only).
- * Ensures >= 44px thumb-friendly touch targets, zero iOS home-indicator overlap,
- * and instant section/page access across mobile browsers.
+ * Features a dedicated thumb-zone Membership Card button for instant mobile enrollment
+ * alongside Home, Leaders, Development, and Explore Map (< 15% mobile viewport height).
  */
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentLang,
   activeRoute,
   activeHomeSection,
   onJumpHomeSection,
-  onNavigate
+  onJumpMembership
 }) => {
   const effectiveActive = activeRoute === 'home' ? activeHomeSection : activeRoute;
 
   const items: {
-    id: RouteId;
+    id: string;
     label: { mr: string; en: string; hi: string };
     icon: React.ComponentType<{ className?: string }>;
     action: () => void;
+    isMembership?: boolean;
   }[] = [
     {
       id: 'home',
@@ -43,16 +45,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       action: () => onJumpHomeSection('leadership')
     },
     {
-      id: 'development',
-      label: { mr: 'विकास', en: 'Development', hi: 'विकास' },
-      icon: Landmark,
-      action: () => onJumpHomeSection('development')
+      id: 'bva-membership',
+      label: { mr: 'सदस्यत्व', en: 'Member', hi: 'सदस्य' },
+      icon: IdCard,
+      action: onJumpMembership,
+      isMembership: true
     },
     {
-      id: 'jansampark-karyalay',
-      label: { mr: 'कार्यालये', en: 'Offices', hi: 'कार्यालय' },
-      icon: Building2,
-      action: () => onNavigate('jansampark-karyalay', undefined, `home-${activeHomeSection}`)
+      id: 'development',
+      label: { mr: 'विकास', en: 'Work', hi: 'विकास' },
+      icon: Landmark,
+      action: () => onJumpHomeSection('development')
     },
     {
       id: 'explore',
@@ -66,30 +69,37 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     <nav
       aria-label="Mobile Quick Navigation"
       data-testid="mobile-bottom-nav"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#DCE3EE] shadow-[0_-6px_20px_rgba(10,27,66,0.08)] pb-safe"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/96 backdrop-blur-md border-t border-[#DCE3EE] shadow-[0_-6px_20px_rgba(10,27,66,0.08)] pb-safe"
     >
-      <div className="grid grid-cols-5 items-center px-1.5 py-1">
+      <div className="grid grid-cols-5 items-center gap-1 px-1.5 py-1">
         {items.map((item) => {
           const Icon = item.icon;
-          const isActive = effectiveActive === item.id;
+          const isActive = !item.isMembership && effectiveActive === item.id;
           return (
             <button
               key={item.id}
               type="button"
+              data-testid={item.isMembership ? 'mobile-nav-membership-btn' : undefined}
               onClick={item.action}
               aria-current={isActive ? 'page' : undefined}
               className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 transition-all cursor-pointer ${
-                isActive
+                item.isMembership
+                  ? 'bg-[#073997] text-white shadow-xs ring-1 ring-[#F2CA52]/70 active:scale-[0.97]'
+                  : isActive
                   ? 'bg-[#FFF033] text-[#0A1B42] ring-1 ring-[#0A1B42]/25 shadow-2xs'
                   : 'text-[#475569] active:bg-[#FAF9F5]'
               }`}
             >
               <Icon
                 className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-[#0A1B42]' : 'text-[#475569]'
+                  item.isMembership
+                    ? 'text-[#F2CA52]'
+                    : isActive
+                    ? 'text-[#0A1B42]'
+                    : 'text-[#475569]'
                 }`}
               />
-              <span className="text-[8.5px] min-[360px]:text-[9.5px] min-[390px]:text-[10px] tracking-tight font-bold font-marathi leading-none max-w-full">
+              <span className="text-[9px] min-[360px]:text-[9.5px] min-[390px]:text-[10px] tracking-tight font-bold font-marathi leading-none max-w-full truncate">
                 {item.label[currentLang]}
               </span>
             </button>

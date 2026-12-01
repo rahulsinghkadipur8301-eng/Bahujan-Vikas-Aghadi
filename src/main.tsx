@@ -40,6 +40,10 @@ if (typeof window !== 'undefined') {
 
   const origWarn = console.warn;
   console.warn = (...args: unknown[]) => {
+    const first = typeof args[0] === 'string' ? args[0] : '';
+    if (first.includes('THREE.Clock: This module has been deprecated')) {
+      return;
+    }
     origWarn.apply(console, args);
     handleGoogleMapsLog(args);
   };

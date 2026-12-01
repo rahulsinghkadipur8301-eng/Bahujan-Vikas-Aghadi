@@ -39,16 +39,16 @@ export type ImageQrScanResult =
     };
 
 const EMBEDDED_BVA_CODE_REGEX = new RegExp(
-  `BVA[-\\s_]?[${CROCKFORD_ALPHABET}]{5}[-\\s_]?[${CROCKFORD_ALPHABET}]{5}[-\\s_]?[${CROCKFORD_ALPHABET}]{5}[-\\s_]?[${CROCKFORD_ALPHABET}]{5}`,
+  `(?<![A-Z0-9-])BVA[-\\s_]?(?:[${CROCKFORD_ALPHABET}]{5}[-\\s_]?[${CROCKFORD_ALPHABET}]{5}[-\\s_]?[${CROCKFORD_ALPHABET}]{5}[-\\s_]?[${CROCKFORD_ALPHABET}]{5}|[${CROCKFORD_ALPHABET}]{5})(?![A-Z0-9-])`,
   'i'
 );
 
 /**
  * Extracts and strictly validates a BVA Membership Code from any scanned QR text payload:
- * - Full HTTPS verification URL (`https://.../?card=BVA-...#bva-membership`)
- * - Hash-parameter URL (`https://.../#bva-membership?card=BVA-...`)
- * - Relative verification URL (`/?card=BVA-...`)
- * - Bare membership code (`BVA-XXXXX-XXXXX-XXXXX-XXXXX` or messy case/spacing)
+ * - Full HTTPS verification URL (`https://.../?card=BVA-XXXXX#bva-membership`)
+ * - Hash-parameter URL (`https://.../#bva-membership?card=BVA-XXXXX`)
+ * - Relative verification URL (`/?card=BVA-XXXXX`)
+ * - Bare membership code (`BVA-XXXXX` or legacy `BVA-XXXXX-XXXXX-XXXXX-XXXXX`)
  * - Embedded code inside a short text string
  * Rejects unrelated QRs (UPI links, arbitrary websites, malformed IDs) cleanly.
  */

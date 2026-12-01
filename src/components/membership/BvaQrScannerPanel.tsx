@@ -6,9 +6,7 @@ import {
   CheckCircle2,
   Flashlight,
   ImageUp,
-  Keyboard,
   Loader2,
-  QrCode,
   RefreshCw,
   ScanLine
 } from 'lucide-react';
@@ -24,9 +22,9 @@ interface BvaQrScannerPanelProps {
   prefersReducedMotion?: boolean;
   onCodeDetected: (membershipCode: string) => void;
   onFocusManualEntry?: () => void;
+  lookupStatus?: 'idle' | 'finding' | 'found' | 'not-found' | 'error';
 }
 
-type ScannerMode = 'camera' | 'image';
 type CameraState = 'idle' | 'requesting' | 'active' | 'denied' | 'unavailable';
 
 interface ScanFeedback {
@@ -50,9 +48,8 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
   currentLang,
   prefersReducedMotion = false,
   onCodeDetected,
-  onFocusManualEntry
+  lookupStatus = 'idle'
 }) => {
-  const [mode, setMode] = useState<ScannerMode>('camera');
   const [cameraState, setCameraState] = useState<CameraState>('idle');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchSupported, setTorchSupported] = useState<boolean>(false);
@@ -64,6 +61,17 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
     title: '',
     detail: ''
   });
+
+  // Clear temporary "QR Recognized — Opening..." banner once the server lookup finishes
+  // so it never conflicts with "Membership Not Found" or "Service Unavailable".
+  useEffect(() => {
+    if (
+      (lookupStatus === 'not-found' || lookupStatus === 'error' || lookupStatus === 'found') &&
+      feedback.type === 'detected'
+    ) {
+      setFeedback({ type: 'idle', title: '', detail: '' });
+    }
+  }, [lookupStatus, feedback.type]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -329,7 +337,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
 
   const processUploadedQrImage = async (file: File) => {
     stopCameraStream();
-    setMode('image');
     setFeedback({
       type: 'scanning',
       title: tr('Scanning Membership QR…', 'सदस्यत्व QR स्कॅन होत आहे…', 'सदस्यता QR स्कैन हो रहा है…'),
@@ -373,307 +380,182 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
   return (
     <div
       data-testid="bva-qr-scanner-panel"
-      className="rounded-2xl border border-[#073997]/20 bg-[#FAF9F5] p-4 sm:p-6 space-y-4"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDragging(true);
+      }}
+      onDragLeave={() => setIsDragging(false)}
+      onDrop={(e) => void handleDrop(e)}
+      className={`rounded-2xl border transition-colors p-3.5 sm:p-5 space-y-3.5 ${
+        isDragging
+          ? 'border-[#073997] bg-[#073997]/5'
+          : 'border-[#073997]/20 bg-[#FAF9F5]'
+      }`}
     >
-      {/* Header + Mode Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#073997] text-[#F2CA52] flex items-center justify-center shrink-0 shadow-xs">
-            <QrCode className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div>
-            <h4 className="text-base sm:text-lg font-extrabold text-[#0A1B42] font-marathi leading-snug">
-              {tr(
-                'Scan Your Membership Card',
-                'तुमचे सदस्य ओळखपत्र स्कॅन करा',
-                'अपना सदस्य पहचान पत्र स्कैन करें'
-              )}
-            </h4>
-            <p className="text-xs sm:text-[13px] text-slate-600 leading-snug mt-0.5">
-              {tr(
-                'Scan the unique QR code on the front of a BVA card using your camera or an uploaded card image.',
-                'बविआ ओळखपत्राच्या समोरील बाजूवरील अद्वितीय QR कोड कॅमेऱ्याने किंवा अपलोड प्रतिमेतून स्कॅन करा.',
-                'बविआ कार्ड के सामने वाले हिस्से पर मौजूद अद्वितीय QR कोड को कैमरे या कार्ड छवि से स्कैन करें।'
-              )}
-            </p>
-          </div>
-        </div>
+      {/* Always-mounted 1-tap photo/screenshot file input */}
+      <input
+        ref={imageInputRef}
+        id="bva-qr-image-upload"
+        data-testid="qr-image-file-input"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => void handleImageInputChange(e)}
+        className="sr-only"
+      />
 
-        <div
-          className="inline-flex items-center p-1 rounded-xl bg-white border border-slate-200 self-start sm:self-center shrink-0"
-          role="group"
-          aria-label={tr('QR scan mode', 'QR स्कॅन पद्धत', 'QR स्कैन विधि')}
-        >
-          <button
-            type="button"
-            data-testid="qr-mode-camera-btn"
-            aria-pressed={mode === 'camera'}
-            onClick={() => {
-              setMode('camera');
-              setFeedback({ type: 'idle', title: '', detail: '' });
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              mode === 'camera'
-                ? 'bg-[#073997] text-white'
-                : 'text-[#0A1B42] hover:bg-slate-100'
-            }`}
-          >
-            <Camera className="w-3.5 h-3.5 shrink-0" />
-            <span>{tr('Camera', 'कॅमेरा', 'कैमरा')}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="qr-mode-image-btn"
-            aria-pressed={mode === 'image'}
-            onClick={() => {
-              stopCameraStream();
-              setMode('image');
-              setFeedback({ type: 'idle', title: '', detail: '' });
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              mode === 'image'
-                ? 'bg-[#073997] text-white'
-                : 'text-[#0A1B42] hover:bg-slate-100'
-            }`}
-          >
-            <ImageUp className="w-3.5 h-3.5 shrink-0" />
-            <span>{tr('Photo / Screenshot', 'फोटो / स्क्रीनशॉट', 'फोटो / स्क्रीनशॉट')}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* MODE 1: LIVE CAMERA SCANNER */}
-      {mode === 'camera' && (
+      {cameraState === 'active' ? (
         <div className="space-y-3">
-          {cameraState === 'active' ? (
-            <div className="space-y-3">
-              <div className="relative w-full max-w-[460px] mx-auto aspect-[4/3] rounded-2xl overflow-hidden bg-[#061333] border-2 border-[#073997] shadow-lg">
-                <video
-                  ref={videoRef}
-                  muted
-                  playsInline
-                  autoPlay
-                  className="w-full h-full object-cover"
-                />
+          <div className="relative w-full max-w-[440px] mx-auto aspect-[4/3] rounded-2xl overflow-hidden bg-[#061333] border-2 border-[#073997] shadow-lg">
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              autoPlay
+              className="w-full h-full object-cover"
+            />
 
-                {/* Royal-Blue Vignette + Gold Corner Reticle */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#061333]/20"
-                >
-                  <div className="relative w-52 h-52 sm:w-56 sm:h-56">
-                    <span className="absolute top-0 left-0 w-8 h-8 border-t-[3.5px] border-l-[3.5px] border-[#F2CA52] rounded-tl-xl" />
-                    <span className="absolute top-0 right-0 w-8 h-8 border-t-[3.5px] border-r-[3.5px] border-[#F2CA52] rounded-tr-xl" />
-                    <span className="absolute bottom-0 left-0 w-8 h-8 border-b-[3.5px] border-l-[3.5px] border-[#F2CA52] rounded-bl-xl" />
-                    <span className="absolute bottom-0 right-0 w-8 h-8 border-b-[3.5px] border-r-[3.5px] border-[#F2CA52] rounded-br-xl" />
-                    {!prefersReducedMotion && (
-                      <div className="bva-qr-scanline absolute left-2.5 right-2.5 h-0.5 bg-[#F2CA52]/95 shadow-[0_0_12px_rgba(242,202,82,0.9)]" />
-                    )}
-                  </div>
-                </div>
-
-                <div className="absolute bottom-3 inset-x-3 text-center">
-                  <span className="inline-block px-3 py-1 rounded-lg bg-[#0A1B42]/85 text-white text-[11px] font-semibold">
-                    {tr(
-                      'Align the white QR square on the front of the BVA card',
-                      'बविआ ओळखपत्राच्या समोरील बाजूचा पांढरा QR चौकोन फ्रेममध्ये धरा',
-                      'बविआ कार्ड के सामने का सफ़ेद QR बॉक्स फ्रेम के अंदर रखें'
-                    )}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  data-testid="qr-stop-camera-btn"
-                  onClick={stopCameraStream}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-                >
-                  <CameraOff className="w-4 h-4" />
-                  <span>{tr('Stop Camera', 'कॅमेरा बंद करा', 'कैमरा बंद करें')}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSwitchCamera}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#0A1B42] text-xs font-bold cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>{tr('Switch Camera', 'कॅमेरा बदला', 'कैमरा बदलें')}</span>
-                </button>
-
-                {torchSupported && (
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleTorch()}
-                    aria-pressed={torchOn}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer ${
-                      torchOn
-                        ? 'bg-[#FFF033] border-amber-400 text-[#0A1B42]'
-                        : 'bg-white border-slate-300 hover:bg-slate-50 text-[#0A1B42]'
-                    }`}
-                  >
-                    <Flashlight className="w-3.5 h-3.5" />
-                    <span>{tr('Flashlight', 'फ्लॅशलाइट', 'फ़्लैशलाइट')}</span>
-                  </button>
+            {/* Royal-Blue Vignette + Gold Corner Reticle */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#061333]/20"
+            >
+              <div className="relative w-48 h-48 sm:w-56 sm:h-56">
+                <span className="absolute top-0 left-0 w-8 h-8 border-t-[3.5px] border-l-[3.5px] border-[#F2CA52] rounded-tl-xl" />
+                <span className="absolute top-0 right-0 w-8 h-8 border-t-[3.5px] border-r-[3.5px] border-[#F2CA52] rounded-tr-xl" />
+                <span className="absolute bottom-0 left-0 w-8 h-8 border-b-[3.5px] border-l-[3.5px] border-[#F2CA52] rounded-bl-xl" />
+                <span className="absolute bottom-0 right-0 w-8 h-8 border-b-[3.5px] border-r-[3.5px] border-[#F2CA52] rounded-br-xl" />
+                {!prefersReducedMotion && (
+                  <div className="bva-qr-scanline absolute left-2.5 right-2.5 h-0.5 bg-[#F2CA52]/95 shadow-[0_0_12px_rgba(242,202,82,0.9)]" />
                 )}
               </div>
             </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-[#073997]/30 bg-white p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-center gap-3 text-center sm:text-left">
-                  <div className="w-11 h-11 rounded-xl bg-[#073997]/10 text-[#073997] flex items-center justify-center shrink-0">
-                    <ScanLine className="w-6 h-6" aria-hidden="true" />
-                  </div>
-                  <div className="space-y-0.5">
-                    <p className="text-sm font-bold text-[#0A1B42]">
-                      {tr(
-                        'Instant Front-of-Card QR Verification',
-                        'ओळखपत्राच्या समोरील QR ची तत्काळ पडताळणी',
-                        'कार्ड के सामने वाले QR की तुरंत पुष्टि'
-                      )}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {tr(
-                        'Camera frames are decoded locally on your device. Video is never uploaded.',
-                        'कॅमेरा फ्रेम तुमच्या डिव्हाइसवरच वाचली जाते; कोणताही व्हिडिओ अपलोड केला जात नाही.',
-                        'कैमरा फ्रेम आपके डिवाइस पर ही पढ़ी जाती है; कोई वीडियो अपलोड नहीं होता।'
-                      )}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    data-testid="qr-start-camera-btn"
-                    disabled={cameraState === 'requesting'}
-                    onClick={() => void startCamera(facingMode)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-xs sm:text-sm font-bold font-marathi transition-colors cursor-pointer whitespace-nowrap shadow-xs"
-                  >
-                    {cameraState === 'requesting' ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Camera className="w-4 h-4" />
+            <div className="absolute bottom-2.5 inset-x-3 text-center">
+              <span className="inline-block px-3 py-1 rounded-lg bg-[#0A1B42]/85 text-white text-[11px] font-semibold">
+                {tr(
+                  'Point at the white QR square on the front of the BVA card',
+                  'बविआ ओळखपत्राच्या समोरील पांढऱ्या QR चौकोनावर कॅमेरा धरा',
+                  'बविआ कार्ड के सामने सफ़ेद QR बॉक्स पर कैमरा रखें'
+                )}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              data-testid="qr-stop-camera-btn"
+              onClick={stopCameraStream}
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+            >
+              <CameraOff className="w-4 h-4" />
+              <span>{tr('Stop Camera', 'कॅमेरा बंद करा', 'कैमरा बंद करें')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSwitchCamera}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#0A1B42] text-xs font-bold cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{tr('Switch Camera', 'कॅमेरा बदला', 'कैमरा बदलें')}</span>
+            </button>
+
+            {torchSupported && (
+              <button
+                type="button"
+                onClick={() => void handleToggleTorch()}
+                aria-pressed={torchOn}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl border text-xs font-bold cursor-pointer ${
+                  torchOn
+                    ? 'bg-[#FFF033] border-amber-400 text-[#0A1B42]'
+                    : 'bg-white border-slate-300 hover:bg-slate-50 text-[#0A1B42]'
+                }`}
+              >
+                <Flashlight className="w-3.5 h-3.5" />
+                <span>{tr('Flashlight', 'फ्लॅशलाइट', 'फ़्लैशलाइट')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* Streamlined 1-Tap Mobile-First Scan Triggers */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              data-testid="qr-start-camera-btn"
+              disabled={cameraState === 'requesting'}
+              onClick={() => void startCamera(facingMode)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[50px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-sm font-bold font-marathi transition-colors cursor-pointer shadow-xs"
+            >
+              {cameraState === 'requesting' ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Camera className="w-4 h-4 text-[#F2CA52] shrink-0" />
+              )}
+              <span>
+                {cameraState === 'requesting'
+                  ? tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…')
+                  : tr(
+                      'Open Camera to Scan',
+                      'स्कॅन करण्यासाठी कॅमेरा सुरू करा',
+                      'स्कैन करने के लिए कैमरा खोलें'
                     )}
-                    <span>
-                      {cameraState === 'requesting'
-                        ? tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…')
-                        : tr(
-                            'Open Camera to Scan',
-                            'स्कॅन करण्यासाठी कॅमेरा सुरू करा',
-                            'स्कैन करने के लिए कैमरा खोलें'
-                          )}
-                    </span>
-                  </button>
+              </span>
+            </button>
 
-                  <button
-                    type="button"
-                    data-testid="qr-switch-to-photo-btn"
-                    onClick={() => setMode('image')}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[46px] rounded-xl border border-slate-300 bg-[#FAF9F5] hover:bg-slate-100 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <ImageUp className="w-4 h-4 text-[#073997]" />
-                    <span>
-                      {tr(
-                        'Scan from Photo or Screenshot',
-                        'फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा',
-                        'फोटो या स्क्रीनशॉट से स्कैन करें'
-                      )}
-                    </span>
-                  </button>
-                </div>
-              </div>
+            <button
+              type="button"
+              data-testid="qr-upload-image-btn"
+              onClick={() => {
+                stopCameraStream();
+                imageInputRef.current?.click();
+              }}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[50px] rounded-xl border border-[#073997]/30 bg-white hover:bg-[#073997]/5 text-[#0A1B42] text-sm font-bold font-marathi transition-colors cursor-pointer"
+            >
+              <ImageUp className="w-4 h-4 text-[#073997] shrink-0" />
+              <span>
+                {tr(
+                  'Scan from Photo / Screenshot',
+                  'फोटो / स्क्रीनशॉटमधून स्कॅन करा',
+                  'फोटो / स्क्रीनशॉट से स्कैन करें'
+                )}
+              </span>
+            </button>
+          </div>
+
+          {uploadedPreviewUrl && (
+            <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white border border-slate-200">
+              <img
+                src={uploadedPreviewUrl}
+                alt={tr(
+                  'Scanned card preview',
+                  'स्कॅन केलेल्या ओळखपत्राचा नमुना',
+                  'स्कैन किए गए कार्ड का पूर्वावलोकन'
+                )}
+                className="w-14 h-9 rounded-md object-cover border border-slate-200 shrink-0"
+              />
+              <span className="text-xs text-slate-600 truncate flex-1">
+                {tr(
+                  'Card image loaded — tap Photo / Screenshot to try another image.',
+                  'ओळखपत्राचा फोटो निवडला — दुसरा फोटो निवडण्यासाठी वर टॅप करा.',
+                  'कार्ड छवि लोड हुई — दूसरी छवि के लिए ऊपर टैप करें।'
+                )}
+              </span>
             </div>
           )}
         </div>
       )}
 
-      {/* MODE 2: SCAN FROM PHOTO OR SCREENSHOT */}
-      {mode === 'image' && (
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={(e) => void handleDrop(e)}
-          className={`rounded-xl border-2 border-dashed p-5 transition-colors bg-white ${
-            isDragging
-              ? 'border-[#073997] bg-[#073997]/5'
-              : 'border-slate-300 hover:border-[#073997]/50'
-          }`}
-        >
-          <input
-            ref={imageInputRef}
-            id="bva-qr-image-upload"
-            data-testid="qr-image-file-input"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => void handleImageInputChange(e)}
-            className="sr-only"
-          />
-
-          <div className="flex flex-col sm:flex-row items-center gap-4 justify-between">
-            <div className="flex items-center gap-3.5">
-              {uploadedPreviewUrl ? (
-                <img
-                  src={uploadedPreviewUrl}
-                  alt={tr(
-                    'Scanned card preview',
-                    'स्कॅन केलेल्या ओळखपत्राचा नमुना',
-                    'स्कैन किए गए कार्ड का पूर्वावलोकन'
-                  )}
-                  className="w-20 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
-                />
-              ) : (
-                <div className="w-12 h-12 rounded-xl bg-[#073997]/10 text-[#073997] flex items-center justify-center shrink-0">
-                  <ImageUp className="w-6 h-6" aria-hidden="true" />
-                </div>
-              )}
-
-              <div className="space-y-0.5 text-center sm:text-left">
-                <p className="text-sm font-bold text-[#0A1B42]">
-                  {tr(
-                    'Scan from Photo or Screenshot',
-                    'फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा',
-                    'फोटो या स्क्रीनशॉट से स्कैन करें'
-                  )}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {tr(
-                    'Upload your downloaded BVA Front Card PNG (1620 × 1020), screenshot, or clear printed card photo.',
-                    'तुमचे डाउनलोड केलेले समोरील बविआ कार्ड PNG (1620 × 1020), स्क्रीनशॉट किंवा स्पष्ट फोटो अपलोड करा.',
-                    'अपना डाउनलोड किया गया सामने का बविआ कार्ड PNG (1620 × 1020), स्क्रीनशॉट या स्पष्ट फोटो अपलोड करें।'
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              data-testid="qr-upload-image-btn"
-              onClick={() => imageInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <ImageUp className="w-4 h-4" />
-              <span>{tr('Choose Photo / PNG', 'फोटो / PNG निवडा', 'फोटो / PNG चुनें')}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Polite Scanner Status Feedback */}
+      {/* Polite Scanner Status Feedback (only shown for active scanning/errors, cleared once lookup completes) */}
       {feedback.type !== 'idle' && (
         <div
           role="status"
           aria-live="polite"
           data-testid="qr-scanner-status"
           data-scan-state={feedback.type}
-          className={`rounded-xl px-4 py-3 text-xs sm:text-sm flex items-start gap-2.5 ${
+          className={`rounded-xl px-3.5 py-2.5 text-xs sm:text-sm flex items-start gap-2.5 ${
             feedback.type === 'detected'
               ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
               : feedback.type === 'scanning' || feedback.type === 'ready'
@@ -694,30 +576,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             <p className="font-extrabold">{feedback.title}</p>
             {feedback.detail && <p className="text-xs opacity-90">{feedback.detail}</p>}
           </div>
-        </div>
-      )}
-
-      {/* Alternative Manual Entry Option */}
-      {onFocusManualEntry && (
-        <div className="flex items-center justify-end pt-1">
-          <button
-            type="button"
-            data-testid="qr-enter-number-instead-btn"
-            onClick={() => {
-              stopCameraStream();
-              onFocusManualEntry();
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#073997] hover:text-[#0A1B42] underline underline-offset-4 cursor-pointer"
-          >
-            <Keyboard className="w-3.5 h-3.5" />
-            <span>
-              {tr(
-                'Enter Membership Number Instead',
-                'त्याऐवजी सदस्य क्रमांक प्रविष्ट करा',
-                'इसके बजाय सदस्य क्रमांक दर्ज करें'
-              )}
-            </span>
-          </button>
         </div>
       )}
     </div>

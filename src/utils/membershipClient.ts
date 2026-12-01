@@ -3,8 +3,13 @@ import {
   MembershipDraftInput,
   PersonalMembershipCardRecord,
   PhotoCropTransform,
-  PublicMembershipCardRecord
+  PublicMembershipCardRecord,
+  ReferralOwnerType
 } from './membershipRules';
+import type {
+  LocationReferenceBundle,
+  WardSuggestionResponse
+} from './wardSuggestionRules';
 
 export interface BackendHealthStatus {
   available: boolean;
@@ -78,6 +83,127 @@ export async function checkMembershipBackendHealth(
       available: false,
       backendConfigured: false,
       publicOriginConfigured: false
+    };
+  }
+}
+
+export interface VerifiedWardClientOption {
+  wardId: string;
+  jurisdiction: string;
+  wardNumber: number;
+  wardNameEn: string;
+  wardNameMr: string;
+  wardNameHi: string;
+  assemblyConstituency: string;
+  boundaryVersion: string;
+}
+
+export async function fetchVerifiedWards(
+  signal?: AbortSignal
+): Promise<VerifiedWardClientOption[]> {
+  try {
+    const res = await fetch('/api/memberships/wards', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal
+    });
+    if (!res.ok) return [];
+    const data = (await res.json().catch(() => null)) as {
+      wards?: VerifiedWardClientOption[];
+    } | null;
+    return Array.isArray(data?.wards) ? data.wards : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchLocationReferenceBundle(
+  signal?: AbortSignal
+): Promise<LocationReferenceBundle | null> {
+  try {
+    const res = await fetch('/api/memberships/locations', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as LocationReferenceBundle | null;
+    if (!data || !Array.isArray(data.jurisdictions) || !Array.isArray(data.towns)) {
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function suggestResidentialWards(
+  payload: {
+    jurisdictionId?: string;
+    townId?: string;
+    localityId?: string | null;
+    localityText?: string;
+    addressText?: string;
+    pinCode?: string;
+  },
+  signal?: AbortSignal
+): Promise<WardSuggestionResponse | null> {
+  try {
+    const res = await fetch('/api/memberships/suggest-wards', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+      signal
+    });
+    if (!res.ok) return null;
+    return (await res.json().catch(() => null)) as WardSuggestionResponse | null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ClientReferralValidationResponse {
+  valid: boolean;
+  normalizedCode: string;
+  ownerType?: ReferralOwnerType;
+  codeFormat?: string;
+  messageEn: string;
+  messageMr: string;
+  messageHi: string;
+}
+
+export async function validatePublicReferralCodeClient(
+  code: string,
+  signal?: AbortSignal
+): Promise<ClientReferralValidationResponse> {
+  try {
+    const res = await fetch(
+      `/api/memberships/referrals/validate?code=${encodeURIComponent(code.trim())}`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        signal
+      }
+    );
+    const data = (await res.json().catch(() => null)) as ClientReferralValidationResponse | null;
+    if (data && typeof data.valid === 'boolean') {
+      return data;
+    }
+    return {
+      valid: false,
+      normalizedCode: code.trim().toUpperCase(),
+      messageEn: 'Could not validate referral code right now.',
+      messageMr: 'संदर्भ कोड पडताळणी सध्या उपलब्ध नाही.',
+      messageHi: 'संदर्भ कोड सत्यापन अभी उपलब्ध नहीं है।'
+    };
+  } catch {
+    return {
+      valid: false,
+      normalizedCode: code.trim().toUpperCase(),
+      messageEn: 'Network error while validating referral code.',
+      messageMr: 'संदर्भ कोड तपासताना नेटवर्क त्रुटी आली.',
+      messageHi: 'संदर्भ कोड जांचते समय नेटवर्क त्रुटि हुई।'
     };
   }
 }

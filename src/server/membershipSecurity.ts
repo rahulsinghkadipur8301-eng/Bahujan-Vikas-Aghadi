@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import {
   CROCKFORD_ALPHABET,
   MembershipDraftInput,
@@ -15,18 +16,21 @@ function getTokenSecret(): string {
 }
 
 /**
- * Generates a high-entropy 100-bit Crockford Base32 membership number:
- * BVA-XXXXX-XXXXX-XXXXX-XXXXX (20 chars * 5 bits = 100 bits of CSPRNG entropy).
+ * Generates a cryptographically random 5-character Crockford Base32 membership number:
+ * BVA-XXXXX (32^5 = 33,554,432 combinations, CSPRNG, backed by global DB uniqueness + retries).
  * Never derived from Aadhaar, birth date, address, mobile number, or name.
+ * Also functions as the member's permanent single referral code.
  */
 export function generateCryptographicMembershipCode(): string {
-  const bytes = crypto.randomBytes(20);
+  const bytes = crypto.randomBytes(5);
   let chars = '';
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 5; i++) {
     chars += CROCKFORD_ALPHABET[bytes[i] & 31];
   }
-  return `BVA-${chars.slice(0, 5)}-${chars.slice(5, 10)}-${chars.slice(10, 15)}-${chars.slice(15, 20)}`;
+  return `BVA-${chars}`;
 }
+
+const scryptAsync = promisify(crypto.scrypt);
 
 /**
  * Hashes a normalized 10-digit Indian mobile number with per-record random 16-byte salt
@@ -36,6 +40,16 @@ export function hashMobileNumber(normalized10DigitMobile: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(normalized10DigitMobile, salt, 32).toString('hex');
   return `v1:${salt}:${derived}`;
+}
+
+/**
+ * Non-blocking async scrypt mobile hash using libuv worker threads so concurrent registrations
+ * never stall the Node.js event loop.
+ */
+export async function hashMobileNumberAsync(normalized10DigitMobile: string): Promise<string> {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = (await scryptAsync(normalized10DigitMobile, salt, 32)) as Buffer;
+  return `v1:${salt}:${derived.toString('hex')}`;
 }
 
 export function verifyMobileNumberHash(
@@ -55,6 +69,47 @@ export function verifyMobileNumberHash(
   } catch {
     return false;
   }
+}
+
+export async function verifyMobileNumberHashAsync(
+  normalized10DigitMobile: string,
+  storedHash: string
+): Promise<boolean> {
+  if (!normalized10DigitMobile || !storedHash) return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'v1') return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = (await scryptAsync(normalized10DigitMobile, salt, 32)) as Buffer;
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+const runtimeStats = {
+  codeCollisionRetries: 0,
+  idempotentReplays: 0,
+  duplicateCheckSkippedBackpressure: 0
+};
+
+export function recordCollisionRetry(): void {
+  runtimeStats.codeCollisionRetries += 1;
+}
+
+export function recordIdempotentReplay(): void {
+  runtimeStats.idempotentReplays += 1;
+}
+
+export function recordDuplicateCheckBackpressure(): void {
+  runtimeStats.duplicateCheckSkippedBackpressure += 1;
+}
+
+export function getMembershipRuntimeStats() {
+  return { ...runtimeStats };
 }
 
 /**

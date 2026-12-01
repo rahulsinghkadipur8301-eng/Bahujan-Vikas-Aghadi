@@ -3,14 +3,19 @@ import { motion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
+  Building2,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
   Download,
   Image as ImageIcon,
+  Link2,
   Loader2,
   Lock,
+  MapPin,
+  Maximize2,
   QrCode,
   RotateCcw,
   ScanLine,
@@ -18,6 +23,8 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
+  Tag,
   Unlock,
   Upload,
   X
@@ -39,23 +46,41 @@ import {
   SavedMembershipCardRecord,
   buildMembershipCardModel,
   extractCardCodeFromLocation,
+  extractReferralCodeFromLocation,
+  formatWardCardDisplay,
   isPersonalMembershipRecord,
   isValidIndianMobileFormat,
   isValidMembershipCode,
   normalizeMembershipCode,
+  normalizeReferralCode,
   resolveAutoCardSide,
   validateMembershipDraft
 } from '../../utils/membershipRules';
 import {
   BackendHealthStatus,
+  ClientReferralValidationResponse,
+  VerifiedWardClientOption,
   checkMembershipBackendHealth,
   createClientIdempotencyKey,
   createMembershipRecord,
+  fetchLocationReferenceBundle,
   fetchMembershipRecordByCode,
+  fetchVerifiedWards,
   renderFittedPortraitDataUrl,
+  suggestResidentialWards,
   unlockPersonalMembershipCard,
-  validateAndLoadPhotoFile
+  validateAndLoadPhotoFile,
+  validatePublicReferralCodeClient
 } from '../../utils/membershipClient';
+import {
+  LocationReferenceBundle,
+  WardSuggestionResponse,
+  computeWardSuggestions,
+  filterContextualLocalities,
+  getLocalizedLocalityName,
+  getLocalizedTownName,
+  getLocalizedWardName
+} from '../../utils/wardSuggestionRules';
 import {
   exportMembershipCardPdfBlob,
   exportMembershipCardPngBlob,
@@ -76,12 +101,20 @@ const EMPTY_DRAFT = (lang: CardLanguage): MembershipDraftInput => ({
   fullName: '',
   mobileNumber: '',
   dateOfBirth: '',
+  stationTown: '',
+  localityId: null,
   locality: '',
+  pinCode: '',
   address: '',
   cardLanguage: lang,
   photoDataUrl: '',
   consentVoluntary: false,
-  consentPublicCard: false
+  consentPublicCard: false,
+  wardJurisdiction: 'VVCMC',
+  residentialWardId: '',
+  residentialWardNumber: null,
+  referralCode: '',
+  referralConfirmed: false
 });
 
 function usePrefersReducedMotion(): boolean {
@@ -119,11 +152,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
   // Short-lived member access tokens held strictly in JS memory (never localStorage)
   const personalTokenByCodeRef = useRef<Map<string, string>>(new Map());
-  const [googleSession, setGoogleSession] = useState<{
-    email: string;
-    idToken: string;
-  } | null>(null);
-  const [googleBusy, setGoogleBusy] = useState<boolean>(false);
 
   // Photo source & fitting state
   const [sourcePhotoUrl, setSourcePhotoUrl] = useState<string>('');
@@ -142,7 +170,24 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const [focusedField, setFocusedField] = useState<CardFocusField | null>(null);
   const [isFormFocused, setIsFormFocused] = useState<boolean>(false);
   const previousFocusGroupRef = useRef<CardSide | null>('front');
-  const [mobilePreviewOpen, setMobilePreviewOpen] = useState<boolean>(false);
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState<boolean>(true);
+  const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
+  const [mobileExpandedModalOpen, setMobileExpandedModalOpen] = useState<boolean>(false);
+
+  // Normalized Location Hierarchy & Honest Ward Suggestion State
+  const [verifiedWards, setVerifiedWards] = useState<VerifiedWardClientOption[]>([]);
+  const [locationBundle, setLocationBundle] = useState<LocationReferenceBundle | null>(null);
+  const [selectedJurisdictionId, setSelectedJurisdictionId] = useState<string>('VVCMC');
+  const [selectedTownId, setSelectedTownId] = useState<string>('');
+  const [localitySearch, setLocalitySearch] = useState<string>('');
+  const [localityNotListed, setLocalityNotListed] = useState<boolean>(false);
+  const [wardSuggestions, setWardSuggestions] = useState<WardSuggestionResponse | null>(null);
+  const [wardSuggestionBusy, setWardSuggestionBusy] = useState<boolean>(false);
+
+  // Live Optional Referral Code Validation State (non-PII)
+  const [referralValidation, setReferralValidation] =
+    useState<ClientReferralValidationResponse | null>(null);
+  const [referralChecking, setReferralChecking] = useState<boolean>(false);
 
   // Saved card language override (changes displayed/downloaded language while retaining exact record/ID/QR)
   const [savedDisplayLang, setSavedDisplayLang] = useState<CardLanguage>(currentLang);
@@ -188,12 +233,133 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     [currentLang]
   );
 
-  // Check backend health once on mount
+  const handleCheckReferralCode = useCallback(async (rawCode: string) => {
+    const normalized = normalizeReferralCode(rawCode);
+    if (!normalized) {
+      setReferralValidation(null);
+      return;
+    }
+    setReferralChecking(true);
+    const result = await validatePublicReferralCodeClient(normalized);
+    setReferralChecking(false);
+    setReferralValidation(result);
+    if (result.valid) {
+      setDraft((prev) => ({
+        ...prev,
+        referralCode: result.normalizedCode,
+        referralConfirmed: true
+      }));
+      setFieldErrors((prev) => {
+        if (!prev.referralCode) return prev;
+        const next = { ...prev };
+        delete next.referralCode;
+        return next;
+      });
+    } else {
+      setDraft((prev) => ({ ...prev, referralConfirmed: false }));
+    }
+  }, []);
+
+  // Check backend health & load normalized location hierarchy + verified wards on mount + prefill ?ref=
   useEffect(() => {
     const controller = new AbortController();
     checkMembershipBackendHealth(controller.signal).then(setBackendHealth);
+
+    fetchLocationReferenceBundle(controller.signal).then((bundle) => {
+      if (bundle) {
+        setLocationBundle(bundle);
+        setVerifiedWards(bundle.wards);
+      } else {
+        fetchVerifiedWards(controller.signal).then(setVerifiedWards);
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      const refFromUrl = extractReferralCodeFromLocation(
+        window.location.search,
+        window.location.hash
+      );
+      if (refFromUrl) {
+        setDraft((prev) => (prev.referralCode ? prev : { ...prev, referralCode: refFromUrl }));
+        void handleCheckReferralCode(refFromUrl);
+      }
+    }
     return () => controller.abort();
-  }, []);
+  }, [handleCheckReferralCode]);
+
+  // Contextual localities strictly filtered to the chosen Jurisdiction + Station/Town
+  const contextualLocalities = useMemo(() => {
+    if (!locationBundle || !selectedTownId) return [];
+    return filterContextualLocalities({
+      localities: locationBundle.localities,
+      jurisdictionId: selectedJurisdictionId,
+      townId: selectedTownId,
+      query: localitySearch
+    });
+  }, [locationBundle, selectedJurisdictionId, selectedTownId, localitySearch]);
+
+  // Debounced honest ward suggestion query whenever location/address/PIN changes
+  useEffect(() => {
+    const hasSignal =
+      Boolean(draft.localityId) ||
+      draft.locality.trim().length >= 3 ||
+      draft.address.trim().length >= 5 ||
+      /^[1-9]\d{5}$/.test((draft.pinCode || '').trim());
+
+    if (!hasSignal) {
+      setWardSuggestions(null);
+      return;
+    }
+
+    // Immediate deterministic client preview when bundle is already loaded
+    if (locationBundle) {
+      setWardSuggestions(
+        computeWardSuggestions(locationBundle, {
+          jurisdictionId: selectedJurisdictionId,
+          townId: selectedTownId || undefined,
+          localityId: draft.localityId || undefined,
+          localityText: draft.locality,
+          addressText: draft.address,
+          pinCode: draft.pinCode
+        })
+      );
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setWardSuggestionBusy(true);
+      suggestResidentialWards(
+        {
+          jurisdictionId: selectedJurisdictionId,
+          townId: selectedTownId || undefined,
+          localityId: draft.localityId || undefined,
+          localityText: draft.locality,
+          addressText: draft.address,
+          pinCode: draft.pinCode
+        },
+        controller.signal
+      )
+        .then((res) => {
+          if (res) setWardSuggestions(res);
+        })
+        .finally(() => {
+          setWardSuggestionBusy(false);
+        });
+    }, 260);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    locationBundle,
+    selectedJurisdictionId,
+    selectedTownId,
+    draft.localityId,
+    draft.locality,
+    draft.address,
+    draft.pinCode
+  ]);
 
   // Generate razor-sharp large flat QR image when Enlarged QR modal is opened
   useEffect(() => {
@@ -362,14 +528,20 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     }
   }, [executeLookup, prefersReducedMotion]);
 
-  // Collapse mobile compact preview automatically if virtual keyboard shrinks visualViewport drastically
+  // Visual Viewport API: auto-collapse mobile sticky preview while virtual keyboard is open,
+  // and restore smoothly without scroll jumps when keyboard closes
   useEffect(() => {
     if (typeof window === 'undefined' || !window.visualViewport) return;
     const vv = window.visualViewport;
+    const baselineHeight = window.innerHeight;
     const onResize = () => {
-      if (window.innerWidth < 1024 && vv.height < window.innerHeight * 0.72) {
-        setMobilePreviewOpen(false);
+      if (window.innerWidth >= 1024) {
+        setMobileKeyboardOpen(false);
+        return;
       }
+      const refHeight = Math.max(window.innerHeight, baselineHeight);
+      const isKbOpen = vv.height < refHeight * 0.74;
+      setMobileKeyboardOpen(isKbOpen);
     };
     vv.addEventListener('resize', onResize);
     return () => vv.removeEventListener('resize', onResize);
@@ -389,9 +561,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     }
     setDraft((prev) => ({ ...prev, [key]: value }));
     setFieldErrors((prev) => {
-      if (!prev[key]) return prev;
+      const errKey = key as keyof typeof prev;
+      if (!prev[errKey]) return prev;
       const next = { ...prev };
-      delete next[key];
+      delete next[errKey];
       return next;
     });
   };
@@ -490,14 +663,45 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       return;
     }
 
+    if (draft.referralCode && draft.referralCode.trim()) {
+      if (referralValidation && !referralValidation.valid) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          referralCode:
+            currentLang === 'mr'
+              ? referralValidation.messageMr
+              : currentLang === 'hi'
+              ? referralValidation.messageHi
+              : referralValidation.messageEn
+        }));
+        setSubmitErrorMsg(
+          tr(
+            'The referral code entered is not active or valid. Please check it or clear the field to enrol directly.',
+            'प्रविष्ट केलेला संदर्भ कोड सक्रिय किंवा वैध नाही. कृपया तो तपासा किंवा थेट नोंदणीसाठी रिकामा करा.',
+            'दर्ज संदर्भ कोड सक्रिय या मान्य नहीं है। कृपया इसे जांचें या सीधे नामांकन के लिए खाली छोड़ें।'
+          )
+        );
+        return;
+      }
+      if (referralValidation?.valid && !draft.referralConfirmed) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          referralCode: tr(
+            'Please tick the referral confirmation box or clear the optional referral code.',
+            'कृपया संदर्भ पुष्टी बॉक्स निवडा किंवा ऐच्छिक संदर्भ कोड रिकामा करा.',
+            'कृपया संदर्भ पुष्टि बॉक्स चुनें या वैकल्पिक संदर्भ कोड खाली करें।'
+          )
+        }));
+        return;
+      }
+    }
+
     isSubmittingRef.current = true;
     setRecordState('saving');
     setSubmitErrorMsg('');
     setActionFeedback(null);
 
-    const result = await createMembershipRecord(draft, idempotencyKeyRef.current, {
-      firebaseIdToken: googleSession?.idToken || null
-    });
+    const result = await createMembershipRecord(draft, idempotencyKeyRef.current);
     isSubmittingRef.current = false;
 
     if (!result.ok) {
@@ -532,16 +736,43 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     }, 120);
   };
 
-  const handleLinkGoogleAccount = async () => {
-    if (googleBusy) return;
-    setGoogleBusy(true);
-    try {
-      const session = await signInMemberWithGoogle();
-      setGoogleSession({ email: session.email, idToken: session.idToken });
-    } catch {
-      // User closed popup or popup blocked; keep optional registration unobstructed
-    } finally {
-      setGoogleBusy(false);
+  const handleConfirmWardSelection = (wardId: string, wardNumber: number | null) => {
+    updateDraftField('residentialWardId', wardId);
+    updateDraftField('residentialWardNumber', wardNumber);
+    setFieldErrors((prev) => {
+      if (!prev.residentialWard) return prev;
+      const next = { ...prev };
+      delete next.residentialWard;
+      return next;
+    });
+    if (wardNumber) {
+      handleFieldFocus('ward');
+    }
+  };
+
+  const handleSelectTown = (townId: string) => {
+    const matched = locationBundle?.towns.find((t) => t.townId === townId);
+    setSelectedTownId(townId);
+    setLocalitySearch('');
+    setLocalityNotListed(false);
+    setWardSuggestions(null);
+    updateDraftField('stationTown', matched ? matched.cardDisplayLabel : '');
+    updateDraftField('localityId', null);
+    updateDraftField('locality', '');
+    if (matched) {
+      handleFieldFocus('stationTown');
+    }
+  };
+
+  const handleSelectLocality = (locId: string) => {
+    const loc = locationBundle?.localities.find((l) => l.localityId === locId);
+    if (!loc) return;
+    setLocalityNotListed(false);
+    setLocalitySearch(getLocalizedLocalityName(loc, currentLang));
+    updateDraftField('localityId', loc.localityId);
+    updateDraftField('locality', getLocalizedLocalityName(loc, currentLang));
+    if (!draft.pinCode && loc.pinCodes[0]) {
+      updateDraftField('pinCode', loc.pinCodes[0]);
     }
   };
 
@@ -603,7 +834,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     setUnlockError('');
     try {
       const session = await signInMemberWithGoogle();
-      setGoogleSession({ email: session.email, idToken: session.idToken });
       const res = await unlockPersonalMembershipCard({
         code: lookupRecord.membershipCode,
         firebaseIdToken: session.idToken
@@ -653,6 +883,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     setPhotoUploadMsg('');
     manualCardLangRef.current = false;
     setDraft(EMPTY_DRAFT(currentLang));
+    setSelectedTownId('');
+    setLocalitySearch('');
+    setLocalityNotListed(false);
+    setWardSuggestions(null);
+    setReferralValidation(null);
     setFieldErrors({});
     setSavedRecord(null);
     setRecordState('draft');
@@ -906,11 +1141,15 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-slate-500">
-              {tr('Issued Membership Number', 'जारी केलेला सदस्य क्रमांक', 'जारी सदस्य क्रमांक')}
+              {tr(
+                'Permanent Membership & Referral Code',
+                'कायमचा सदस्य व संदर्भ क्रमांक',
+                'स्थायी सदस्य एवं संदर्भ क्रमांक'
+              )}
             </p>
             <p
               data-testid="issued-membership-code"
-              className="text-sm sm:text-base font-mono font-bold text-[#0A1B42] tabular-nums select-all"
+              className="text-base sm:text-lg font-mono font-extrabold text-[#0A1B42] tabular-nums select-all"
             >
               {record.membershipCode}
             </p>
@@ -1000,12 +1239,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <button
             type="button"
             data-testid="enlarge-qr-btn"
             onClick={() => setEnlargedQrRecord(record)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-[#FAF9F5] hover:bg-[#FFF033]/50 border border-slate-300 text-[#0A1B42] text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#FAF9F5] hover:bg-[#FFF033]/50 border border-slate-300 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <QrCode className="w-4 h-4 text-[#073997] shrink-0" />
             <span>{tr('Enlarge Front QR', 'मोठा QR पहा', 'बड़ा QR देखें')}</span>
@@ -1013,9 +1252,22 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
           <button
             type="button"
+            data-testid="copy-referral-link-btn"
+            onClick={() => {
+              const refUrl = `${window.location.origin}/?ref=${encodeURIComponent(record.membershipCode)}#bva-membership`;
+              void handleCopyNumber(refUrl);
+            }}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Link2 className="w-4 h-4 text-[#073997] shrink-0" />
+            <span>{tr('Copy Referral Link', 'संदर्भ दुवा कॉपी', 'संदर्भ लिंक कॉपी')}</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="share-card-btn"
             onClick={() => void handleShareCard(record)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0A1B42] text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0A1B42] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Share2 className="w-4 h-4 text-[#073997] shrink-0" />
             <span>{tr('Share Card', 'ओळखपत्र शेअर करा', 'कार्ड साझा करें')}</span>
@@ -1155,7 +1407,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             <div
               role="tablist"
               aria-label={tr('Membership Options', 'सदस्यत्व पर्याय', 'सदस्यता विकल्प')}
-              className="inline-flex w-full sm:w-auto items-center p-1.5 rounded-xl bg-white border border-slate-200 shadow-xs"
+              className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1.5 rounded-xl bg-white border border-slate-200 shadow-xs"
             >
               <button
                 ref={tabRegisterRef}
@@ -1168,7 +1420,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 tabIndex={activeTab === 'register' ? 0 : -1}
                 onClick={() => setActiveTab('register')}
                 onKeyDown={handleTabKeyDown}
-                className={`flex-1 sm:flex-none px-4 sm:px-6 py-2.5 min-h-[48px] rounded-lg text-sm font-bold transition-colors cursor-pointer whitespace-nowrap font-marathi ${
+                className={`px-2.5 sm:px-6 py-2.5 min-h-[48px] rounded-lg text-[12.5px] sm:text-sm font-bold leading-tight text-center transition-colors cursor-pointer font-marathi ${
                   activeTab === 'register'
                     ? 'bg-[#073997] text-white shadow-xs'
                     : 'text-[#0A1B42] hover:bg-slate-100'
@@ -1188,7 +1440,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 tabIndex={activeTab === 'lookup' ? 0 : -1}
                 onClick={() => setActiveTab('lookup')}
                 onKeyDown={handleTabKeyDown}
-                className={`flex-1 sm:flex-none px-4 sm:px-6 py-2.5 min-h-[48px] rounded-lg text-sm font-bold transition-colors cursor-pointer whitespace-nowrap font-marathi ${
+                className={`px-2.5 sm:px-6 py-2.5 min-h-[48px] rounded-lg text-[12.5px] sm:text-sm font-bold leading-tight text-center transition-colors cursor-pointer font-marathi ${
                   activeTab === 'lookup'
                     ? 'bg-[#073997] text-white shadow-xs'
                     : 'text-[#0A1B42] hover:bg-slate-100'
@@ -1233,47 +1485,111 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             aria-labelledby="tab-bva-register"
             className="space-y-5"
           >
-            {/* Mobile Compact Collapsible Preview (never overlays inputs/consent/submit when keyboard opens) */}
-            <div className="lg:hidden rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <button
-                type="button"
-                data-testid="mobile-preview-toggle"
-                aria-expanded={mobilePreviewOpen}
-                onClick={() => setMobilePreviewOpen((v) => !v)}
-                className="w-full px-4 py-3 min-h-[48px] flex items-center justify-between gap-3 text-left text-sm font-bold text-[#0A1B42] bg-[#FAF9F5] cursor-pointer"
+            {/* Mobile-First Adaptive Sticky Live Draft Preview (auto-collapses cleanly when virtual keyboard opens) */}
+            {recordState !== 'saved' && (
+              <div
+                data-testid="mobile-sticky-draft-container"
+                className="lg:hidden sticky top-[62px] z-20 rounded-2xl border border-[#073997]/25 bg-white/96 backdrop-blur-md overflow-hidden shadow-[0_10px_26px_rgba(10,27,66,0.10)]"
               >
-                <span>
-                  {tr(
-                    'Live Membership Card Preview',
-                    'थेट सदस्य ओळखपत्र पूर्वावलोकन',
-                    'लाइव सदस्य पहचान पत्र पूर्वावलोकन'
-                  )}
-                </span>
-                {mobilePreviewOpen ? (
-                  <ChevronUp className="w-4 h-4 text-[#073997]" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-[#073997]" />
-                )}
-              </button>
-              {mobilePreviewOpen && (
-                <div className="p-4 space-y-3 border-t border-slate-200">
-                  {renderSideSwitcher(regSide, handleManualSideSelect, 'mobile-reg')}
-                  <MembershipCardPreview
-                    model={registrationCardModel}
-                    activeSide={regSide}
-                    focusedField={focusedField}
-                    isFormFocused={isFormFocused}
-                    prefersReducedMotion={prefersReducedMotion}
-                    issuanceSweepKey={issuanceSweepKey}
-                    compact={true}
-                  />
-                </div>
-              )}
-            </div>
+                <div className="px-3.5 py-2 min-h-[44px] flex items-center justify-between gap-2 bg-[#FAF9F5]/95">
+                  <button
+                    type="button"
+                    data-testid="mobile-preview-toggle"
+                    aria-expanded={mobilePreviewOpen && !mobileKeyboardOpen}
+                    onClick={() => {
+                      if (mobileKeyboardOpen) {
+                        setMobileKeyboardOpen(false);
+                        setMobilePreviewOpen(true);
+                      } else {
+                        setMobilePreviewOpen((v) => !v);
+                      }
+                    }}
+                    className="flex-1 flex items-center gap-2 text-left text-xs font-extrabold text-[#0A1B42] cursor-pointer min-w-0"
+                  >
+                    <span className="font-marathi truncate">
+                      {tr(
+                        'Live Draft Card Preview (27:17)',
+                        'थेट मसुदा ओळखपत्र पूर्वावलोकन',
+                        'लाइव ड्राफ्ट कार्ड पूर्वावलोकन'
+                      )}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#073997] shrink-0">
+                      {mobilePreviewOpen && !mobileKeyboardOpen ? (
+                        <>
+                          <span>{tr('Hide', 'लपवा', 'छिपाएं')}</span>
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          <span>{tr('Show', 'दाखवा', 'दिखाएं')}</span>
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </>
+                      )}
+                    </span>
+                  </button>
 
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] gap-7 lg:gap-8 items-start">
+                  <button
+                    type="button"
+                    data-testid="mobile-preview-expand-btn"
+                    onClick={() => setMobileExpandedModalOpen(true)}
+                    aria-label={tr('Expand full card preview', 'पूर्ण ओळखपत्र पहा', 'पूर्ण कार्ड देखें')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-[#073997]/25 bg-white text-[11px] font-bold text-[#073997] shrink-0 cursor-pointer"
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    <span>{tr('Expand', 'मोठे पहा', 'बड़ा देखें')}</span>
+                  </button>
+                </div>
+
+                {mobilePreviewOpen && !mobileKeyboardOpen && (
+                  <div className="px-3.5 pb-3 pt-2 space-y-2 border-t border-slate-200/80">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+                        <button
+                          type="button"
+                          data-testid="mobile-reg-side-front"
+                          aria-pressed={regSide === 'front'}
+                          onClick={() => handleManualSideSelect('front')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                            regSide === 'front' ? 'bg-[#073997] text-white' : 'text-[#0A1B42]'
+                          }`}
+                        >
+                          {tr('Front', 'समोरील', 'सामने')}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="mobile-reg-side-back"
+                          aria-pressed={regSide === 'back'}
+                          onClick={() => handleManualSideSelect('back')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                            regSide === 'back' ? 'bg-[#073997] text-white' : 'text-[#0A1B42]'
+                          }`}
+                        >
+                          {tr('Back', 'मागील', 'पीछे')}
+                        </button>
+                      </div>
+                      <span className="text-[10.5px] font-medium text-slate-500">
+                        {tr('Updates live as you type', 'टाईप करताच अपडेट होते', 'टाइप करते ही अपडेट')}
+                      </span>
+                    </div>
+                    <div className="max-w-[260px] mx-auto">
+                      <MembershipCardPreview
+                        model={registrationCardModel}
+                        activeSide={regSide}
+                        focusedField={focusedField}
+                        isFormFocused={isFormFocused}
+                        prefersReducedMotion={prefersReducedMotion}
+                        issuanceSweepKey={issuanceSweepKey}
+                        compact={true}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] gap-5 sm:gap-7 lg:gap-8 items-start">
               {/* LEFT COLUMN (~55%): Registration Form */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-[0_10px_32px_rgba(10,27,66,0.05)]">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-7 shadow-[0_10px_32px_rgba(10,27,66,0.05)]">
                 {recordState === 'saved' && savedRecord ? (
                   <div
                     ref={resultPanelRef}
@@ -1304,7 +1620,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </p>
                     </div>
 
-                    {/* Concise Read-Only Record Summary (balances desktop left column cleanly without private mobile) */}
                     <dl className="divide-y divide-slate-200/80 rounded-xl border border-slate-200 bg-[#FAF9F5] px-4 py-1 text-sm">
                       <div className="py-2.5 flex items-baseline justify-between gap-4">
                         <dt className="text-xs font-semibold text-slate-500">
@@ -1316,20 +1631,34 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </div>
                       <div className="py-2.5 flex items-baseline justify-between gap-4">
                         <dt className="text-xs font-semibold text-slate-500">
-                          {tr('Membership Number', 'सदस्य क्रमांक', 'सदस्य क्रमांक')}
+                          {tr('Membership & Referral Code', 'सदस्य व संदर्भ क्रमांक', 'सदस्य एवं संदर्भ क्रमांक')}
                         </dt>
-                        <dd className="font-mono text-xs sm:text-sm font-bold text-[#073997] tabular-nums text-right">
+                        <dd className="font-mono text-xs sm:text-sm font-extrabold text-[#073997] tabular-nums text-right">
                           {savedRecord.membershipCode}
                         </dd>
                       </div>
                       <div className="py-2.5 flex items-baseline justify-between gap-4">
                         <dt className="text-xs font-semibold text-slate-500">
-                          {tr('Locality', 'परिसर', 'क्षेत्र')}
+                          {tr('Station / Town (Front)', 'स्थानक / शहर (समोरील)', 'स्टेशन / शहर (सामने)')}
                         </dt>
                         <dd className="font-semibold text-[#0A1B42] text-right font-marathi">
-                          {savedRecord.locality}
+                          {savedRecord.stationTown || savedRecord.locality}
                         </dd>
                       </div>
+                      {savedRecord.residentialWardNumber && (
+                        <div className="py-2.5 flex items-baseline justify-between gap-4">
+                          <dt className="text-xs font-semibold text-slate-500">
+                            {tr('Municipal Ward (Back)', 'महानगरपालिका प्रभाग (मागील)', 'महानगरपालिका वार्ड (पीछे)')}
+                          </dt>
+                          <dd className="font-bold text-[#073997] text-right font-marathi">
+                            {formatWardCardDisplay(
+                              savedRecord.residentialWardNumber,
+                              currentLang,
+                              savedRecord.wardJurisdiction
+                            )}
+                          </dd>
+                        </div>
+                      )}
                       <div className="py-2.5 flex items-baseline justify-between gap-4">
                         <dt className="text-xs font-semibold text-slate-500">
                           {tr('Issue Date', 'जारी तारीख', 'जारी तिथि')}
@@ -1593,7 +1922,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           'ओळखपत्रावर छापण्यासाठी तुमचे पूर्ण नाव लिहा',
                           'कार्ड पर छपवाने के लिए अपना पूरा नाम लिखें'
                         )}
-                        className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                        className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-base sm:text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
                       />
                       {fieldErrors.fullName && (
                         <p id="bva-fullname-error" role="alert" className="text-xs font-semibold text-rose-700">
@@ -1625,7 +1954,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           aria-invalid={Boolean(fieldErrors.mobileNumber)}
                           aria-describedby="bva-mobile-help bva-mobile-error"
                           placeholder="98XXXXXXXX"
-                          className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                          className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-base sm:text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
                         />
                         <p id="bva-mobile-help" className="text-[11px] text-slate-500 leading-snug">
                           {tr(
@@ -1661,7 +1990,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           onBlur={handleFieldBlur}
                           aria-invalid={Boolean(fieldErrors.dateOfBirth)}
                           aria-describedby={fieldErrors.dateOfBirth ? 'bva-dob-error' : undefined}
-                          className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                          className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-base sm:text-sm text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
                         />
                         {fieldErrors.dateOfBirth && (
                           <p id="bva-dob-error" role="alert" className="text-xs font-semibold text-rose-700">
@@ -1671,86 +2000,614 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </div>
                     </div>
 
-                    {/* 4. Locality */}
-                    <div className="space-y-1.5">
+                    {/* SECTION B: RESIDENTIAL LOCATION & COMPULSORY MUNICIPAL WARD */}
+                    <div className="pt-2 border-t border-slate-200/90 space-y-4">
                       <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor="bva-locality"
-                          className="text-sm font-bold text-[#0A1B42]"
-                        >
-                          {tr('4. Locality', '४. परिसर', '4. क्षेत्र / परिसर')}
-                        </label>
-                        <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                          {draft.locality.length}/{FIELD_LIMITS.localityMax}
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-[#073997] shrink-0" />
+                          <h3 className="text-sm font-extrabold text-[#0A1B42] font-marathi">
+                            {tr(
+                              'Residential Location & Municipal Ward',
+                              'निवासी स्थान व महानगरपालिका प्रभाग',
+                              'आवासीय स्थान एवं महानगरपालिका वार्ड'
+                            )}
+                          </h3>
+                        </div>
+                        <span className="text-[11px] font-bold text-[#073997] bg-[#073997]/8 px-2 py-0.5 rounded-md">
+                          {selectedJurisdictionId}
                         </span>
                       </div>
-                      <input
-                        id="bva-locality"
-                        data-testid="membership-locality-input"
-                        type="text"
-                        maxLength={FIELD_LIMITS.localityMax}
-                        value={draft.locality}
-                        onChange={(e) => updateDraftField('locality', e.target.value)}
-                        onFocus={() => handleFieldFocus('locality')}
-                        onBlur={handleFieldBlur}
-                        aria-invalid={Boolean(fieldErrors.locality)}
-                        aria-describedby={fieldErrors.locality ? 'bva-locality-error' : undefined}
-                        placeholder={tr(
-                          'e.g. Virar West, Evershine City, Achole, Manickpur',
-                          'उदा. विरार पश्चिम, एव्हरशाईन सिटी, आचोळे, माणिकपूर',
-                          'उदा. विरार पश्चिम, एवरशाइन सिटी, आचोले, माणिकपुर'
+
+                      {/* 4a. Municipal Jurisdiction */}
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="bva-jurisdiction"
+                          className="block text-xs font-bold text-slate-600 uppercase tracking-wide"
+                        >
+                          {tr(
+                            'Municipal Corporation / Jurisdiction',
+                            'महानगरपालिका / अधिकारक्षेत्र',
+                            'महानगरपालिका / क्षेत्राधिकार'
+                          )}
+                        </label>
+                        <select
+                          id="bva-jurisdiction"
+                          data-testid="membership-jurisdiction-select"
+                          value={selectedJurisdictionId}
+                          onChange={(e) => {
+                            setSelectedJurisdictionId(e.target.value);
+                            updateDraftField('wardJurisdiction', e.target.value);
+                          }}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-[#FAF9F5] text-sm font-semibold text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                        >
+                          {(locationBundle?.jurisdictions || [
+                            {
+                              jurisdictionId: 'VVCMC',
+                              nameEn: 'Vasai-Virar City Municipal Corporation (VVCMC)',
+                              nameMr: 'वसई-विरार शहर महानगरपालिका (VVCMC)',
+                              nameHi: 'वसई-विरार शहर महानगरपालिका (VVCMC)'
+                            }
+                          ]).map((j) => (
+                            <option key={j.jurisdictionId} value={j.jurisdictionId}>
+                              {currentLang === 'mr'
+                                ? j.nameMr
+                                : currentLang === 'hi'
+                                ? j.nameHi
+                                : j.nameEn}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 4b. Station / Town Selector (Displayed prominently on Front of Card) */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-sm font-bold text-[#0A1B42]">
+                            {tr(
+                              '4. Station / Town (Required · Shown on Card Front)',
+                              '४. स्थानक / शहर (आवश्यक · ओळखपत्राच्या समोर दिसेल)',
+                              '4. स्टेशन / शहर (आवश्यक · कार्ड के सामने दिखेगा)'
+                            )}
+                          </label>
+                        </div>
+                        <div
+                          role="group"
+                          aria-label={tr('Select Station or Town', 'स्थानक किंवा शहर निवडा', 'स्टेशन या शहर चुनें')}
+                          className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                        >
+                          {(locationBundle?.towns || [
+                            { townId: 'VVCMC-VIRAR', jurisdictionId: 'VVCMC', nameEn: 'Virar', nameMr: 'विरार', nameHi: 'विरार', cardDisplayLabel: 'VIRAR', sortOrder: 1 },
+                            { townId: 'VVCMC-NALASOPARA', jurisdictionId: 'VVCMC', nameEn: 'Nalasopara', nameMr: 'नालासोपारा', nameHi: 'नालासोपारा', cardDisplayLabel: 'NALASOPARA', sortOrder: 2 },
+                            { townId: 'VVCMC-VASAI', jurisdictionId: 'VVCMC', nameEn: 'Vasai', nameMr: 'वसई', nameHi: 'वसई', cardDisplayLabel: 'VASAI', sortOrder: 3 },
+                            { townId: 'VVCMC-NAIGAON', jurisdictionId: 'VVCMC', nameEn: 'Naigaon', nameMr: 'नायगाव', nameHi: 'नायगांव', cardDisplayLabel: 'NAIGAON', sortOrder: 4 }
+                          ])
+                            .filter((t) => t.jurisdictionId === selectedJurisdictionId)
+                            .map((town) => {
+                              const active = selectedTownId === town.townId;
+                              return (
+                                <button
+                                  key={town.townId}
+                                  type="button"
+                                  data-testid={`station-town-btn-${town.cardDisplayLabel.toLowerCase()}`}
+                                  aria-pressed={active}
+                                  onClick={() => handleSelectTown(town.townId)}
+                                  className={`px-3 py-2.5 min-h-[46px] rounded-xl border text-xs sm:text-sm font-extrabold transition-colors cursor-pointer font-marathi ${
+                                    active
+                                      ? 'bg-[#073997] border-[#073997] text-white shadow-xs'
+                                      : 'bg-white border-slate-300 text-[#0A1B42] hover:bg-[#FAF9F5]'
+                                  }`}
+                                >
+                                  {getLocalizedTownName(town, currentLang)}
+                                </button>
+                              );
+                            })}
+                        </div>
+                        {fieldErrors.stationTown && (
+                          <p role="alert" className="text-xs font-semibold text-rose-700">
+                            {fieldErrors.stationTown}
+                          </p>
                         )}
-                        className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
-                      />
-                      {fieldErrors.locality && (
-                        <p id="bva-locality-error" role="alert" className="text-xs font-semibold text-rose-700">
-                          {fieldErrors.locality}
-                        </p>
+                      </div>
+
+                      {/* 4c. Contextual Searchable Locality / Area Picker */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor="bva-locality"
+                            className="text-sm font-bold text-[#0A1B42]"
+                          >
+                            {tr('5. Locality / Area', '५. परिसर / विभाग', '5. क्षेत्र / परिसर')}
+                          </label>
+                          {selectedTownId && (
+                            <button
+                              type="button"
+                              data-testid="locality-not-listed-toggle"
+                              onClick={() => {
+                                const next = !localityNotListed;
+                                setLocalityNotListed(next);
+                                if (next) {
+                                  updateDraftField('localityId', null);
+                                  updateDraftField('locality', localitySearch.trim());
+                                }
+                              }}
+                              className="text-xs font-bold text-[#073997] hover:underline cursor-pointer"
+                            >
+                              {localityNotListed
+                                ? tr('Choose from verified list', 'यादीतून निवडा', 'सूची से चुनें')
+                                : tr("My locality isn't listed", 'माझा परिसर यादीत नाही', 'मेरा क्षेत्र सूची में नहीं है')}
+                            </button>
+                          )}
+                        </div>
+
+                        {!selectedTownId ? (
+                          <div className="rounded-xl border border-dashed border-slate-300 bg-[#FAF9F5] px-3.5 py-3 text-xs text-slate-600">
+                            {tr(
+                              'Select your Station / Town above to view matching localities and ward suggestions.',
+                              'संबंधित परिसर आणि प्रभाग सूचना पाहण्यासाठी प्रथम वर तुमचे स्थानक / शहर निवडा.',
+                              'संबंधित क्षेत्र और वार्ड सुझाव देखने के लिए पहले ऊपर अपना स्टेशन / शहर चुनें।'
+                            )}
+                          </div>
+                        ) : localityNotListed ? (
+                          <input
+                            id="bva-locality"
+                            data-testid="membership-locality-input"
+                            type="text"
+                            maxLength={FIELD_LIMITS.localityMax}
+                            value={draft.locality}
+                            onChange={(e) => {
+                              updateDraftField('localityId', null);
+                              updateDraftField('locality', e.target.value);
+                            }}
+                            onFocus={() => handleFieldFocus('locality')}
+                            onBlur={handleFieldBlur}
+                            aria-invalid={Boolean(fieldErrors.locality)}
+                            placeholder={tr(
+                              'Type your exact locality or nagar name',
+                              'तुमच्या परिसराचे किंवा नगराचे अचूक नाव लिहा',
+                              'अपने क्षेत्र या नगर का सटीक नाम लिखें'
+                            )}
+                            className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-base sm:text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                          />
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="relative">
+                              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                id="bva-locality"
+                                data-testid="membership-locality-input"
+                                type="text"
+                                maxLength={FIELD_LIMITS.localityMax}
+                                value={localitySearch}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setLocalitySearch(val);
+                                  updateDraftField('localityId', null);
+                                  updateDraftField('locality', val);
+                                }}
+                                onFocus={() => handleFieldFocus('locality')}
+                                onBlur={handleFieldBlur}
+                                aria-invalid={Boolean(fieldErrors.locality)}
+                                placeholder={tr(
+                                  'Search locality, landmark, or PIN in selected town…',
+                                  'निवडलेल्या शहरातील परिसर, भाग किंवा पिन कोड शोधा…',
+                                  'चुने गए शहर में क्षेत्र, इलाका या पिन कोड खोजें…'
+                                )}
+                                className="w-full pl-10 pr-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-base sm:text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                              />
+                            </div>
+
+                            {contextualLocalities.length > 0 && (
+                              <div
+                                data-testid="contextual-locality-list"
+                                className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-[#FAF9F5]"
+                              >
+                                {contextualLocalities.map((loc) => {
+                                  const isSelected = draft.localityId === loc.localityId;
+                                  return (
+                                    <button
+                                      key={loc.localityId}
+                                      type="button"
+                                      data-testid={`locality-option-${loc.localityId}`}
+                                      onClick={() => handleSelectLocality(loc.localityId)}
+                                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer font-marathi ${
+                                        isSelected
+                                          ? 'bg-[#073997] text-white shadow-xs'
+                                          : 'bg-white border border-slate-200 text-[#0A1B42] hover:border-[#073997]/50'
+                                      }`}
+                                    >
+                                      {getLocalizedLocalityName(loc, currentLang)}
+                                      {loc.pinCodes[0] ? (
+                                        <span className={`ml-1.5 font-mono text-[10px] ${isSelected ? 'text-white/80' : 'text-slate-400'}`}>
+                                          {loc.pinCodes[0]}
+                                        </span>
+                                      ) : null}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {fieldErrors.locality && (
+                          <p id="bva-locality-error" role="alert" className="text-xs font-semibold text-rose-700">
+                            {fieldErrors.locality}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 4d. Residential Address + 6-digit PIN Code */}
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_150px] gap-3">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="bva-address"
+                              className="text-sm font-bold text-[#0A1B42]"
+                            >
+                              {tr('6. Residential Address', '६. निवासी पत्ता', '6. आवासीय पता')}
+                            </label>
+                            <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                              {draft.address.length}/{FIELD_LIMITS.addressMax}
+                            </span>
+                          </div>
+                          <textarea
+                            id="bva-address"
+                            data-testid="membership-address-input"
+                            rows={2}
+                            maxLength={FIELD_LIMITS.addressMax}
+                            value={draft.address}
+                            onChange={(e) => updateDraftField('address', e.target.value)}
+                            onFocus={() => handleFieldFocus('address')}
+                            onBlur={handleFieldBlur}
+                            aria-invalid={Boolean(fieldErrors.address)}
+                            aria-describedby={fieldErrors.address ? 'bva-address-error' : undefined}
+                            placeholder={tr(
+                              'Flat / House no., Building / Chawl, Road, Landmark',
+                              'सदनिका / घर क्र., इमारत / चाळ, रस्ता, खूण',
+                              'फ़्लैट / मकान क्र., इमारत, रोड, पहचान चिह्न'
+                            )}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997] resize-y"
+                          />
+                          {fieldErrors.address && (
+                            <p id="bva-address-error" role="alert" className="text-xs font-semibold text-rose-700">
+                              {fieldErrors.address}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="bva-pincode"
+                            className="block text-sm font-bold text-[#0A1B42]"
+                          >
+                            {tr('PIN Code', 'पिन कोड', 'पिन कोड')}
+                          </label>
+                          <input
+                            id="bva-pincode"
+                            data-testid="membership-pincode-input"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={draft.pinCode || ''}
+                            onChange={(e) =>
+                              updateDraftField('pinCode', e.target.value.replace(/\D+/g, '').slice(0, 6))
+                            }
+                            onFocus={() => handleFieldFocus('address')}
+                            onBlur={handleFieldBlur}
+                            placeholder="401303"
+                            className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white font-mono text-base sm:text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                          />
+                          {fieldErrors.pinCode && (
+                            <p role="alert" className="text-xs font-semibold text-rose-700">
+                              {fieldErrors.pinCode}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 4e. Honest Address & Locality-Assisted Suggested Municipal Wards */}
+                      {wardSuggestions && (
+                        <div
+                          data-testid="ward-suggestions-panel"
+                          className="rounded-xl border border-[#073997]/20 bg-[#F7F9FC] p-3.5 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#10285D]">
+                              <Sparkles className="w-3.5 h-3.5 text-[#073997] shrink-0" />
+                              <span>
+                                {tr(
+                                  'Suggested Municipal Wards (Please Confirm)',
+                                  'सुचवलेले महानगरपालिका प्रभाग (कृपया निश्चित करा)',
+                                  'सुझाए गए महानगरपालिका वार्ड (कृपया पुष्टि करें)'
+                                )}
+                              </span>
+                            </div>
+                            {wardSuggestionBusy && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#073997]" />
+                            )}
+                          </div>
+
+                          <p className="text-[11.5px] text-slate-600 leading-snug">
+                            {currentLang === 'mr'
+                              ? wardSuggestions.advisoryMr
+                              : currentLang === 'hi'
+                              ? wardSuggestions.advisoryHi
+                              : wardSuggestions.advisoryEn}
+                          </p>
+
+                          {wardSuggestions.suggestions.length > 0 && (
+                            <div className="space-y-2">
+                              {wardSuggestions.suggestions.map((cand) => {
+                                const isConfirmed = draft.residentialWardId === cand.wardId;
+                                return (
+                                  <div
+                                    key={cand.wardId}
+                                    data-testid={`ward-suggestion-${cand.wardNumber}`}
+                                    className={`rounded-lg border p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
+                                      isConfirmed
+                                        ? 'bg-emerald-50/90 border-emerald-300'
+                                        : 'bg-white border-slate-200'
+                                    }`}
+                                  >
+                                    <div className="space-y-0.5 min-w-0">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-mono text-xs font-extrabold text-[#073997]">
+                                          {formatWardCardDisplay(cand.wardNumber, currentLang, cand.jurisdiction)}
+                                        </span>
+                                        <span className="text-xs font-bold text-[#0A1B42] font-marathi">
+                                          — {getLocalizedWardName(cand, currentLang)}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-slate-600 leading-snug">
+                                        {currentLang === 'mr'
+                                          ? cand.explanationMr
+                                          : currentLang === 'hi'
+                                          ? cand.explanationHi
+                                          : cand.explanationEn}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      data-testid={`confirm-suggested-ward-${cand.wardNumber}`}
+                                      onClick={() => handleConfirmWardSelection(cand.wardId, cand.wardNumber)}
+                                      className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                                        isConfirmed
+                                          ? 'bg-emerald-700 text-white'
+                                          : 'bg-[#073997] hover:bg-[#0A1B42] text-white'
+                                      }`}
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>
+                                        {isConfirmed
+                                          ? tr('Confirmed', 'निश्चित केले', 'पुष्टि की गई')
+                                          : tr('Confirm This Ward', 'हा प्रभाग निश्चित करा', 'इस वार्ड की पुष्टि करें')}
+                                      </span>
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       )}
+
+                      {/* 4f. COMPULSORY Municipal Ward Confirmation (Required · Displayed on Back of Card) */}
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="bva-residential-ward"
+                            className="text-sm font-extrabold text-[#0A1B42] font-marathi"
+                          >
+                            {tr(
+                              '7. Your Municipal Ward (Required)',
+                              '७. आपला महानगरपालिका प्रभाग (आवश्यक)',
+                              '7. आपका महानगरपालिका वार्ड (आवश्यक)'
+                            )}
+                          </label>
+                          {draft.residentialWardNumber && (
+                            <span
+                              data-testid="confirmed-ward-badge"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>
+                                {formatWardCardDisplay(
+                                  draft.residentialWardNumber,
+                                  currentLang,
+                                  selectedJurisdictionId
+                                )}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                        <select
+                          id="bva-residential-ward"
+                          data-testid="membership-ward-select"
+                          required
+                          value={draft.residentialWardId || ''}
+                          onFocus={() => handleFieldFocus('ward')}
+                          onBlur={handleFieldBlur}
+                          onChange={(e) => {
+                            const selectedId = e.target.value;
+                            const matched = verifiedWards.find((w) => w.wardId === selectedId);
+                            handleConfirmWardSelection(
+                              selectedId,
+                              matched ? matched.wardNumber : null
+                            );
+                          }}
+                          aria-invalid={Boolean(fieldErrors.residentialWard)}
+                          aria-describedby={fieldErrors.residentialWard ? 'bva-ward-error' : undefined}
+                          className={`w-full px-3.5 py-3 min-h-[48px] rounded-xl border bg-white text-base sm:text-sm font-semibold text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997] ${
+                            fieldErrors.residentialWard ? 'border-rose-400' : 'border-slate-300'
+                          }`}
+                        >
+                          <option value="">
+                            {tr(
+                              'Select and confirm your official VVCMC Municipal Ward',
+                              'आपला अधिकृत VVCMC महानगरपालिका प्रभाग निवडा व निश्चित करा',
+                              'अपना आधिकारिक VVCMC महानगरपालिका वार्ड चुनें और पुष्टि करें'
+                            )}
+                          </option>
+                          {verifiedWards.map((w) => (
+                            <option key={w.wardId} value={w.wardId}>
+                              {currentLang === 'mr'
+                                ? `प्रभाग क्र. ${w.wardNumber} — ${w.wardNameMr}`
+                                : currentLang === 'hi'
+                                ? `वार्ड संख्या ${w.wardNumber} — ${w.wardNameHi}`
+                                : `Ward No. ${w.wardNumber} — ${w.wardNameEn}`}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-slate-500 leading-snug">
+                          {tr(
+                            'Your confirmed residential municipal ward is printed on the back of your card and stored independently of any referral code.',
+                            'तुमचा निश्चित केलेला निवासी प्रभाग ओळखपत्राच्या मागील बाजूस छापला जातो आणि तो कोणत्याही संदर्भ कोडपासून स्वतंत्र जतन केला जातो.',
+                            'आपका पुष्ट आवासीय वार्ड कार्ड के पीछे छपता है और किसी भी संदर्भ कोड से स्वतंत्र रूप से सहेजा जाता है।'
+                          )}
+                        </p>
+                        {fieldErrors.residentialWard && (
+                          <p id="bva-ward-error" role="alert" className="text-xs font-semibold text-rose-700">
+                            {fieldErrors.residentialWard}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
-                    {/* 5. Address */}
-                    <div className="space-y-1.5">
+                    {/* SECTION C: HAVE A REFERRAL CODE? (OPTIONAL · BVA-XXXXX / BVA-XXXX / BVA-XXX) */}
+                    <div className="pt-2 border-t border-slate-200/90 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <label
-                          htmlFor="bva-address"
-                          className="text-sm font-bold text-[#0A1B42]"
+                          htmlFor="bva-referral-code"
+                          className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0A1B42] font-marathi"
                         >
-                          {tr('5. Address', '५. पत्ता', '5. पता')}
+                          <Tag className="w-4 h-4 text-[#073997] shrink-0" />
+                          <span>
+                            {tr(
+                              '8. Have a Referral Code? (Optional)',
+                              '८. संदर्भ कोड आहे का? (ऐच्छिक)',
+                              '8. क्या आपके पास संदर्भ कोड है? (वैकल्पिक)'
+                            )}
+                          </span>
                         </label>
-                        <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                          {draft.address.length}/{FIELD_LIMITS.addressMax}
-                        </span>
-                      </div>
-                      <textarea
-                        id="bva-address"
-                        data-testid="membership-address-input"
-                        rows={3}
-                        maxLength={FIELD_LIMITS.addressMax}
-                        value={draft.address}
-                        onChange={(e) => updateDraftField('address', e.target.value)}
-                        onFocus={() => handleFieldFocus('address')}
-                        onBlur={handleFieldBlur}
-                        aria-invalid={Boolean(fieldErrors.address)}
-                        aria-describedby={fieldErrors.address ? 'bva-address-error' : undefined}
-                        placeholder={tr(
-                          'Flat / House no., Building, Road, City, PIN code',
-                          'सदनिका / घर क्र., इमारत, रस्ता, शहर, पिनकोड',
-                          'फ़्लैट / मकान क्र., इमारत, रोड, शहर, पिनकोड'
+                        {draft.referralCode && (
+                          <button
+                            type="button"
+                            data-testid="clear-referral-code-btn"
+                            onClick={() => {
+                              updateDraftField('referralCode', '');
+                              updateDraftField('referralConfirmed', false);
+                              setReferralValidation(null);
+                            }}
+                            className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            {tr('Clear', 'काढा', 'हटाएं')}
+                          </button>
                         )}
-                        className="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997] resize-y"
-                      />
-                      {fieldErrors.address && (
-                        <p id="bva-address-error" role="alert" className="text-xs font-semibold text-rose-700">
-                          {fieldErrors.address}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="bva-referral-code"
+                          data-testid="membership-referral-input"
+                          type="text"
+                          maxLength={32}
+                          value={draft.referralCode || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            updateDraftField('referralCode', val);
+                            updateDraftField('referralConfirmed', false);
+                            setReferralValidation(null);
+                          }}
+                          onBlur={() => {
+                            if (draft.referralCode && draft.referralCode.trim()) {
+                              void handleCheckReferralCode(draft.referralCode);
+                            }
+                          }}
+                          placeholder="BVA-7K4M9 / BVA-7K4M / BVA-7K4"
+                          className="flex-1 px-3.5 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white text-base sm:text-sm font-mono uppercase text-[#0A1B42] placeholder:font-sans placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                        />
+                        <button
+                          type="button"
+                          data-testid="check-referral-code-btn"
+                          disabled={referralChecking || !(draft.referralCode || '').trim()}
+                          onClick={() => void handleCheckReferralCode(draft.referralCode || '')}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[48px] rounded-xl border border-[#073997]/30 bg-[#F7F9FC] hover:bg-[#073997] hover:text-white disabled:opacity-50 text-[#073997] text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {referralChecking ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Building2 className="w-4 h-4" />
+                          )}
+                          <span>{tr('Check Code', 'कोड तपासा', 'कोड जांचें')}</span>
+                        </button>
+                      </div>
+
+                      {referralValidation && (
+                        <div
+                          data-testid="referral-validation-feedback"
+                          className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-2 ${
+                            referralValidation.valid
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                              : 'bg-rose-50 border-rose-200 text-rose-900'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2 font-semibold">
+                            {referralValidation.valid ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                            ) : (
+                              <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                            )}
+                            <span>
+                              {currentLang === 'mr'
+                                ? referralValidation.messageMr
+                                : currentLang === 'hi'
+                                ? referralValidation.messageHi
+                                : referralValidation.messageEn}
+                            </span>
+                          </div>
+
+                          {referralValidation.valid && (
+                            <label className="flex items-start gap-2.5 pt-1 border-t border-emerald-200/80 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                data-testid="confirm-referral-attribution-checkbox"
+                                checked={Boolean(draft.referralConfirmed)}
+                                onChange={(e) =>
+                                  updateDraftField('referralConfirmed', e.target.checked)
+                                }
+                                className="mt-0.5 w-4 h-4 rounded border-emerald-400 text-emerald-700 focus:ring-emerald-600 shrink-0 cursor-pointer"
+                              />
+                              <span className="text-[11.5px] font-medium text-emerald-950">
+                                {tr(
+                                  `Confirm attributing my enrollment to referral code ${referralValidation.normalizedCode}. (Does not change my residential Municipal Ward.)`,
+                                  `माझी नोंदणी संदर्भ कोड ${referralValidation.normalizedCode} ला जोडण्यास संमती. (यामुळे माझा निवासी प्रभाग बदलत नाही.)`,
+                                  `मेरा नामांकन संदर्भ कोड ${referralValidation.normalizedCode} से जोड़ने की पुष्टि करता/करती हूँ। (इससे मेरा आवासीय वार्ड नहीं बदलता।)`
+                                )}
+                              </span>
+                            </label>
+                          )}
+                        </div>
+                      )}
+
+                      {fieldErrors.referralCode && (
+                        <p role="alert" className="text-xs font-semibold text-rose-700">
+                          {fieldErrors.referralCode}
                         </p>
                       )}
+
+                      <p className="text-[11px] text-slate-500 leading-snug">
+                        {tr(
+                          'Leave blank for direct enrollment, or enter a BVA Member (BVA-XXXXX), Nagarsevak / Ward Representative (BVA-XXXXX), or Authorized Named Individual (BVA-XXX / BVA-XXXX) referral code.',
+                          'थेट नोंदणीसाठी रिकामा ठेवा किंवा बविआ सदस्य (BVA-XXXXX), नगरसेवक / प्रभाग प्रतिनिधी (BVA-XXXXX) किंवा अधिकृत व्यक्तिनिहाय संदर्भ कोड (BVA-XXX / BVA-XXXX) प्रविष्ट करा.',
+                          'सीधे नामांकन के लिए खाली छोड़ें या बविआ सदस्य (BVA-XXXXX), नगरसेवक / वार्ड प्रतिनिधि (BVA-XXXXX) या अधिकृत व्यक्तिगत संदर्भ कोड (BVA-XXX / BVA-XXXX) दर्ज करें।'
+                        )}
+                      </p>
                     </div>
 
-                    {/* 6. Card Language Selection */}
-                    <fieldset className="space-y-2">
+                    {/* SECTION D: CARD LANGUAGE & CONSENT */}
+                    <fieldset className="pt-2 border-t border-slate-200/90 space-y-2">
                       <legend className="text-sm font-bold text-[#0A1B42]">
-                        {tr('6. Card Language', '६. ओळखपत्राची भाषा', '6. कार्ड की भाषा')}
+                        {tr('9. Card Language', '९. ओळखपत्राची भाषा', '9. कार्ड की भाषा')}
                       </legend>
                       <div className="grid grid-cols-3 gap-2">
                         {(['mr', 'en', 'hi'] as CardLanguage[]).map((langOpt) => {
@@ -1778,55 +2635,15 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </div>
                     </fieldset>
 
-                    {/* 7. Clear Membership & Privacy-Protected Card Consent */}
+                    {/* Clear Membership & Privacy-Protected Card Consent (No Google Account Linking) */}
                     <div className="rounded-xl border border-slate-200 bg-[#FAF9F5] p-4 space-y-3">
                       <p className="text-xs text-slate-700 leading-relaxed">
                         {tr(
-                          'Public card & privacy notice: Scanning the QR code on the front of your card or looking up your membership number displays only your front-of-card membership details (photograph, name, membership number, locality, and issue date). Your date of birth and residential address on the reverse remain protected and require member verification to view. Your mobile number is never displayed on the card or returned publicly. This is voluntary party membership enrolment and is not an Aadhaar, voter, or government identity verification document.',
-                          'सार्वजनिक ओळखपत्र व गोपनीयता सूचना: ओळखपत्राच्या समोरील बाजूचा QR कोड स्कॅन केल्यास किंवा सदस्य क्रमांक तपासल्यास फक्त समोरील तपशील (छायाचित्र, नाव, सदस्य क्रमांक, परिसर व जारी तारीख) दिसतात. मागील बाजूवरील जन्मतारीख व पत्ता सुरक्षित राहतात आणि सदस्य पडताळणीनंतरच दिसतात. तुमचा मोबाईल क्रमांक कधीही ओळखपत्रावर किंवा सार्वजनिकरित्या दाखवला जात नाही. ही स्वेच्छा पक्ष सदस्य नोंदणी आहे; हा आधार, मतदार किंवा शासकीय ओळख पडताळणीचा पुरावा नाही.',
-                          'सार्वजनिक कार्ड व गोपनीयता सूचना: कार्ड के सामने का QR कोड स्कैन करने या सदस्य क्रमांक जांचने पर केवल सामने के विवरण (फोटो, नाम, सदस्य क्रमांक, क्षेत्र और जारी तिथि) दिखते हैं। पीछे की जन्म तिथि और पता सुरक्षित रहते हैं और सदस्य सत्यापन के बाद ही दिखते हैं। आपका मोबाइल नंबर कभी भी कार्ड पर या सार्वजनिक रूप से नहीं दिखाया जाता। यह स्वैच्छिक पार्टी सदस्यता नामांकन है, कोई आधार, मतदाता या सरकारी पहचान सत्यापन नहीं।'
+                          'Public card & privacy notice: Scanning the QR code on the front of your card or looking up your membership number displays only your front-of-card details (photograph, name, BVA-XXXXX code, Station/Town, and issue date). Your date of birth and residential address on the reverse remain protected and require verifying your registered mobile number to unlock. Your mobile number is never displayed on the card or returned publicly. This is voluntary party membership enrolment and is not an Aadhaar, voter, or government identity verification document.',
+                          'सार्वजनिक ओळखपत्र व गोपनीयता सूचना: ओळखपत्राच्या समोरील बाजूचा QR कोड स्कॅन केल्यास किंवा सदस्य क्रमांक तपासल्यास फक्त समोरील तपशील (छायाचित्र, नाव, BVA-XXXXX क्रमांक, स्थानक/शहर व जारी तारीख) दिसतात. मागील बाजूवरील जन्मतारीख व पत्ता सुरक्षित राहतात आणि नोंदणीकृत मोबाईल पडताळणीनंतरच दिसतात. तुमचा मोबाईल क्रमांक कधीही ओळखपत्रावर किंवा सार्वजनिकरित्या दाखवला जात नाही. ही स्वेच्छा पक्ष सदस्य नोंदणी आहे; हा आधार, मतदार किंवा शासकीय ओळख पडताळणीचा पुरावा नाही.',
+                          'सार्वजनिक कार्ड व गोपनीयता सूचना: कार्ड के सामने का QR कोड स्कैन करने या सदस्य क्रमांक जांचने पर केवल सामने के विवरण (फोटो, नाम, BVA-XXXXX क्रमांक, स्टेशन/शहर और जारी तिथि) दिखते हैं। पीछे की जन्म तिथि और पता सुरक्षित रहते हैं और पंजीकृत मोबाइल नंबर सत्यापन के बाद ही दिखते हैं। आपका मोबाइल नंबर कभी भी कार्ड पर या सार्वजनिक रूप से नहीं दिखाया जाता। यह स्वैच्छिक पार्टी सदस्यता नामांकन है, कोई आधार, मतदाता या सरकारी पहचान सत्यापन नहीं।'
                         )}
                       </p>
-
-                      {/* Optional Google account linking (never required for voluntary registration) */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-white px-3 py-2">
-                        <div className="flex items-center gap-2 text-xs text-slate-600">
-                          <ShieldCheck className="w-4 h-4 text-[#073997] shrink-0" />
-                          <span>
-                            {googleSession
-                              ? tr(
-                                  `Linked for quick card unlock: ${googleSession.email}`,
-                                  `जलद कार्ड अनलॉकसाठी जोडले: ${googleSession.email}`,
-                                  `त्वरित कार्ड अनलॉक हेतु जुड़ा: ${googleSession.email}`
-                                )
-                              : tr(
-                                  'Optional: Link Google account to unlock your card back faster later.',
-                                  'ऐच्छिक: मागील बाजू जलद उघडण्यासाठी Google खाते जोडा.',
-                                  'वैकल्पिक: पिछला भाग जल्दी अनलॉक करने हेतु Google खाता जोड़ें।'
-                                )}
-                          </span>
-                        </div>
-                        {googleSession ? (
-                          <button
-                            type="button"
-                            onClick={() => setGoogleSession(null)}
-                            className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                          >
-                            {tr('Unlink', 'काढा', 'हटाएं')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={googleBusy}
-                            onClick={() => void handleLinkGoogleAccount()}
-                            className="text-xs font-bold text-[#073997] hover:text-[#0A1B42] underline underline-offset-2 cursor-pointer disabled:opacity-50"
-                          >
-                            {googleBusy
-                              ? tr('Connecting…', 'जोडत आहे…', 'जुड़ रहा है…')
-                              : tr('Link Google (Optional)', 'Google जोडा (ऐच्छिक)', 'Google जोड़ें (वैकल्पिक)')}
-                          </button>
-                        )}
-                      </div>
 
                       <label className="flex items-start gap-3 cursor-pointer">
                         <input
@@ -1925,9 +2742,18 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 )}
               </div>
 
-              {/* RIGHT COLUMN (~45%): Sticky Live Card Preview Stage (Desktop) */}
-              <div className="hidden lg:block lg:sticky lg:top-24 space-y-4">
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_10px_32px_rgba(10,27,66,0.05)] space-y-4">
+              {/* RIGHT COLUMN (~45%): Sticky Live Card Preview Stage (Desktop — releases naturally at bottom of section) */}
+              <div
+                data-testid="desktop-sticky-card-stage"
+                className="hidden lg:block lg:sticky lg:top-24 self-start space-y-4"
+              >
+                <div
+                  className={`rounded-2xl border bg-white p-5 shadow-[0_10px_32px_rgba(10,27,66,0.06)] space-y-4 transition-colors duration-200 ${
+                    isFormFocused
+                      ? 'border-[#D4A000]/75 ring-1 ring-[#D4A000]/35'
+                      : 'border-slate-200'
+                  }`}
+                >
                   {renderSideSwitcher(regSide, handleManualSideSelect, 'desktop-reg')}
 
                   <MembershipCardPreview
@@ -2002,6 +2828,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 <BvaQrScannerPanel
                   currentLang={currentLang}
                   prefersReducedMotion={prefersReducedMotion}
+                  lookupStatus={lookupStatus}
                   onFocusManualEntry={() => {
                     lookupInputRef.current?.focus();
                     lookupInputRef.current?.scrollIntoView({
@@ -2029,7 +2856,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   e.preventDefault();
                   void executeLookup(lookupInput);
                 }}
-                className="flex flex-col sm:flex-row gap-3"
+                className="flex flex-col sm:flex-row gap-2.5 sm:gap-3"
               >
                 <div className="flex-1">
                   <label htmlFor="bva-lookup-code" className="sr-only">
@@ -2042,10 +2869,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                     type="text"
                     value={lookupInput}
                     onChange={(e) => setLookupInput(e.target.value)}
-                    placeholder="BVA-XXXXX-XXXXX-XXXXX-XXXXX"
+                    placeholder="BVA-XXXXX"
                     autoCapitalize="characters"
                     spellCheck={false}
-                    className="w-full px-4 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white font-mono text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                    className="w-full px-4 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-white font-mono text-base sm:text-sm text-[#0A1B42] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
                   />
                 </div>
                 <button
@@ -2110,8 +2937,8 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                         </p>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-emerald-200 text-[11px] font-bold text-emerald-900">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-900">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                       <span>
                         {tr(
                           'Active Voluntary Membership Record',
@@ -2123,19 +2950,30 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   </div>
                 )}
                 {lookupStatus === 'not-found' && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-800 flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-sm font-extrabold">
-                        {tr('Membership Not Found', 'सदस्यत्व नोंद सापडली नाही', 'सदस्यता अभिलेख नहीं मिला')}
-                      </p>
-                      <p className="text-xs text-rose-700">
-                        {tr(
-                          'No membership record matches this code.',
-                          'या क्रमांकाशी जुळणारी कोणतीही सदस्यत्व नोंद सापडली नाही.',
-                          'इस कोड से मेल खाने वाला कोई सदस्यता अभिलेख नहीं मिला।'
-                        )}
-                      </p>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-rose-900 space-y-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+                      <div className="space-y-1">
+                        <p className="text-sm font-extrabold">
+                          {tr('Membership Not Found', 'सदस्यत्व नोंद सापडली नाही', 'सदस्यता अभिलेख नहीं मिला')}
+                        </p>
+                        <p className="text-xs text-rose-800 leading-relaxed">
+                          {tr(
+                            'No saved membership record matches this code. If this card was generated before the Cloud database upgrade, register once under Become a BVA Member to issue your permanent scannable card.',
+                            'या क्रमांकाशी जुळणारी कोणतीही जतन सदस्यत्व नोंद सापडली नाही. जर हे ओळखपत्र क्लाउड डेटाबेस अपग्रेडपूर्वी तयार झाले असेल, तर कायमस्वरूपी स्कॅन होणाऱ्या ओळखपत्रासाठी कृपया सदस्य व्हा टॅबवर नोंदणी करा.',
+                            'इस कोड से मेल खाने वाला कोई सहेजा गया अभिलेख नहीं मिला। यदि यह कार्ड क्लाउड डेटाबेस अपग्रेड से पहले बना था, तो स्थायी स्कैन होने वाले कार्ड के लिए कृपया सदस्य बनें टैब पर पंजीकरण करें।'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pl-6">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('register')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg bg-[#073997] hover:bg-[#0A1B42] text-white text-xs font-bold cursor-pointer"
+                      >
+                        <span>{tabLabels.register}</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -2368,6 +3206,47 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   )}
                 </p>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile Full-Card Expand Modal */}
+        {mobileExpandedModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr('Expanded Membership Card Preview', 'मोठे ओळखपत्र पूर्वावलोकन', 'विस्तृत कार्ड पूर्वावलोकन')}
+            data-testid="mobile-expanded-card-modal"
+            onClick={() => setMobileExpandedModalOpen(false)}
+            className="fixed inset-0 z-50 bg-[#061333]/75 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold text-[#0A1B42] font-marathi">
+                  {tr('Live BVA Card Preview (27:17)', 'थेट बविआ ओळखपत्र पूर्वावलोकन', 'लाइव बविआ कार्ड पूर्वावलोकन')}
+                </h3>
+                <button
+                  type="button"
+                  data-testid="close-mobile-expanded-modal"
+                  onClick={() => setMobileExpandedModalOpen(false)}
+                  aria-label={tr('Close preview', 'बंद करा', 'बंद करें')}
+                  className="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0A1B42] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {renderSideSwitcher(regSide, handleManualSideSelect, 'modal-reg')}
+              <MembershipCardPreview
+                model={registrationCardModel}
+                activeSide={regSide}
+                focusedField={focusedField}
+                isFormFocused={isFormFocused}
+                prefersReducedMotion={prefersReducedMotion}
+                issuanceSweepKey={issuanceSweepKey}
+              />
             </div>
           </div>
         )}

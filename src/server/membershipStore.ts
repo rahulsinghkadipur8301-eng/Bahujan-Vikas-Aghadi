@@ -26,9 +26,9 @@ import {
   buildPhotoRouteUrl,
   generateCryptographicMembershipCode,
   hashClientIp,
-  hashMobileNumber,
+  hashMobileNumberAsync,
   signPersonalAccessToken,
-  verifyMobileNumberHash,
+  verifyMobileNumberHashAsync,
   verifyPersonalAccessToken
 } from './membershipSecurity.ts';
 
@@ -44,7 +44,10 @@ interface StoredMembershipRow {
   mobile_number_hash: string;
   mobile_last4: string;
   date_of_birth: string;
+  station_town: string;
   locality: string;
+  ward_jurisdiction: string;
+  residential_ward_number: number | null;
   address: string;
   card_language: string;
   photo_object_key: string;
@@ -62,7 +65,10 @@ function toPublicRecord(
     StoredMembershipRow,
     | 'membership_code'
     | 'full_name'
+    | 'station_town'
     | 'locality'
+    | 'ward_jurisdiction'
+    | 'residential_ward_number'
     | 'card_language'
     | 'photo_object_key'
     | 'issued_at'
@@ -73,7 +79,10 @@ function toPublicRecord(
   return {
     membershipCode: row.membership_code,
     fullName: row.full_name,
+    stationTown: row.station_town || row.locality,
     locality: row.locality,
+    wardJurisdiction: row.ward_jurisdiction || 'VVCMC',
+    residentialWardNumber: row.residential_ward_number ?? null,
     cardLanguage: normalizeLang(row.card_language),
     photoDataUrl: buildPhotoRouteUrl(row.photo_object_key),
     issuedAt: row.issued_at,
@@ -91,7 +100,10 @@ function toPersonalRecord(
   return {
     membershipCode: row.membership_code,
     fullName: row.full_name,
+    stationTown: row.station_town || row.locality,
     locality: row.locality,
+    wardJurisdiction: row.ward_jurisdiction || 'VVCMC',
+    residentialWardNumber: row.residential_ward_number ?? null,
     dateOfBirth: row.date_of_birth,
     address: row.address,
     cardLanguage: normalizeLang(row.card_language),
@@ -144,7 +156,10 @@ export class MembershipStore implements MembershipRepository {
         mobile_number_hash TEXT NOT NULL,
         mobile_last4 TEXT NOT NULL,
         date_of_birth TEXT NOT NULL,
+        station_town TEXT NOT NULL DEFAULT '',
         locality TEXT NOT NULL,
+        ward_jurisdiction TEXT NOT NULL DEFAULT 'VVCMC',
+        residential_ward_number INTEGER,
         address TEXT NOT NULL,
         card_language TEXT NOT NULL DEFAULT 'mr',
         photo_object_key TEXT NOT NULL REFERENCES bva_member_photos_v3(object_key),
@@ -203,10 +218,18 @@ export class MembershipStore implements MembershipRepository {
 
     const cleanFullName = sanitizeCardText(params.input.fullName);
     const cleanMobile = normalizeMobileDigits(params.input.mobileNumber);
-    const mobileHash = hashMobileNumber(cleanMobile);
+    const mobileHash = await hashMobileNumberAsync(cleanMobile);
     const mobileLast4 = cleanMobile.slice(-4);
     const cleanDob = params.input.dateOfBirth.trim();
+    const cleanStationTown = sanitizeCardText(params.input.stationTown || '').toUpperCase();
     const cleanLocality = sanitizeCardText(params.input.locality);
+    const cleanJurisdiction = sanitizeCardText(params.input.wardJurisdiction || 'VVCMC') || 'VVCMC';
+    const cleanWardNumber =
+      typeof params.input.residentialWardNumber === 'number' &&
+      Number.isInteger(params.input.residentialWardNumber) &&
+      params.input.residentialWardNumber > 0
+        ? params.input.residentialWardNumber
+        : null;
     const cleanAddress = sanitizeCardText(params.input.address);
     const cleanLang = normalizeLang(params.input.cardLanguage);
     const ipHash = hashClientIp(params.clientIp);
@@ -220,7 +243,8 @@ export class MembershipStore implements MembershipRepository {
 
     const findByIdemStmt = this.db.prepare<[string], StoredMembershipRow>(
       `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
-              date_of_birth, locality, address, card_language, photo_object_key,
+              date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+              address, card_language, photo_object_key,
               record_status, owner_firebase_uid, issued_at
        FROM bva_memberships_v3
        WHERE idempotency_key = ?
@@ -235,10 +259,11 @@ export class MembershipStore implements MembershipRepository {
     const insertMemberStmt = this.db.prepare(
       `INSERT INTO bva_memberships_v3 (
         membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
-        date_of_birth, locality, address, card_language, photo_object_key,
+        date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+        address, card_language, photo_object_key,
         record_status, consent_voluntary, consent_public_card, owner_firebase_uid,
         created_ip_hash, issued_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
     );
 
     const runTx = this.db.transaction((): CreateMembershipResult => {
@@ -274,7 +299,10 @@ export class MembershipStore implements MembershipRepository {
             mobileHash,
             mobileLast4,
             cleanDob,
+            cleanStationTown,
             cleanLocality,
+            cleanJurisdiction,
+            cleanWardNumber,
             cleanAddress,
             cleanLang,
             photoObjectKey,
@@ -286,7 +314,10 @@ export class MembershipStore implements MembershipRepository {
           const record: PersonalMembershipCardRecord = {
             membershipCode: candidateCode,
             fullName: cleanFullName,
+            stationTown: cleanStationTown || cleanLocality,
             locality: cleanLocality,
+            wardJurisdiction: cleanJurisdiction,
+            residentialWardNumber: cleanWardNumber,
             dateOfBirth: cleanDob,
             address: cleanAddress,
             cardLanguage: cleanLang,
@@ -352,15 +383,18 @@ export class MembershipStore implements MembershipRepository {
           StoredMembershipRow,
           | 'membership_code'
           | 'full_name'
+          | 'station_town'
           | 'locality'
+          | 'ward_jurisdiction'
+          | 'residential_ward_number'
           | 'card_language'
           | 'photo_object_key'
           | 'issued_at'
           | 'owner_firebase_uid'
         >
       >(
-        `SELECT membership_code, full_name, locality, card_language,
-                photo_object_key, issued_at, owner_firebase_uid
+        `SELECT membership_code, full_name, station_town, locality, ward_jurisdiction, residential_ward_number,
+                card_language, photo_object_key, issued_at, owner_firebase_uid
          FROM bva_memberships_v3
          WHERE membership_code = ? AND record_status = 'active'
          LIMIT 1`
@@ -396,7 +430,8 @@ export class MembershipStore implements MembershipRepository {
     const row = this.db
       .prepare<[string], StoredMembershipRow>(
         `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
-                date_of_birth, locality, address, card_language, photo_object_key,
+                date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+                address, card_language, photo_object_key,
                 record_status, owner_firebase_uid, issued_at
          FROM bva_memberships_v3
          WHERE membership_code = ? AND record_status = 'active'
@@ -420,7 +455,8 @@ export class MembershipStore implements MembershipRepository {
     );
     const cleanMobile = normalizeMobileDigits(params.mobileNumber || '');
     const verifiedByMobile = Boolean(
-      cleanMobile.length === 10 && verifyMobileNumberHash(cleanMobile, row.mobile_number_hash)
+      cleanMobile.length === 10 &&
+        (await verifyMobileNumberHashAsync(cleanMobile, row.mobile_number_hash))
     );
 
     if (!verifiedByFirebase && !verifiedByMobile) {
@@ -472,7 +508,8 @@ export class MembershipStore implements MembershipRepository {
     const row = this.db
       .prepare<[string], StoredMembershipRow>(
         `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
-                date_of_birth, locality, address, card_language, photo_object_key,
+                date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+                address, card_language, photo_object_key,
                 record_status, owner_firebase_uid, issued_at
          FROM bva_memberships_v3
          WHERE membership_code = ? AND record_status = 'active'

@@ -30,7 +30,6 @@ import { AppaAmcheVideoCard } from '../components/media/AppaAmcheVideoCard';
 import { BvaVideoGallery } from '../components/media/BvaVideoGallery';
 import { KshitijPodium3DShowcase } from '../components/KshitijPodium3DShowcase';
 import { NagarsevakDirectory } from '../components/leadership/NagarsevakDirectory';
-import { FindMyWardLookup } from '../components/FindMyWardLookup';
 import { BvaMembershipSection } from '../components/membership/BvaMembershipSection';
 import { EditorialAttributionLine, ProjectStatusTag } from '../components/common/SourceAttribution';
 import { Lang, RouteId, t } from '../data/dossier/types';
@@ -267,7 +266,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 2. ABOUT — Pure Light Gallery Canvas + Centered Animated Header + Equal Top/Bottom Split */}
-      <section id="home-about" className="bva-section scroll-mt-24 bg-white/26">
+      <section id="home-about" className="bva-section scroll-mt-24 bg-white/84 backdrop-blur-[2px]">
         <AmbientMotionBackdrop variant="crisp" />
         <div className="bva-container relative z-10">
           <SectionHeader
@@ -511,7 +510,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 4. LEADERSHIP — Centered Animated Header + Equal-Height 3-Leader Cards + Light Horizontal Org Band */}
-      <section id="home-leadership" className="bva-section scroll-mt-24 bg-white/26">
+      <section id="home-leadership" className="bva-section scroll-mt-24 bg-white/84 backdrop-blur-[2px]">
         <AmbientMotionBackdrop variant="crisp" />
         <div className="bva-container relative z-10 space-y-6">
           <SectionHeader
@@ -758,7 +757,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 5. HISTORICAL MILESTONES — Centered Animated Header + Scroll-Driven Rail + Equal-Height Grid */}
-      <section id="home-history" className="bva-section scroll-mt-24 bg-[#FAF9F5]/74 text-[#0A1B42]">
+      <section id="home-history" className="bva-section scroll-mt-24 bg-[#FAF9F5]/86 backdrop-blur-[2px] text-[#0A1B42]">
         <AmbientMotionBackdrop variant="warm" />
         <div ref={timelineRef} className="bva-container relative z-10 space-y-5">
           <SectionHeader
@@ -950,7 +949,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 6. EDUCATION & KALA-KRIDA — MAJOR OVERHAUL: Motion Graphics + Richer Information + Light-Canvas Kshitij Dada Aligned Top & Bottom */}
-      <section id="home-work" className="bva-section scroll-mt-24 bg-white/26">
+      <section id="home-work" className="bva-section scroll-mt-24 bg-white/84 backdrop-blur-[2px]">
         <AmbientMotionBackdrop variant="sports" />
         <div className="bva-container relative z-10 space-y-6">
           <SectionHeader
@@ -1509,7 +1508,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 7. DEVELOPMENT — Centered Animated Header + Light Surya 403 MLD Bar + Equal-Height Cards */}
-      <section id="home-development" className="bva-section scroll-mt-24 bg-[#FAF9F5]/22">
+      <section id="home-development" className="bva-section scroll-mt-24 bg-[#FAF9F5]/84 backdrop-blur-[2px]">
         <AmbientMotionBackdrop variant="warm" />
         <div className="bva-container relative z-10 space-y-5">
           <SectionHeader
@@ -1935,146 +1934,163 @@ export const HomeView: React.FC<HomeViewProps> = ({
             className="!pb-2"
           />
 
-          {/* 4. Prominent Centered 3D Whistle Showcase Stage (Strictly Below Heading/Description & Above Election Results Stats) */}
-          <div
-            data-testid="elections-whistle-stage"
-            className="w-full max-w-3xl mx-auto rounded-3xl bg-gradient-to-b from-white via-[#FFFDF2] to-[#F7F3E3] border-2 border-[#0A1B42]/16 px-4 py-5 sm:px-8 sm:py-7 relative flex flex-col items-center justify-center overflow-visible shadow-sm"
-          >
+          {/* 4 & 5. Side-by-Side Levelled Row: Interactive 3D Whistle Stage + Verified Election Results Summary */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Left (5 cols): Prominent 3D Whistle Showcase — Top & Bottom Flush with Mandate Card */}
             <div
-              aria-hidden="true"
-              className="bva-halo-breathe pointer-events-none absolute w-[240px] h-[240px] sm:w-[320px] sm:h-[320px] rounded-full"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(212, 160, 0, 0.24) 0%, rgba(10, 27, 66, 0.07) 55%, transparent 74%)'
-              }}
-            />
-            <Whistle3DCanvas lang={currentLang} variant="about" />
-            <p className="relative z-10 text-[11px] sm:text-xs font-mono font-bold text-[#0A1B42]/85 text-center mt-2">
-              {currentLang === 'mr'
-                ? '३डी शिट्टी फिरवा किंवा क्लिक करा · गडद पिवळा + गडद निळी किनार'
-                : currentLang === 'hi'
-                ? '3D सीटी घुमाएँ या क्लिक करें · गहरा पीला + गहरा नीला बॉर्डर'
-                : 'Drag to inspect 360° or click to celebrate · Official Party Symbol: Whistle'}
-            </p>
-          </div>
-
-          {/* 5. Election Results Summary Card & Verified Seat Milestones */}
-          <motion.div
-            data-testid="elections-results-summary"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: false, amount: 0.15 }}
-            transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-            className="w-full rounded-3xl bg-white border border-[#E2E8F0] p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-xs"
-          >
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#FEFCE8] border border-[#0A1B42]/20 text-[11px] font-mono font-bold text-[#0A1B42]">
-                  <Landmark className="w-3.5 h-3.5 text-[#073997]" />
-                  <span>ECI REGISTERED · 6 MARCH 2007 · SYMBOL: WHISTLE (शिट्टी)</span>
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={jumpToNagarsevakRoster}
-                className="text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#073997] rounded-lg"
-              >
-                <h3 className="text-2xl sm:text-3xl font-black text-[#0A1B42] group-hover:text-[#073997] font-marathi leading-snug transition-colors">
-                  {currentLang === 'mr'
-                    ? 'जानेवारी २०२६ VVCMC महापालिका निवडणुकीत ७१ / ११५ जागांसह निर्णायक बहुमत'
-                    : currentLang === 'hi'
-                    ? 'जनवरी 2026 VVCMC नगर निगम चुनाव में 71 / 115 सीटों के साथ निर्णायक बहुमत'
-                    : 'Decisive 71 / 115 Seat Majority in the January 2026 VVCMC Municipal Election'}
-                </h3>
-              </button>
-
-              <p className="bva-body-text max-w-4xl">
-                {currentLang === 'mr'
-                  ? '२०१५ मधील १०६/११५ जागांचा ऐतिहासिक महापालिका जनादेश, २०१९ मधील तीन विधानसभा जागा आणि जानेवारी २०२६ मधील ७१/११५ जागांचे बहुमत—सर्व अधिकृत निवडणूक आयोगाच्या नोंदींसह संकलित.'
-                  : currentLang === 'hi'
-                  ? '2015 का 106/115 सीटों का नगर निगम जनादेश, 2019 की 3 विधानसभा सीटें और जनवरी 2026 का 71/115 बहुमत—सभी आधिकारिक निर्वाचन अभिलेखों सहित।'
-                  : 'Verified municipal and assembly results from the 2015 VVCMC sweep (106/115), 2019 three-seat Assembly victory, through the January 2026 municipal majority (71/115).'}
-              </p>
-
-              {/* Verified Seat Milestone Strip — Stacks Cleanly Below 380px */}
-              <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2.5 sm:gap-4 pt-1">
-                {[
-                  {
-                    yr: '2015 VVCMC',
-                    seats: '106 / 115',
-                    sub: currentLang === 'mr' ? 'ऐतिहासिक बहुमत' : currentLang === 'hi' ? 'ऐतिहासिक बहुमत' : 'Municipal Sweep',
-                    isRosterJump: false
-                  },
-                  {
-                    yr: '2019 Assembly',
-                    seats: '3 / 3',
-                    sub: currentLang === 'mr' ? 'वसई · नाला. · बोईसर' : currentLang === 'hi' ? 'वसई · नाला. · बोईसर' : 'Regional MLAs',
-                    isRosterJump: false
-                  },
-                  {
-                    yr: '2026 VVCMC',
-                    seats: '71 / 115',
-                    sub: currentLang === 'mr' ? '७० नगरसेवक पहा →' : currentLang === 'hi' ? '70 नगरसेवक देखें →' : 'View 70 Roster →',
-                    isRosterJump: true
-                  }
-                ].map((m) =>
-                  m.isRosterJump ? (
-                    <button
-                      key={m.yr}
-                      type="button"
-                      data-testid="mandate-71-elections-tile"
-                      onClick={jumpToNagarsevakRoster}
-                      className="text-left rounded-xl bg-[#FEFCE8] hover:bg-[#FFF033]/75 border border-[#D4A000]/70 hover:border-[#0A1B42] px-3 sm:px-4 py-3 cursor-pointer transition-colors"
-                    >
-                      <p className="text-[10px] sm:text-[11px] font-mono font-bold uppercase text-[#073997]">
-                        {m.yr}
-                      </p>
-                      <p className="text-base sm:text-xl font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
-                        {m.seats}
-                      </p>
-                      <p className="text-[10.5px] sm:text-xs font-extrabold text-[#073997] font-marathi truncate mt-0.5">
-                        {m.sub}
-                      </p>
-                    </button>
-                  ) : (
-                    <div
-                      key={m.yr}
-                      className="rounded-xl bg-[#FAF9F5] border border-[#E2E8F0] px-3 sm:px-4 py-3"
-                    >
-                      <p className="text-[10px] sm:text-[11px] font-mono font-bold uppercase text-[#073997]">
-                        {m.yr}
-                      </p>
-                      <p className="text-base sm:text-xl font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
-                        {m.seats}
-                      </p>
-                      <p className="text-[10.5px] sm:text-xs font-semibold text-[#526075] font-marathi truncate mt-0.5">
-                        {m.sub}
-                      </p>
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-
-            <div className="pt-1 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onNavigate('elections', undefined, 'home-elections')}
-                className="inline-flex items-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/30 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
-              >
-                <Landmark className="w-4 h-4" />
+              data-testid="elections-whistle-stage"
+              className="lg:col-span-5 h-full w-full rounded-3xl bg-gradient-to-b from-white via-[#FFFDF2] to-[#F7F3E3] border-2 border-[#0A1B42]/16 p-5 sm:p-7 relative flex flex-col items-center justify-between overflow-visible shadow-sm"
+            >
+              <div className="w-full flex items-center justify-between gap-2 text-[11px] font-mono font-bold text-[#0A1B42]/80">
                 <span>
                   {currentLang === 'mr'
-                    ? 'संपूर्ण निवडणूक अभिलेख (२००७–२०२६)'
+                    ? 'अधिकृत पक्ष चिन्ह: शिट्टी'
                     : currentLang === 'hi'
-                    ? 'संपूर्ण चुनाव अभिलेख (2007–2026)'
-                    : 'Open Complete Electoral Archive'}
+                    ? 'आधिकारिक चुनाव चिन्ह: सीटी'
+                    : 'Official Party Symbol: Whistle'}
                 </span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+                <span className="text-[#073997]">360° 3D</span>
+              </div>
+
+              <div className="relative w-full flex-1 flex items-center justify-center py-2">
+                <div
+                  aria-hidden="true"
+                  className="bva-halo-breathe pointer-events-none absolute w-[220px] h-[220px] sm:w-[270px] sm:h-[270px] rounded-full"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(212, 160, 0, 0.24) 0%, rgba(10, 27, 66, 0.07) 55%, transparent 74%)'
+                  }}
+                />
+                <Whistle3DCanvas lang={currentLang} variant="about" />
+              </div>
+
+              <p className="relative z-10 text-[11px] sm:text-xs font-mono font-bold text-[#0A1B42]/85 text-center pt-2 border-t border-[#0A1B42]/10 w-full">
+                {currentLang === 'mr'
+                  ? '३डी शिट्टी फिरवा किंवा क्लिक करा · अधिकृत पक्ष चिन्ह: शिट्टी'
+                  : currentLang === 'hi'
+                  ? '3D सीटी घुमाएँ या क्लिक करें · आधिकारिक पक्ष चिन्ह: सीटी'
+                  : 'Drag to inspect 360° or click to celebrate · Official Party Symbol: Whistle'}
+              </p>
             </div>
-          </motion.div>
+
+            {/* Right (7 cols): Election Results Summary Card & Verified Seat Milestones */}
+            <motion.div
+              data-testid="elections-results-summary"
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: false, amount: 0.15 }}
+              transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+              className="lg:col-span-7 h-full w-full rounded-3xl bg-white border border-[#E2E8F0] p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-xs"
+            >
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-[11px] font-mono font-bold text-[#0A1B42]">
+                    <Landmark className="w-3.5 h-3.5 text-[#073997] shrink-0" />
+                    <span>ECI REGISTERED · 6 MARCH 2007 · SYMBOL: WHISTLE (शिट्टी)</span>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={jumpToNagarsevakRoster}
+                  className="text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#073997] rounded-lg"
+                >
+                  <h3 className="text-xl sm:text-2xl xl:text-[28px] font-black text-[#0A1B42] group-hover:text-[#073997] font-marathi leading-snug transition-colors">
+                    {currentLang === 'mr'
+                      ? 'जानेवारी २०२६ VVCMC महापालिका निवडणुकीत ७१ / ११५ जागांसह निर्णायक बहुमत'
+                      : currentLang === 'hi'
+                      ? 'जनवरी 2026 VVCMC नगर निगम चुनाव में 71 / 115 सीटों के साथ निर्णायक बहुमत'
+                      : 'Decisive 71 / 115 Seat Majority in the January 2026 VVCMC Municipal Election'}
+                  </h3>
+                </button>
+
+                <p className="bva-body-text">
+                  {currentLang === 'mr'
+                    ? '२०१५ मधील १०६/११५ जागांचा ऐतिहासिक महापालिका जनादेश, २०१९ मधील तीन विधानसभा जागा आणि जानेवारी २०२६ मधील ७१/११५ जागांचे बहुमत—सर्व अधिकृत निवडणूक आयोगाच्या नोंदींसह संकलित.'
+                    : currentLang === 'hi'
+                    ? '2015 का 106/115 सीटों का नगर निगम जनादेश, 2019 की 3 विधानसभा सीटें और जनवरी 2026 का 71/115 बहुमत—सभी आधिकारिक निर्वाचन अभिलेखों सहित।'
+                    : 'Verified municipal and assembly results from the 2015 VVCMC sweep (106/115), 2019 three-seat Assembly victory, through the January 2026 municipal majority (71/115).'}
+                </p>
+
+                {/* Verified Seat Milestone Strip — Stacks Cleanly Below 380px */}
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2.5 sm:gap-3.5 pt-1">
+                  {[
+                    {
+                      yr: '2015 VVCMC',
+                      seats: '106 / 115',
+                      sub: currentLang === 'mr' ? 'ऐतिहासिक बहुमत' : currentLang === 'hi' ? 'ऐतिहासिक बहुमत' : 'Municipal Sweep',
+                      isRosterJump: false
+                    },
+                    {
+                      yr: '2019 Assembly',
+                      seats: '3 / 3',
+                      sub: currentLang === 'mr' ? 'वसई · नाला. · बोईसर' : currentLang === 'hi' ? 'वसई · नाला. · बोईसर' : 'Regional MLAs',
+                      isRosterJump: false
+                    },
+                    {
+                      yr: '2026 VVCMC',
+                      seats: '71 / 115',
+                      sub: currentLang === 'mr' ? '७० नगरसेवक पहा →' : currentLang === 'hi' ? '70 नगरसेवक देखें →' : 'View 70 Roster →',
+                      isRosterJump: true
+                    }
+                  ].map((m) =>
+                    m.isRosterJump ? (
+                      <button
+                        key={m.yr}
+                        type="button"
+                        data-testid="mandate-71-elections-tile"
+                        onClick={jumpToNagarsevakRoster}
+                        className="text-left rounded-xl bg-[#FEFCE8] hover:bg-[#FFF033]/75 border border-[#D4A000]/70 hover:border-[#0A1B42] px-3 sm:px-3.5 py-3 cursor-pointer transition-colors"
+                      >
+                        <p className="text-[10px] sm:text-[11px] font-mono font-bold uppercase text-[#073997]">
+                          {m.yr}
+                        </p>
+                        <p className="text-base sm:text-xl font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
+                          {m.seats}
+                        </p>
+                        <p className="text-[10.5px] sm:text-xs font-extrabold text-[#073997] font-marathi truncate mt-0.5">
+                          {m.sub}
+                        </p>
+                      </button>
+                    ) : (
+                      <div
+                        key={m.yr}
+                        className="rounded-xl bg-[#FAF9F5] border border-[#E2E8F0] px-3 sm:px-3.5 py-3"
+                      >
+                        <p className="text-[10px] sm:text-[11px] font-mono font-bold uppercase text-[#073997]">
+                          {m.yr}
+                        </p>
+                        <p className="text-base sm:text-xl font-black text-[#0A1B42] font-display tabular-nums leading-tight mt-0.5">
+                          {m.seats}
+                        </p>
+                        <p className="text-[10.5px] sm:text-xs font-semibold text-[#526075] font-marathi truncate mt-0.5">
+                          {m.sub}
+                        </p>
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('elections', undefined, 'home-elections')}
+                  className="inline-flex items-center gap-2 px-5 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] border border-[#0A1B42]/30 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
+                >
+                  <Landmark className="w-4 h-4" />
+                  <span>
+                    {currentLang === 'mr'
+                      ? 'संपूर्ण निवडणूक अभिलेख (२००७–२०२६)'
+                      : currentLang === 'hi'
+                      ? 'संपूर्ण चुनाव अभिलेख (2007–2026)'
+                      : 'Open Complete Electoral Archive'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </motion.div>
+          </div>
 
           {/* Unified Equal-Height 3-Column Electoral Mandate Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
@@ -2148,12 +2164,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               );
             })}
           </div>
-          {/* Smart Geolocation & Locality Lookup: Find My Ward, BVA Nagarsevaks & Local Infrastructure */}
-          <FindMyWardLookup
-            currentLang={currentLang}
-            onNavigate={onNavigate}
-            onJumpToFullRoster={jumpToNagarsevakRoster}
-          />
           {/* Interactive 70 BVA Nagarsevaks Directory (Compact Expandable View + Live Ward Search) */}
           <NagarsevakDirectory
             currentLang={currentLang}
@@ -2171,7 +2181,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="bva-section-divider" aria-hidden="true" />
 
       {/* 9. EXPLORE VASAI–VIRAR — Centered Animated Header + Interactive Google Maps Explorer */}
-      <section id="home-explore" className="bva-section scroll-mt-24 bg-[#FAF9F5]/26">
+      <section id="home-explore" className="bva-section scroll-mt-24 bg-[#FAF9F5]/86 backdrop-blur-[2px]">
         <AmbientMotionBackdrop variant="warm" />
         <div className="bva-container relative z-10 space-y-5">
           <SectionHeader

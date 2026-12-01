@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3 } from 'lucide-react';
 import { ConstituencyMap } from '../components/ConstituencyMap';
 import { NagarsevakDirectory } from '../components/leadership/NagarsevakDirectory';
-import { FindMyWardLookup } from '../components/FindMyWardLookup';
 import { SectionHeader } from '../components/common/SectionHeader';
 import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
 import {
@@ -178,17 +177,6 @@ export const ElectionsView: React.FC<ElectionsViewProps> = ({
               })}
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Find My Ward & Nagarsevak Smart Geolocation Lookup */}
-      <section className="bg-[#FAF9F5] bva-section border-b border-slate-200">
-        <div className="bva-container">
-          <FindMyWardLookup
-            currentLang={currentLang}
-            onNavigate={onNavigate}
-            onJumpToFullRoster={scrollToRoster}
-          />
         </div>
       </section>
 

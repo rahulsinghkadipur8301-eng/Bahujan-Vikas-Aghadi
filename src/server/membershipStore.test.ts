@@ -96,17 +96,19 @@ test('mobile scrypt hashing uses unique per-record salts and constant-time verif
   assert.equal(verifyMobileNumberHash('9820998878', hashA), false);
 });
 
-test('MembershipStore enforces atomic idempotency, collision retry, strict public PII exclusion, and protected unlock', async () => {
+test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-XXXXX format, public PII exclusion, and protected unlock', async () => {
   const firstCode = generateCryptographicMembershipCode();
   const secondCode = generateCryptographicMembershipCode();
+  assert.match(firstCode, /^BVA-[0-9A-HJKMNP-TV-Z]{5}$/);
+  assert.match(secondCode, /^BVA-[0-9A-HJKMNP-TV-Z]{5}$/);
   assert.equal(isValidMembershipCode(firstCode), true);
   assert.equal(isValidMembershipCode(secondCode), true);
   assert.notEqual(firstCode, secondCode);
 
   const scriptedCodes = [
-    'BVA-AAAAA-BBBBB-CCCCC-DDDDD',
-    'BVA-AAAAA-BBBBB-CCCCC-DDDDD', // forced collision
-    'BVA-EEEEE-FFFFF-GGGGG-HHHHH'
+    'BVA-7K4M9',
+    'BVA-7K4M9', // forced collision
+    'BVA-8P2RX'
   ];
   let idx = 0;
 
@@ -123,7 +125,10 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict publi
       fullName: 'संतोष पाटील',
       mobileNumber: '9820998877',
       dateOfBirth: '1989-11-04',
-      locality: 'विरार पश्चिम',
+      stationTown: 'VIRAR',
+      locality: 'Global City, Virar West',
+      pinCode: '401303',
+      residentialWardNumber: 3,
       address: 'बी-२०४, ग्लोबल सिटी, विरार पश्चिम, पालघर ४०१३०३',
       cardLanguage: 'mr' as const,
       photoDataUrl: samplePhoto,
@@ -153,10 +158,12 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict publi
     assert.equal(concurrentDup.ok, true);
     if (!first.ok || !concurrentDup.ok) return;
 
-    assert.equal(first.record.membershipCode, 'BVA-AAAAA-BBBBB-CCCCC-DDDDD');
+    assert.equal(first.record.membershipCode, 'BVA-7K4M9');
     assert.equal(concurrentDup.record.membershipCode, first.record.membershipCode);
     assert.equal(first.created !== concurrentDup.created, true);
     assert.equal(first.record.accessLevel, 'personal');
+    assert.equal(first.record.stationTown, 'VIRAR');
+    assert.equal(first.record.residentialWardNumber, 3);
     assert.equal(first.record.dateOfBirth, '1989-11-04');
     assert.equal(first.record.address, baseInput.address);
     assert.equal(first.record.hasLinkedGoogleAccount, true);
@@ -173,7 +180,7 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict publi
     assert.equal('mobileNumberHash' in first.record, false);
     assert.equal(
       first.record.qrUrl,
-      'https://bva.example.org/?card=BVA-AAAAA-BBBBB-CCCCC-DDDDD#bva-membership'
+      'https://bva.example.org/?card=BVA-7K4M9#bva-membership'
     );
 
     // Photo URL points to private photo route and serves EXIF-stripped image bytes
@@ -196,18 +203,20 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict publi
     });
     assert.equal(second.ok, true);
     if (!second.ok) return;
-    assert.equal(second.record.membershipCode, 'BVA-EEEEE-FFFFF-GGGGG-HHHHH');
+    assert.equal(second.record.membershipCode, 'BVA-8P2RX');
 
     // CRITICAL: Public QR/code lookup strictly excludes DOB, address, mobile, and internal ID
     const publicLookup = await store.getPublicMembershipByCode(
-      'bva aaaaa bbbbb ccccc ddddd',
+      'bva 7k4m9',
       publicOrigin
     );
     assert.equal(publicLookup.found, true);
     if (publicLookup.found) {
       const pub = publicLookup.record;
       assert.equal(pub.fullName, 'संतोष पाटील');
-      assert.equal(pub.locality, 'विरार पश्चिम');
+      assert.equal(pub.stationTown, 'VIRAR');
+      assert.equal(pub.locality, 'Global City, Virar West');
+      assert.equal(pub.residentialWardNumber, 3);
       assert.equal(pub.accessLevel, 'public');
       assert.equal(pub.recordStatus, 'active');
 

@@ -122,7 +122,7 @@ export function useCinematicRouteAndScroll(
               )
           ),
           isInsideNagarsevakRoster: Boolean(
-            el.closest('#nagarsevak-roster, [data-testid="nagarsevak-directory"]')
+            el.closest('#nagarsevak-roster, [data-testid="nagarsevak-directory"], #bva-membership')
           ),
           isStickyElement,
           hasStickyDescendant

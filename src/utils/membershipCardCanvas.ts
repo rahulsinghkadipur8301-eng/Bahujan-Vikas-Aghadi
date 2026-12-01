@@ -449,21 +449,22 @@ export async function renderMembershipCardSideToCanvas(
 
     if (model.membershipCode) {
       ctx.fillStyle = '#F2CA52';
-      ctx.font = `700 19.5px ${monoFont}`;
+      const codeFontSize = model.membershipCode.length <= 12 ? 25 : 19.5;
+      ctx.font = `800 ${codeFontSize}px ${monoFont}`;
       ctx.fillText(model.membershipCode, colX, cursorY);
     }
 
-    // 3. Locality
+    // 3. Station / Town
     cursorY = 404;
     ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
     ctx.font = labelFont;
-    ctx.fillText(model.labels.locality, colX, cursorY);
+    ctx.fillText(model.labels.stationTown, colX, cursorY);
     cursorY += 24;
 
-    if (model.locality) {
+    if (model.stationTown) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 21px ${devFont}`;
-      const locLines = wrapTextLines(ctx, model.locality, maxW, 2);
+      ctx.font = `700 22px ${devFont}`;
+      const locLines = wrapTextLines(ctx, model.stationTown, maxW, 2);
       for (const line of locLines) {
         ctx.fillText(line, colX, cursorY);
         cursorY += 25;
@@ -508,36 +509,55 @@ export async function renderMembershipCardSideToCanvas(
 
     if (model.isIssued && !model.hasPersonalAccess) {
       ctx.save();
-      drawRoundedRectPath(ctx, 48, 256, 984, 260, 20);
+      drawRoundedRectPath(ctx, 48, 252, 984, 266, 20);
       ctx.fillStyle = 'rgba(7, 26, 71, 0.56)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(223, 185, 85, 0.55)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
+      let titleY = 294;
+      if (model.wardNumberDisplay) {
+        ctx.fillStyle = '#F2CA52';
+        ctx.font = `700 22px ${devFont}`;
+        ctx.fillText(model.wardNumberDisplay, 84, 276);
+        titleY = 316;
+      }
+
       ctx.fillStyle = '#F2CA52';
-      ctx.font = `700 28px ${devFont}`;
-      ctx.fillText(model.labels.protectedReverseTitle, 84, 306);
+      ctx.font = `700 27px ${devFont}`;
+      ctx.fillText(model.labels.protectedReverseTitle, 84, titleY);
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.font = `500 22px ${devFont}`;
+      ctx.font = `500 21px ${devFont}`;
       const noteLines = wrapTextLines(ctx, model.labels.protectedReverseNote, 900, 4);
-      let ny = 358;
+      let ny = titleY + 46;
       for (const line of noteLines) {
         ctx.fillText(line, 84, ny);
-        ny += 32;
+        ny += 31;
       }
       ctx.restore();
     } else {
-      // Date of Birth
+      // Top Row: Date of Birth (left) + Confirmed Municipal Ward Number (right)
       ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
       ctx.font = labelFont;
       ctx.fillText(model.labels.dateOfBirth, leftX, 248);
 
       if (model.dateOfBirthFormatted) {
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = `700 28px ${devFont}`;
+        ctx.font = `700 27px ${devFont}`;
         ctx.fillText(model.dateOfBirthFormatted, leftX, 278);
+      }
+
+      const wardX = 540;
+      ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
+      ctx.font = labelFont;
+      ctx.fillText(model.labels.wardNumber, wardX, 248);
+
+      if (model.wardNumberDisplay) {
+        ctx.fillStyle = '#F2CA52';
+        ctx.font = `800 27px ${devFont}`;
+        ctx.fillText(model.wardNumberDisplay, wardX, 278);
       }
 
       // Residential Address
