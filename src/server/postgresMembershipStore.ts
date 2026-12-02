@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import { db, closePostgresPool, isPostgresConfigured } from '../db/index.ts';
 import {
+  bvaCardIssuances,
   bvaDuplicateCases,
   bvaMemberPhotos,
   bvaMemberships,
@@ -22,9 +23,11 @@ import {
   detectReferralCodeFormat,
   isValidMembershipCode,
   isValidReferralCodeFormat,
+  normalizeGenderCode,
   normalizeIndianPinCode,
   normalizeMembershipCode,
   normalizeMobileDigits,
+  normalizeMotherTongueCode,
   normalizeReferralCode,
   sanitizeCardText,
   validateMembershipDraft
@@ -201,6 +204,7 @@ function toPublicRecord(
     photoObjectKey: string;
     issuedAt: Date;
     recordStatus: string;
+    cardVersion?: number | null;
     ownerFirebaseUid: string | null;
     wardJurisdiction?: string | null;
     residentialWardId?: string | null;
@@ -219,6 +223,8 @@ function toPublicRecord(
     issuedAt: row.issuedAt.toISOString(),
     qrUrl: buildPublicMembershipQrUrl(publicOrigin, row.membershipCode),
     recordStatus: 'active',
+    verificationStatus: 'valid',
+    cardVersion: row.cardVersion ?? 1,
     accessLevel: 'public',
     hasLinkedGoogleAccount: Boolean(row.ownerFirebaseUid),
     wardJurisdiction: row.wardJurisdiction || 'VVCMC',
@@ -338,6 +344,16 @@ export class PostgresMembershipStore implements MembershipRepository {
     const cleanPinCode = normalizeIndianPinCode(params.input.pinCode || '');
     const cleanAddress = sanitizeCardText(params.input.address);
     const cleanLang = normalizeCardLanguage(params.input.cardLanguage);
+    const cleanGender = normalizeGenderCode(params.input.gender);
+    const cleanGenderSelfDescribe =
+      cleanGender === 'self_describe'
+        ? sanitizeCardText(params.input.genderSelfDescribe || '').slice(0, 60) || null
+        : null;
+    const cleanMotherTongue = normalizeMotherTongueCode(params.input.motherTongue);
+    const cleanMotherTongueOther =
+      cleanMotherTongue === 'other'
+        ? sanitizeCardText(params.input.motherTongueOther || '').slice(0, 60) || null
+        : null;
     const ipHash = hashClientIp(params.clientIp);
 
     const commaIndex = sanitizedPhoto.dataUrl.indexOf(',');
@@ -607,7 +623,16 @@ export class PostgresMembershipStore implements MembershipRepository {
                 referrerNamedOwnerId,
                 referralCodeUsed,
                 qrTokenVersion: 1,
-                qrStatus: 'active'
+                qrStatus: 'active',
+                gender: cleanGender,
+                genderSelfDescribe: cleanGenderSelfDescribe,
+                motherTongue: cleanMotherTongue,
+                motherTongueOther: cleanMotherTongueOther,
+                cardVersion: 1,
+                cardStatus: 'issued',
+                cardGeneratedAt: new Date(),
+                recordVersion: 1,
+                correctionStatus: 'none'
               })
               .returning({
                 membershipCode: bvaMemberships.membershipCode,
@@ -628,7 +653,18 @@ export class PostgresMembershipStore implements MembershipRepository {
                 primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource
               });
 
-            // 4. Record single primary referral attribution (if any)
+            // 4. Record initial membership card issuance in immutable card history
+            await tx.insert(bvaCardIssuances).values({
+              membershipCode: candidateCode,
+              cardVersion: 1,
+              actionType: 'initial_issue',
+              qrTokenVersion: 1,
+              reason: 'Initial membership registration card issuance',
+              actorType: 'system',
+              actorEmail: null
+            });
+
+            // 5. Record single primary referral attribution (if any)
             if (primaryEnrollmentSource !== 'DIRECT' && referralCodeUsed) {
               await tx.insert(bvaReferralRecords).values({
                 newMembershipCode: candidateCode,
@@ -774,7 +810,7 @@ export class PostgresMembershipStore implements MembershipRepository {
     }
 
     try {
-      // Strictly select ONLY deliberately public columns — never touch DOB, address, or mobile
+      // Strictly select ONLY deliberately public columns — never touch DOB, address, mobile, gender, or mother tongue
       const rows = await db
         .select({
           membershipCode: bvaMemberships.membershipCode,
@@ -786,6 +822,7 @@ export class PostgresMembershipStore implements MembershipRepository {
           issuedAt: bvaMemberships.issuedAt,
           recordStatus: bvaMemberships.recordStatus,
           qrStatus: bvaMemberships.qrStatus,
+          cardVersion: bvaMemberships.cardVersion,
           ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
           wardJurisdiction: bvaMemberships.wardJurisdiction,
           residentialWardId: bvaMemberships.residentialWardId,
@@ -797,8 +834,14 @@ export class PostgresMembershipStore implements MembershipRepository {
         .limit(1);
 
       const row = rows[0];
-      if (!row || row.recordStatus !== 'active' || row.qrStatus === 'revoked') {
+      if (!row) {
         return { found: false, reason: 'not-found' };
+      }
+      if (row.recordStatus === 'revoked' || row.qrStatus === 'revoked') {
+        return { found: false, reason: 'revoked' };
+      }
+      if (row.recordStatus !== 'active') {
+        return { found: false, reason: 'inactive' };
       }
 
       return {

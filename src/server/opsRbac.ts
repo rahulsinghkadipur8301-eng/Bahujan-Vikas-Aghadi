@@ -58,10 +58,13 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, { en: string; mr: string; summ
 export type OpsPermission =
   | 'overview:read'
   | 'members:lookup'
+  | 'members:list'
   | 'members:reveal_pii'
   | 'members:edit_details'
   | 'members:card_qr_ops'
   | 'members:cancel'
+  | 'members:export'
+  | 'analytics:demographics'
   | 'wards:read'
   | 'wards:manage'
   | 'wards:correct_member_ward'
@@ -73,6 +76,10 @@ export type OpsPermission =
   | 'duplicates:resolve'
   | 'support:read'
   | 'support:manage'
+  | 'events:read'
+  | 'events:manage'
+  | 'events:checkin'
+  | 'qr:inspect'
   | 'staff:read'
   | 'staff:manage'
   | 'audit:read'
@@ -82,10 +89,13 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<OpsPermission>> = {
   system_owner: new Set<OpsPermission>([
     'overview:read',
     'members:lookup',
+    'members:list',
     'members:reveal_pii',
     'members:edit_details',
     'members:card_qr_ops',
     'members:cancel',
+    'members:export',
+    'analytics:demographics',
     'wards:read',
     'wards:manage',
     'wards:correct_member_ward',
@@ -97,6 +107,10 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<OpsPermission>> = {
     'duplicates:resolve',
     'support:read',
     'support:manage',
+    'events:read',
+    'events:manage',
+    'events:checkin',
+    'qr:inspect',
     'staff:read',
     'staff:manage',
     'audit:read',
@@ -105,10 +119,13 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<OpsPermission>> = {
   ops_manager: new Set<OpsPermission>([
     'overview:read',
     'members:lookup',
+    'members:list',
     'members:reveal_pii',
     'members:edit_details',
     'members:card_qr_ops',
     'members:cancel',
+    'members:export',
+    'analytics:demographics',
     'wards:read',
     'wards:correct_member_ward',
     'reps:read',
@@ -118,17 +135,27 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<OpsPermission>> = {
     'duplicates:resolve',
     'support:read',
     'support:manage',
+    'events:read',
+    'events:manage',
+    'events:checkin',
+    'qr:inspect',
     'audit:read',
     'health:read'
   ]),
   ward_coordinator: new Set<OpsPermission>([
     'overview:read',
     'members:lookup',
+    'members:list',
+    'members:export',
+    'analytics:demographics',
     'wards:read',
     'wards:manage',
     'wards:correct_member_ward',
     'referrals:read',
-    'support:read'
+    'support:read',
+    'events:read',
+    'events:manage',
+    'events:checkin'
   ]),
   rep_coordinator: new Set<OpsPermission>([
     'overview:read',
@@ -136,7 +163,9 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<OpsPermission>> = {
     'reps:read',
     'reps:manage',
     'referrals:read',
-    'referrals:manage'
+    'referrals:manage',
+    'events:read',
+    'events:checkin'
   ]),
   support_agent: new Set<OpsPermission>([
     'overview:read',
@@ -147,16 +176,22 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<OpsPermission>> = {
     'wards:read',
     'referrals:read',
     'support:read',
-    'support:manage'
+    'support:manage',
+    'events:read',
+    'events:checkin',
+    'qr:inspect'
   ]),
   security_reviewer: new Set<OpsPermission>([
     'overview:read',
     'members:lookup',
+    'analytics:demographics',
     'wards:read',
     'reps:read',
     'referrals:read',
     'duplicates:read',
     'support:read',
+    'events:read',
+    'qr:inspect',
     'staff:read',
     'audit:read',
     'health:read'
@@ -164,6 +199,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<OpsPermission>> = {
   tech_operator: new Set<OpsPermission>([
     'overview:read',
     'members:card_qr_ops',
+    'qr:inspect',
     'health:read',
     'audit:read'
   ])

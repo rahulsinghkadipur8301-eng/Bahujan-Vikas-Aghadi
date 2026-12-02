@@ -1,15 +1,17 @@
 import QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
 import {
+  CARD_EXPORT_PIXELS_PER_METER,
   CARD_EXPORT_PNG_HEIGHT,
   CARD_EXPORT_PNG_WIDTH,
+  CARD_HEIGHT_MM,
   CARD_LOGICAL_HEIGHT,
   CARD_LOGICAL_WIDTH,
-  CARD_PDF_HEIGHT_PT,
-  CARD_PDF_WIDTH_PT,
+  CARD_WIDTH_MM,
   CardSide,
   MembershipCardModel
 } from './membershipRules';
+import { injectPngPhysicalDimensions } from './pngPhysicalMetadata';
 
 const ASSET_URLS = {
   whistleMark: '/bva_whistle_mark.png',
@@ -123,7 +125,7 @@ async function drawSharedCardChrome(
 ) {
   const W = CARD_LOGICAL_WIDTH;
   const H = CARD_LOGICAL_HEIGHT;
-  const footerTop = 568;
+  const footerTop = 569;
 
   // Clip full card to rounded corners
   ctx.save();
@@ -265,16 +267,16 @@ async function drawSharedCardChrome(
   ctx.fillStyle = '#F2CA52';
   if (side === 'front') {
     ctx.font = `800 31px ${devFont}`;
-    ctx.fillText(model.labels.tagline, W / 2, 606);
+    ctx.fillText(model.labels.tagline, W / 2, 607);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
     ctx.font =
       model.cardLanguage === 'en'
         ? `600 18px ${latinFont}`
         : `600 19px ${devFont}`;
-    ctx.fillText(model.labels.regionLine, W / 2, 643);
+    ctx.fillText(model.labels.regionLine, W / 2, 644);
   } else {
     ctx.font = `800 33px ${devFont}`;
-    ctx.fillText(model.labels.appaLine, W / 2, 618);
+    ctx.fillText(model.labels.appaLine, W / 2, 619);
   }
 
   ctx.restore();
@@ -597,43 +599,105 @@ export async function exportMembershipCardPngBlob(
     width: CARD_EXPORT_PNG_WIDTH,
     height: CARD_EXPORT_PNG_HEIGHT
   });
-  return new Promise<Blob>((resolve, reject) => {
+  const rawBlob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
       else reject(new Error('Could not encode card PNG image.'));
     }, 'image/png');
   });
+
+  // Embed exact 600 DPI (23622 px/m) pHYs metadata so the 2022 × 1275 PNG prints
+  // at exact ISO/IEC 7810 ID-1 (CR80) size: 85.60 mm × 53.98 mm (8.56 cm × 5.40 cm).
+  const rawBytes = new Uint8Array(await rawBlob.arrayBuffer());
+  const calibratedBytes = injectPngPhysicalDimensions(
+    rawBytes,
+    CARD_EXPORT_PIXELS_PER_METER,
+    CARD_EXPORT_PIXELS_PER_METER
+  );
+  return new Blob([calibratedBytes], { type: 'image/png' });
+}
+
+/**
+ * Pure PDF assembler used by `exportMembershipCardPdfBlob` and unit-tested directly
+ * to guarantee exact ISO/IEC 7810 ID-1 (CR80) page dimensions:
+ * - Page 1: Front (with single operational unique QR)
+ * - Page 2: Back (Date of Birth + Residential Address, no QR)
+ * - Exact page size: 85.60 mm × 53.98 mm (8.56 cm × 5.398 cm / 3.37 × 2.13 in)
+ */
+export function buildMembershipCardPdfDocument(
+  frontPngDataUrl: string,
+  backPngDataUrl: string,
+  membershipCode?: string
+): jsPDF {
+  const pdf = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: [CARD_WIDTH_MM, CARD_HEIGHT_MM],
+    compress: true
+  });
+
+  pdf.setProperties({
+    title: membershipCode
+      ? `BVA Membership Card ${membershipCode}`
+      : 'BVA Membership Card',
+    subject: 'ISO/IEC 7810 ID-1 (CR80) 85.60 mm × 53.98 mm BVA Membership Card',
+    creator: 'Bahujan Vikas Aaghadi Digital Membership System'
+  });
+
+  pdf.addImage(
+    frontPngDataUrl,
+    'PNG',
+    0,
+    0,
+    CARD_WIDTH_MM,
+    CARD_HEIGHT_MM,
+    undefined,
+    'FAST'
+  );
+  pdf.addPage([CARD_WIDTH_MM, CARD_HEIGHT_MM], 'landscape');
+  pdf.addImage(
+    backPngDataUrl,
+    'PNG',
+    0,
+    0,
+    CARD_WIDTH_MM,
+    CARD_HEIGHT_MM,
+    undefined,
+    'FAST'
+  );
+
+  return pdf;
 }
 
 /**
  * Generates an exact 2-page BVA Membership Card PDF:
  * - Page 1: Front (with single operational unique QR)
  * - Page 2: Back (Date of Birth + Residential Address, no QR)
- * - Exact page size: 243 × 153 points = 3.375 × 2.125 inches (CR80 / 27:17)
+ * - Exact ISO/IEC 7810 ID-1 (CR80) page size: 85.60 mm × 53.98 mm (8.56 cm × 5.4 cm / 3.37 × 2.13 in)
+ * - Rasterized at exact 600 DPI (2022 × 1275 px) so Devanagari & Front QR are razor-sharp in print
  */
 export async function exportMembershipCardPdfBlob(
   model: MembershipCardModel
 ): Promise<Blob> {
-  // Render at 2x logical (2160 x 1360 = 640 DPI!) so Devanagari & Front QR are razor-sharp in print
   const [frontCanvas, backCanvas] = await Promise.all([
-    renderMembershipCardSideToCanvas(model, 'front', { width: 2160, height: 1360 }),
-    renderMembershipCardSideToCanvas(model, 'back', { width: 2160, height: 1360 })
+    renderMembershipCardSideToCanvas(model, 'front', {
+      width: CARD_EXPORT_PNG_WIDTH,
+      height: CARD_EXPORT_PNG_HEIGHT
+    }),
+    renderMembershipCardSideToCanvas(model, 'back', {
+      width: CARD_EXPORT_PNG_WIDTH,
+      height: CARD_EXPORT_PNG_HEIGHT
+    })
   ]);
 
   const frontDataUrl = frontCanvas.toDataURL('image/png');
   const backDataUrl = backCanvas.toDataURL('image/png');
 
-  const pdf = new jsPDF({
-    orientation: 'landscape',
-    unit: 'pt',
-    format: [CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT],
-    compress: true
-  });
-
-  pdf.addImage(frontDataUrl, 'PNG', 0, 0, CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT, undefined, 'FAST');
-  pdf.addPage([CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT], 'landscape');
-  pdf.addImage(backDataUrl, 'PNG', 0, 0, CARD_PDF_WIDTH_PT, CARD_PDF_HEIGHT_PT, undefined, 'FAST');
-
+  const pdf = buildMembershipCardPdfDocument(
+    frontDataUrl,
+    backDataUrl,
+    model.membershipCode
+  );
   return pdf.output('blob');
 }
 

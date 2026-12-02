@@ -10,14 +10,25 @@ export type CardFocusField =
   | 'address';
 export type MembershipRecordState = 'draft' | 'saving' | 'saved' | 'error';
 
-export const CARD_WIDTH_INCHES = 3.375;
-export const CARD_HEIGHT_INCHES = 2.125;
-export const CARD_PDF_WIDTH_PT = 243; // 3.375 * 72
-export const CARD_PDF_HEIGHT_PT = 153; // 2.125 * 72
-export const CARD_LOGICAL_WIDTH = 1080; // Exact 27:17 aspect ratio
-export const CARD_LOGICAL_HEIGHT = 680;
-export const CARD_EXPORT_PNG_WIDTH = 1620; // Exact 27:17 aspect ratio
-export const CARD_EXPORT_PNG_HEIGHT = 1020;
+// Exact ISO/IEC 7810 ID-1 (CR80) physical membership card dimensions — NO approximation
+export const CARD_WIDTH_MM = 85.6; // Exact 85.60 mm (8.56 cm)
+export const CARD_HEIGHT_MM = 53.98; // Exact 53.98 mm (5.398 cm ≈ 5.4 cm)
+export const CARD_WIDTH_CM = 8.56;
+export const CARD_HEIGHT_CM = 5.398;
+export const CARD_WIDTH_INCHES = CARD_WIDTH_MM / 25.4; // 3.37007874... in (3.37 in)
+export const CARD_HEIGHT_INCHES = CARD_HEIGHT_MM / 25.4; // 2.12519685... in (2.13 in)
+export const CARD_PDF_WIDTH_PT = (CARD_WIDTH_MM * 72) / 25.4; // 242.64566929... pt
+export const CARD_PDF_HEIGHT_PT = (CARD_HEIGHT_MM * 72) / 25.4; // 153.01417323... pt
+export const CARD_EXPORT_DPI = 600;
+export const CARD_EXPORT_PIXELS_PER_METER = Math.round(CARD_EXPORT_DPI / 0.0254); // 23622 px/m (exact 600 DPI)
+export const CARD_LOGICAL_WIDTH = 1080; // Matches ISO ID-1 85.60 : 53.98 aspect ratio (1.5859 vs 1.5858)
+export const CARD_LOGICAL_HEIGHT = 681;
+export const CARD_EXPORT_PNG_WIDTH = Math.round(
+  (CARD_WIDTH_MM / 1000) * CARD_EXPORT_PIXELS_PER_METER
+); // 2022 px @ 600 DPI = 85.60 mm
+export const CARD_EXPORT_PNG_HEIGHT = Math.round(
+  (CARD_HEIGHT_MM / 1000) * CARD_EXPORT_PIXELS_PER_METER
+); // 1275 px @ 600 DPI = 53.98 mm
 
 export const PARTY_TAGLINE_MR = 'बहुजनांचा आवाज. विकासाचा ध्यास.';
 export const APPA_REVERSE_LINE_MR = 'आम्ही अप्पांचे, अप्पा आमचे.';
@@ -113,9 +124,180 @@ export const FIELD_LIMITS = {
   localityMax: 54,
   addressMin: 8,
   addressMax: 180,
+  selfDescribeMax: 60,
+  motherTongueOtherMax: 60,
   maxPhotoBytes: 450 * 1024,
   maxUploadSourceBytes: 8 * 1024 * 1024
 } as const;
+
+export type GenderCode = 'male' | 'female' | 'self_describe' | 'prefer_not_to_say';
+
+export interface LocalizedOption<T extends string> {
+  value: T;
+  en: string;
+  mr: string;
+  hi: string;
+}
+
+export const GENDER_OPTIONS: readonly LocalizedOption<GenderCode>[] = [
+  { value: 'male', en: 'Male', mr: 'पुरुष', hi: 'पुरुष' },
+  { value: 'female', en: 'Female', mr: 'महिला', hi: 'महिला' },
+  {
+    value: 'self_describe',
+    en: 'Another identity / Self-describe',
+    mr: 'इतर ओळख / स्वतः नमूद करा',
+    hi: 'अन्य पहचान / स्वयं बताएं'
+  },
+  {
+    value: 'prefer_not_to_say',
+    en: 'Prefer not to say',
+    mr: 'सांगू इच्छित नाही',
+    hi: 'नहीं बताना चाहते'
+  }
+] as const;
+
+export type MotherTongueCode =
+  | 'marathi'
+  | 'hindi'
+  | 'gujarati'
+  | 'marwari'
+  | 'urdu'
+  | 'english'
+  | 'bhojpuri'
+  | 'awadhi'
+  | 'konkani'
+  | 'sindhi'
+  | 'punjabi'
+  | 'tamil'
+  | 'telugu'
+  | 'kannada'
+  | 'malayalam'
+  | 'bengali'
+  | 'odia'
+  | 'other'
+  | 'prefer_not_to_say';
+
+export const MOTHER_TONGUE_OPTIONS: readonly LocalizedOption<MotherTongueCode>[] = [
+  { value: 'marathi', en: 'Marathi', mr: 'मराठी', hi: 'मराठी' },
+  { value: 'hindi', en: 'Hindi', mr: 'हिंदी', hi: 'हिन्दी' },
+  { value: 'gujarati', en: 'Gujarati', mr: 'गुजराती', hi: 'गुजराती' },
+  { value: 'marwari', en: 'Marwari', mr: 'मारवाडी', hi: 'मारवाड़ी' },
+  { value: 'urdu', en: 'Urdu', mr: 'उर्दू', hi: 'उर्दू' },
+  { value: 'english', en: 'English', mr: 'इंग्रजी', hi: 'अंग्रेज़ी' },
+  { value: 'bhojpuri', en: 'Bhojpuri', mr: 'भोजपुरी', hi: 'भोजपुरी' },
+  { value: 'awadhi', en: 'Awadhi', mr: 'अवधी', hi: 'अवधी' },
+  { value: 'konkani', en: 'Konkani', mr: 'कोंकणी', hi: 'कोंकणी' },
+  { value: 'sindhi', en: 'Sindhi', mr: 'सिंधी', hi: 'सिंधी' },
+  { value: 'punjabi', en: 'Punjabi', mr: 'पंजाबी', hi: 'पंजाबी' },
+  { value: 'tamil', en: 'Tamil', mr: 'तमिळ', hi: 'तमिल' },
+  { value: 'telugu', en: 'Telugu', mr: 'तेलुगू', hi: 'तेलुगु' },
+  { value: 'kannada', en: 'Kannada', mr: 'कन्नड', hi: 'कन्नड़' },
+  { value: 'malayalam', en: 'Malayalam', mr: 'मल्याळम', hi: 'मलयालम' },
+  { value: 'bengali', en: 'Bengali', mr: 'बंगाली', hi: 'बंगाली' },
+  { value: 'odia', en: 'Odia', mr: 'उडिया', hi: 'ओड़िया' },
+  { value: 'other', en: 'Other — Specify', mr: 'इतर — नमूद करा', hi: 'अन्य — स्पष्ट करें' },
+  { value: 'prefer_not_to_say', en: 'Prefer not to say', mr: 'सांगू इच्छित नाही', hi: 'नहीं बताना चाहते' }
+] as const;
+
+const VALID_GENDER_SET = new Set<string>(GENDER_OPTIONS.map((o) => o.value));
+const VALID_MOTHER_TONGUE_SET = new Set<string>(MOTHER_TONGUE_OPTIONS.map((o) => o.value));
+
+export function normalizeGenderCode(raw: unknown): GenderCode | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  return VALID_GENDER_SET.has(cleaned) ? (cleaned as GenderCode) : null;
+}
+
+export function normalizeMotherTongueCode(raw: unknown): MotherTongueCode | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  return VALID_MOTHER_TONGUE_SET.has(cleaned) ? (cleaned as MotherTongueCode) : null;
+}
+
+export function formatGenderLabel(
+  code: string | null | undefined,
+  selfDescribe?: string | null,
+  lang: CardLanguage = 'en'
+): string {
+  if (!code) return lang === 'mr' ? 'नमूद नाही' : lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided';
+  const opt = GENDER_OPTIONS.find((o) => o.value === code);
+  if (!opt) return lang === 'mr' ? 'नमूद नाही' : lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided';
+  if (code === 'self_describe' && selfDescribe && selfDescribe.trim()) {
+    return `${opt[lang]} (${selfDescribe.trim()})`;
+  }
+  return opt[lang];
+}
+
+export function formatMotherTongueLabel(
+  code: string | null | undefined,
+  otherText?: string | null,
+  lang: CardLanguage = 'en'
+): string {
+  if (!code) return lang === 'mr' ? 'नमूद नाही' : lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided';
+  const opt = MOTHER_TONGUE_OPTIONS.find((o) => o.value === code);
+  if (!opt) return lang === 'mr' ? 'नमूद नाही' : lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided';
+  if (code === 'other' && otherText && otherText.trim()) {
+    return `${otherText.trim()} (${opt[lang]})`;
+  }
+  return opt[lang];
+}
+
+export type AgeBandKey = 'under_18' | '18_25' | '26_35' | '36_45' | '46_60' | 'over_60' | 'unknown';
+
+export const AGE_BAND_LABELS: Record<AgeBandKey, string> = {
+  under_18: 'Under 18',
+  '18_25': '18–25',
+  '26_35': '26–35',
+  '36_45': '36–45',
+  '46_60': '46–60',
+  over_60: 'Over 60',
+  unknown: 'Unknown DOB'
+};
+
+export function calculateAgeFromDob(dob: string | null | undefined, referenceDate: Date = new Date()): number | null {
+  if (!dob) return null;
+  const parsed = parseIsoCalendarDate(dob);
+  if (!parsed) return null;
+  const refParts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'Asia/Kolkata'
+  })
+    .format(referenceDate)
+    .split('-');
+  const refYear = Number(refParts[0]);
+  const refMonth = Number(refParts[1]);
+  const refDay = Number(refParts[2]);
+  if (!Number.isFinite(refYear)) return null;
+  let age = refYear - parsed.year;
+  if (refMonth < parsed.month || (refMonth === parsed.month && refDay < parsed.day)) {
+    age -= 1;
+  }
+  if (age < 0 || age > 125) return null;
+  return age;
+}
+
+export function classifyAgeBand(age: number | null): AgeBandKey {
+  if (age === null || !Number.isFinite(age)) return 'unknown';
+  if (age < 18) return 'under_18';
+  if (age <= 25) return '18_25';
+  if (age <= 35) return '26_35';
+  if (age <= 45) return '36_45';
+  if (age <= 60) return '46_60';
+  return 'over_60';
+}
+
+export function getIstDateKey(date: Date | string): string {
+  const dt = typeof date === 'string' ? new Date(date) : date;
+  if (Number.isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'Asia/Kolkata'
+  }).format(dt);
+}
 
 export interface PhotoCropTransform {
   zoom: number; // 1.0 .. 2.4
@@ -147,13 +329,18 @@ export interface MembershipDraftInput {
   residentialWardNumber?: number | null;
   referralCode?: string;
   referralConfirmed?: boolean;
+  // BVA 7.0 Optional Profile Fields (NEVER printed on card or public QR page)
+  gender?: GenderCode | '' | null;
+  genderSelfDescribe?: string;
+  motherTongue?: MotherTongueCode | '' | null;
+  motherTongueOther?: string;
 }
 
 export type MembershipRecordStatus = 'active' | 'cancelled' | 'revoked';
 
 /**
  * Deliberately public fields returned by unrestricted QR scans or membership-number lookup.
- * NEVER includes dateOfBirth, residential address, mobile number, Aadhaar, or internal IDs.
+ * NEVER includes dateOfBirth, residential address, mobile number, gender, mother tongue, Aadhaar, or internal IDs.
  */
 export interface PublicMembershipCardRecord {
   membershipCode: string;
@@ -165,6 +352,8 @@ export interface PublicMembershipCardRecord {
   issuedAt: string;
   qrUrl: string;
   recordStatus: MembershipRecordStatus;
+  verificationStatus?: 'valid' | 'inactive' | 'revoked' | 'invalid';
+  cardVersion?: number;
   accessLevel: 'public';
   hasLinkedGoogleAccount?: boolean;
   wardJurisdiction?: string;
@@ -246,6 +435,10 @@ export type ValidationFieldKey =
   | 'address'
   | 'referralCode'
   | 'cardLanguage'
+  | 'gender'
+  | 'genderSelfDescribe'
+  | 'motherTongue'
+  | 'motherTongueOther'
   | 'consentVoluntary'
   | 'consentPublicCard';
 
@@ -795,6 +988,46 @@ export function validateMembershipDraft(
       'वैध ओळखपत्र भाषा निवडा.',
       'मान्य कार्ड भाषा चुनें।'
     );
+  }
+
+  if (input.gender && input.gender.trim()) {
+    const gCode = normalizeGenderCode(input.gender);
+    if (!gCode) {
+      errors.gender = msg(
+        'Please select a valid gender option or leave blank.',
+        'कृपया वैध लिंग पर्याय निवडा किंवा रिकामा ठेवा.',
+        'कृपया मान्य लिंग विकल्प चुनें या खाली छोड़ें।'
+      );
+    } else if (gCode === 'self_describe' && input.genderSelfDescribe) {
+      const cleanDesc = sanitizeCardText(input.genderSelfDescribe);
+      if (cleanDesc.length > FIELD_LIMITS.selfDescribeMax) {
+        errors.genderSelfDescribe = msg(
+          `Self-description must be within ${FIELD_LIMITS.selfDescribeMax} characters.`,
+          `ओळख वर्णन जास्तीत जास्त ${FIELD_LIMITS.selfDescribeMax} अक्षरांत असावे.`,
+          `स्वयं विवरण अधिकतम ${FIELD_LIMITS.selfDescribeMax} अक्षरों में होना चाहिए।`
+        );
+      }
+    }
+  }
+
+  if (input.motherTongue && input.motherTongue.trim()) {
+    const mtCode = normalizeMotherTongueCode(input.motherTongue);
+    if (!mtCode) {
+      errors.motherTongue = msg(
+        'Please select a valid mother tongue option or leave blank.',
+        'कृपया वैध मातृभाषा पर्याय निवडा किंवा रिकामा ठेवा.',
+        'कृपया मान्य मातृभाषा विकल्प चुनें या खाली छोड़ें।'
+      );
+    } else if (mtCode === 'other' && input.motherTongueOther) {
+      const cleanOther = sanitizeCardText(input.motherTongueOther);
+      if (cleanOther.length > FIELD_LIMITS.motherTongueOtherMax) {
+        errors.motherTongueOther = msg(
+          `Mother tongue specification must be within ${FIELD_LIMITS.motherTongueOtherMax} characters.`,
+          `मातृभाषा तपशील जास्तीत जास्त ${FIELD_LIMITS.motherTongueOtherMax} अक्षरांत असावा.`,
+          `मातृभाषा विवरण अधिकतम ${FIELD_LIMITS.motherTongueOtherMax} अक्षरों में होना चाहिए।`
+        );
+      }
+    }
   }
 
   if (!input.consentVoluntary) {

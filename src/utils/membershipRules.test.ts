@@ -5,12 +5,16 @@ import {
   BVA_3_CHAR_CRITICAL_THRESHOLD,
   BVA_3_CHAR_TOTAL_CAPACITY,
   BVA_3_CHAR_WARNING_THRESHOLD,
+  CARD_EXPORT_DPI,
+  CARD_EXPORT_PIXELS_PER_METER,
   CARD_EXPORT_PNG_HEIGHT,
   CARD_EXPORT_PNG_WIDTH,
+  CARD_HEIGHT_MM,
   CARD_LOGICAL_HEIGHT,
   CARD_LOGICAL_WIDTH,
   CARD_PDF_HEIGHT_PT,
   CARD_PDF_WIDTH_PT,
+  CARD_WIDTH_MM,
   MEMBERSHIP_TAB_LABELS,
   PARTY_TAGLINE_MR,
   buildMembershipCardModel,
@@ -33,11 +37,19 @@ import {
 } from './membershipRules';
 
 test('card geometry, slogans, and exact bilingual tab labels match specification', () => {
-  // Exact 3.375 x 2.125 inches (27:17)
-  assert.equal(CARD_PDF_WIDTH_PT, 243);
-  assert.equal(CARD_PDF_HEIGHT_PT, 153);
-  assert.equal(CARD_LOGICAL_WIDTH / CARD_LOGICAL_HEIGHT, 27 / 17);
-  assert.equal(CARD_EXPORT_PNG_WIDTH / CARD_EXPORT_PNG_HEIGHT, 27 / 17);
+  // Exact ISO/IEC 7810 ID-1 (CR80): 85.60 mm × 53.98 mm (8.56 cm × 5.4 cm / 3.37 × 2.13 in)
+  assert.equal(CARD_WIDTH_MM, 85.6);
+  assert.equal(CARD_HEIGHT_MM, 53.98);
+  assert.ok(Math.abs((CARD_PDF_WIDTH_PT / 72) * 25.4 - 85.6) < 1e-9);
+  assert.ok(Math.abs((CARD_PDF_HEIGHT_PT / 72) * 25.4 - 53.98) < 1e-9);
+  assert.equal(CARD_EXPORT_DPI, 600);
+  assert.equal(CARD_EXPORT_PIXELS_PER_METER, 23622);
+  assert.equal(CARD_EXPORT_PNG_WIDTH, 2022);
+  assert.equal(CARD_EXPORT_PNG_HEIGHT, 1275);
+
+  const exactRatio = 85.6 / 53.98;
+  assert.ok(Math.abs(CARD_LOGICAL_WIDTH / CARD_LOGICAL_HEIGHT - exactRatio) < 0.0005);
+  assert.ok(Math.abs(CARD_EXPORT_PNG_WIDTH / CARD_EXPORT_PNG_HEIGHT - exactRatio) < 0.0005);
 
   assert.equal(MEMBERSHIP_TAB_LABELS.en.register, 'Become a BVA Member');
   assert.equal(MEMBERSHIP_TAB_LABELS.en.lookup, 'My BVA Membership Card');

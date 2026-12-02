@@ -2,9 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
+  BarChart3,
+  Calendar,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  FileSpreadsheet,
   FileWarning,
   GitBranch,
   HelpCircle,
@@ -16,6 +19,7 @@ import {
   Search,
   Tag,
   UserCheck,
+  Users,
   X
 } from 'lucide-react';
 import { BvaEmblem } from '../components/BvaEmblem';
@@ -23,6 +27,11 @@ import { OpsLang, StaffProfile, opsFetch } from '../components/ops/opsApi';
 import { OpsAuthGate } from '../components/ops/OpsAuthGate';
 import { OpsOverviewPanel } from '../components/ops/OpsOverviewPanel';
 import { OpsMembersPanel } from '../components/ops/OpsMembersPanel';
+import { OpsMasterMembersPanel } from '../components/ops/OpsMasterMembersPanel';
+import { OpsWardDirectoryPanel } from '../components/ops/OpsWardDirectoryPanel';
+import { OpsAnalyticsV7Panel } from '../components/ops/OpsAnalyticsV7Panel';
+import { OpsEventsPanel } from '../components/ops/OpsEventsPanel';
+import { OpsExportAuditPanel, OpsQrHistoryPanel } from '../components/ops/OpsQrAndExportsPanel';
 import { OpsRepresentativesPanel, OpsWardsPanel } from '../components/ops/OpsWardsAndRepsPanel';
 import { OpsReferralRegistryPanel } from '../components/ops/OpsReferralRegistryPanel';
 import {
@@ -36,8 +45,12 @@ import {
 type OpsSectionId =
   | 'overview'
   | 'records'
-  | 'cards'
   | 'wards'
+  | 'analytics'
+  | 'events'
+  | 'qr_history'
+  | 'cards'
+  | 'exports'
   | 'representatives'
   | 'referral_codes'
   | 'referrals'
@@ -57,7 +70,7 @@ interface NavItemConfig {
 const OPS_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'overview',
-    en: 'Overview Dashboard',
+    en: 'Dashboard',
     mr: 'मुख्य आढावा',
     requiredAnyPermissions: ['overview:read'],
     icon: LayoutDashboard
@@ -65,16 +78,9 @@ const OPS_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'records',
     en: 'Membership Records',
-    mr: 'सदस्य नोंदी',
-    requiredAnyPermissions: ['members:lookup'],
-    icon: Search
-  },
-  {
-    id: 'cards',
-    en: 'Card & QR Operations',
-    mr: 'कार्ड व QR व्यवस्थापन',
-    requiredAnyPermissions: ['members:card_qr_ops', 'members:lookup'],
-    icon: QrCode
+    mr: 'सदस्य नोंदवही',
+    requiredAnyPermissions: ['members:list', 'members:lookup'],
+    icon: Users
   },
   {
     id: 'wards',
@@ -82,6 +88,41 @@ const OPS_NAV_ITEMS: NavItemConfig[] = [
     mr: 'प्रभाग निर्देशिका',
     requiredAnyPermissions: ['wards:read'],
     icon: MapPin
+  },
+  {
+    id: 'analytics',
+    en: 'Advanced Statistics',
+    mr: 'प्रगत आकडेवारी',
+    requiredAnyPermissions: ['overview:read', 'analytics:demographics'],
+    icon: BarChart3
+  },
+  {
+    id: 'events',
+    en: 'Events & Attendance',
+    mr: 'कार्यक्रम व उपस्थिती',
+    requiredAnyPermissions: ['events:read', 'events:checkin'],
+    icon: Calendar
+  },
+  {
+    id: 'qr_history',
+    en: 'QR Verification Log',
+    mr: 'QR पडताळणी इतिहास',
+    requiredAnyPermissions: ['qr:inspect'],
+    icon: QrCode
+  },
+  {
+    id: 'cards',
+    en: 'Quick Lookup & Cards',
+    mr: 'त्वरित शोध व कार्ड',
+    requiredAnyPermissions: ['members:card_qr_ops', 'members:lookup'],
+    icon: Search
+  },
+  {
+    id: 'exports',
+    en: 'Reports & Exports',
+    mr: 'अहवाल व निर्यात',
+    requiredAnyPermissions: ['members:export', 'analytics:demographics', 'audit:read'],
+    icon: FileSpreadsheet
   },
   {
     id: 'representatives',
@@ -134,24 +175,84 @@ const OPS_NAV_ITEMS: NavItemConfig[] = [
   }
 ];
 
+function parseOpsSubPath(subPath?: string): {
+  section: OpsSectionId;
+  wardId: string | null;
+  checkInEventId: string | null;
+} {
+  const clean = (subPath || '').replace(/^\/+|\/+$/g, '');
+  if (!clean) {
+    return { section: 'overview', wardId: null, checkInEventId: null };
+  }
+  const parts = clean.split('/').filter(Boolean);
+  if (parts[0] === 'wards') {
+    return { section: 'wards', wardId: parts[1] || null, checkInEventId: null };
+  }
+  if (parts[0] === 'events') {
+    if (parts[1] && parts[2] === 'check-in') {
+      return { section: 'events', wardId: null, checkInEventId: parts[1] };
+    }
+    return { section: 'events', wardId: null, checkInEventId: null };
+  }
+  if (parts[0] === 'records' || parts[0] === 'members') {
+    return { section: 'records', wardId: null, checkInEventId: null };
+  }
+  if (parts[0] === 'analytics' || parts[0] === 'statistics') {
+    return { section: 'analytics', wardId: null, checkInEventId: null };
+  }
+  if (parts[0] === 'qr') {
+    return { section: 'qr_history', wardId: null, checkInEventId: null };
+  }
+  if (parts[0] === 'exports' || parts[0] === 'reports') {
+    return { section: 'exports', wardId: null, checkInEventId: null };
+  }
+  return { section: 'overview', wardId: null, checkInEventId: null };
+}
+
 interface OperationsCentreViewProps {
   initialLang?: OpsLang;
+  subPath?: string;
   onExitToPublic: () => void;
 }
 
 export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
   initialLang = 'en',
+  subPath,
   onExitToPublic
 }) => {
+  const initialRoute = parseOpsSubPath(subPath);
   const [lang, setLang] = useState<OpsLang>(initialLang);
   // Session token is held strictly in React memory — never written to localStorage/sessionStorage
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [staff, setStaff] = useState<StaffProfile | null>(null);
-  const [activeSection, setActiveSection] = useState<OpsSectionId>('overview');
+  const [activeSection, setActiveSection] = useState<OpsSectionId>(initialRoute.section);
+  const [selectedWardId, setSelectedWardId] = useState<string | null>(initialRoute.wardId);
+  const [activeCheckInEventId, setActiveCheckInEventId] = useState<string | null>(
+    initialRoute.checkInEventId
+  );
+  const [wardAdminMode, setWardAdminMode] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const tr = (en: string, mr: string) => (lang === 'mr' ? mr : en);
+
+  // Sync deep route if browser Back/Forward changes subPath
+  useEffect(() => {
+    const parsed = parseOpsSubPath(subPath);
+    if (subPath) {
+      setActiveSection(parsed.section);
+      setSelectedWardId(parsed.wardId);
+      setActiveCheckInEventId(parsed.checkInEventId);
+    }
+  }, [subPath]);
+
+  const syncBrowserOpsUrl = (pathSuffix: string) => {
+    if (typeof window === 'undefined') return;
+    const nextUrl = pathSuffix ? `/ops/${pathSuffix.replace(/^\/+/, '')}` : '/ops';
+    if (window.location.pathname !== nextUrl) {
+      window.history.pushState({ route: 'ops', subTab: pathSuffix }, '', nextUrl);
+    }
+  };
 
   useEffect(() => {
     document.title =
@@ -173,6 +274,41 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
     }
   }, [permittedNavItems, activeSection]);
 
+  const navigateSection = (id: OpsSectionId) => {
+    setActiveSection(id);
+    setMobileDrawerOpen(false);
+    if (id !== 'wards') {
+      setSelectedWardId(null);
+      setWardAdminMode(false);
+    }
+    if (id !== 'events') {
+      setActiveCheckInEventId(null);
+    }
+    const pathMap: Partial<Record<OpsSectionId, string>> = {
+      overview: '',
+      records: 'records',
+      wards: 'wards',
+      analytics: 'analytics',
+      events: 'events',
+      qr_history: 'qr',
+      exports: 'exports'
+    };
+    if (id in pathMap) {
+      syncBrowserOpsUrl(pathMap[id] || '');
+    }
+  };
+
+  const handleSelectWard = (wardId: string | null) => {
+    setSelectedWardId(wardId);
+    setWardAdminMode(false);
+    syncBrowserOpsUrl(wardId ? `wards/${encodeURIComponent(wardId)}` : 'wards');
+  };
+
+  const handleOpenEventCheckIn = (eventId: string | null) => {
+    setActiveCheckInEventId(eventId);
+    syncBrowserOpsUrl(eventId ? `events/${encodeURIComponent(eventId)}/check-in` : 'events');
+  };
+
   const handleSignOut = async () => {
     if (sessionToken) {
       await opsFetch('/auth/logout', { method: 'POST', token: sessionToken });
@@ -190,7 +326,11 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
         onAuthenticated={(token, profile) => {
           setSessionToken(token);
           setStaff(profile);
-          setActiveSection('overview');
+          // Preserve deep link (e.g. /ops/wards/VVCMC-W01 or /ops/events/:id/check-in) after login!
+          const parsed = parseOpsSubPath(subPath);
+          setActiveSection(parsed.section);
+          setSelectedWardId(parsed.wardId);
+          setActiveCheckInEventId(parsed.checkInEventId);
         }}
         onExitToPublic={onExitToPublic}
       />
@@ -202,11 +342,69 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
       case 'overview':
         return <OpsOverviewPanel token={sessionToken} lang={lang} />;
       case 'records':
-        return <OpsMembersPanel token={sessionToken} staff={staff} lang={lang} mode="records" />;
+        return staff.permissions.includes('members:list') ? (
+          <OpsMasterMembersPanel token={sessionToken} staff={staff} lang={lang} />
+        ) : (
+          <OpsMembersPanel token={sessionToken} staff={staff} lang={lang} mode="records" />
+        );
       case 'cards':
         return <OpsMembersPanel token={sessionToken} staff={staff} lang={lang} mode="cards" />;
       case 'wards':
-        return <OpsWardsPanel token={sessionToken} staff={staff} lang={lang} />;
+        return (
+          <div className="space-y-4">
+            {!selectedWardId && staff.permissions.includes('wards:manage') && (
+              <div className="flex items-center justify-end">
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setWardAdminMode(false)}
+                    className={`px-3 py-1 rounded-md cursor-pointer ${
+                      !wardAdminMode ? 'bg-[#073997] text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    Clickable Ward Directory
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWardAdminMode(true)}
+                    className={`px-3 py-1 rounded-md cursor-pointer ${
+                      wardAdminMode ? 'bg-[#073997] text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    Boundary &amp; Locality Setup
+                  </button>
+                </div>
+              </div>
+            )}
+            {wardAdminMode && !selectedWardId ? (
+              <OpsWardsPanel token={sessionToken} staff={staff} lang={lang} />
+            ) : (
+              <OpsWardDirectoryPanel
+                token={sessionToken}
+                staff={staff}
+                lang={lang}
+                selectedWardId={selectedWardId}
+                onSelectWard={handleSelectWard}
+              />
+            )}
+          </div>
+        );
+      case 'analytics':
+        return <OpsAnalyticsV7Panel token={sessionToken} staff={staff} lang={lang} />;
+      case 'events':
+        return (
+          <OpsEventsPanel
+            token={sessionToken}
+            staff={staff}
+            lang={lang}
+            activeCheckInEventId={activeCheckInEventId}
+            onOpenCheckIn={handleOpenEventCheckIn}
+          />
+        );
+      case 'qr_history':
+        return <OpsQrHistoryPanel token={sessionToken} lang={lang} />;
+      case 'exports':
+        return <OpsExportAuditPanel token={sessionToken} lang={lang} />;
       case 'representatives':
         return <OpsRepresentativesPanel token={sessionToken} staff={staff} lang={lang} />;
       case 'referral_codes':
@@ -246,7 +444,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
                   {tr('BVA Operations Centre', 'सदस्यत्व व्यवस्थापन केंद्र')}
                 </p>
                 <p className="text-[10px] text-slate-300 truncate">
-                  {tr('Enterprise Membership Ops', 'अधिकृत व्यवस्थापन कक्ष')}
+                  {tr('System 7.0 · Enterprise Ops', 'अधिकृत व्यवस्थापन कक्ष')}
                 </p>
               </div>
             )}
@@ -270,7 +468,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
                 key={item.id}
                 type="button"
                 data-testid={`ops-nav-${item.id}`}
-                onClick={() => setActiveSection(item.id)}
+                onClick={() => navigateSection(item.id)}
                 title={lang === 'mr' ? item.mr : item.en}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-xs font-bold transition-colors cursor-pointer ${
                   active
@@ -316,7 +514,6 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar (Mobile Drawer Trigger + Official Interface Name + Language + Session Info) */}
         <header className="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -357,8 +554,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
           </div>
         </header>
 
-        {/* Active Workspace */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {renderSection()}
         </main>
       </div>
@@ -400,10 +596,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
                     key={item.id}
                     type="button"
                     data-testid={`ops-mobile-nav-${item.id}`}
-                    onClick={() => {
-                      setActiveSection(item.id);
-                      setMobileDrawerOpen(false);
-                    }}
+                    onClick={() => navigateSection(item.id)}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-xs font-bold cursor-pointer ${
                       active
                         ? 'bg-[#073997] text-white border-l-[3px] border-[#FFEB00]'

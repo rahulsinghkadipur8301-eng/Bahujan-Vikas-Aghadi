@@ -216,7 +216,7 @@ export type CreateMembershipResult =
 
 export type PublicLookupResult =
   | { found: true; record: PublicMembershipCardRecord }
-  | { found: false; reason: 'invalid-format' | 'not-found' };
+  | { found: false; reason: 'invalid-format' | 'not-found' | 'inactive' | 'revoked' };
 
 export type PersonalUnlockResult =
   | {

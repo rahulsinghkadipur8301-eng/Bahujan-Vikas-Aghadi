@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -24,6 +24,8 @@ import { ContactView } from './views/ContactView';
 import { JansamparkKaryalayView } from './views/JansamparkKaryalayView';
 import { OperationsCentreView } from './views/OperationsCentreView';
 import { Lang, RouteId } from './data/dossier/types';
+
+const EventPortalView = lazy(() => import('./views/EventPortalView'));
 import {
   HOME_SECTION_LABELS,
   NavigationHistoryEntry,
@@ -55,7 +57,8 @@ const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
   publications: { mr: 'प्रकाशने', en: 'Publications', hi: 'प्रकाशन' },
   explore: { mr: 'वसई–विरार पर्यटन नकाशा', en: 'Explore Vasai–Virar', hi: 'वसई–विरार पर्यटन मानचित्र' },
   contact: { mr: 'संपर्क', en: 'Contact', hi: 'संपर्क' },
-  ops: { mr: 'सदस्यत्व व्यवस्थापन केंद्र', en: 'BVA Membership Operations Centre', hi: 'सदस्यता संचालन केंद्र' }
+  ops: { mr: 'सदस्यत्व व्यवस्थापन केंद्र', en: 'BVA Membership Operations Centre', hi: 'सदस्यता संचालन केंद्र' },
+  event: { mr: 'बविआ कार्यक्रम उपस्थिती पोर्टल', en: 'BVA Event Attendance Portal', hi: 'बविआ कार्यक्रम उपस्थिति पोर्टल' }
 };
 
 export default function App() {
@@ -103,7 +106,7 @@ export default function App() {
   // Sync HTML lang attribute and restore public document title when leaving Operations Centre
   useEffect(() => {
     document.documentElement.lang = currentLang;
-    if (navState.route !== 'ops') {
+    if (navState.route !== 'ops' && navState.route !== 'event') {
       document.title =
         currentLang === 'mr'
           ? 'बहुजन विकास आघाडी — अधिकृत संकेतस्थळ | वसई–विरार'
@@ -124,6 +127,7 @@ export default function App() {
 
   // Lightweight smooth scrolling via Lenis on desktop wheel (native momentum scrolling preserved on iOS/Android touch)
   useEffect(() => {
+    if (navState.route === 'event' || navState.route === 'ops') return;
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -155,7 +159,7 @@ export default function App() {
       lenis.destroy();
       lenisRef.current = null;
     };
-  }, []);
+  }, [navState.route]);
 
   const scrollTopImmediate = useCallback(() => {
     if (lenisRef.current) {
@@ -556,8 +560,30 @@ export default function App() {
     return (
       <OperationsCentreView
         initialLang={currentLang === 'mr' ? 'mr' : 'en'}
+        subPath={navState.subTab}
         onExitToPublic={() => handleNavigate('home')}
       />
+    );
+  }
+
+  if (navState.route === 'event') {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-[100dvh] bg-[#0A1B42] text-white flex flex-col items-center justify-center p-6 text-center">
+            <div className="w-10 h-10 rounded-full border-3 border-[#FFF033] border-t-transparent animate-spin mb-3" />
+            <p className="text-sm font-bold tracking-wide text-[#F2CA52]">
+              Loading BVA Event Attendance Portal…
+            </p>
+          </div>
+        }
+      >
+        <EventPortalView
+          subPath={navState.subTab}
+          onNavigateSubPath={(nextSubPath) => handleNavigate('event', nextSubPath)}
+          onExitToPublic={() => handleNavigate('home')}
+        />
+      </Suspense>
     );
   }
 

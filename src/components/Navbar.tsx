@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, ChevronDown, Globe, Lock, Menu, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Globe, Lock, Menu, ScanLine, X } from 'lucide-react';
 import { BvaEmblem } from './BvaEmblem';
 import { Lang, LocalizedText, RouteId, t } from '../data/dossier/types';
 import { PRIMARY_NAV_MENU } from '../data/dossier/newsMediaLocalities';
@@ -488,8 +488,34 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               </div>
 
-              {/* Final Understated Menu Item: Restricted Access (Staff Operations Centre) */}
-              <div className="pt-3 pb-4 border-t border-slate-200/80">
+              {/* Event QR Scanner (directly above Restricted Access) & Restricted Access */}
+              <div className="pt-3 pb-4 border-t border-slate-200/80 space-y-2.5">
+                <button
+                  type="button"
+                  data-testid="nav-event-qr-scanner-link"
+                  onClick={() => handleLinkClick('event', 'login')}
+                  className="w-full min-h-[50px] px-4 py-3 rounded-xl text-left bg-[#073997] hover:bg-[#0A1B42] active:bg-[#081533] text-white border border-[#F2CA52]/75 shadow-sm transition-colors cursor-pointer flex items-center justify-between gap-3"
+                >
+                  <span className="inline-flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-lg bg-[#FFF033] text-[#0A1B42] flex items-center justify-center shrink-0 shadow-2xs">
+                      <ScanLine className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="flex flex-col min-w-0">
+                      <span className="text-sm font-extrabold tracking-tight leading-tight text-white">
+                        Event QR Scanner
+                      </span>
+                      <span className="text-[11px] font-medium text-[#F2CA52] leading-tight truncate">
+                        {currentLang === 'mr'
+                          ? 'कार्यक्रम उपस्थिती पोर्टल'
+                          : currentLang === 'hi'
+                          ? 'कार्यक्रम उपस्थिति पोर्टल'
+                          : 'Event Attendance Portal'}
+                      </span>
+                    </span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-[#FFF033] shrink-0" aria-hidden="true" />
+                </button>
+
                 <button
                   type="button"
                   data-testid="nav-restricted-access-link"

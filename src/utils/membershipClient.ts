@@ -287,6 +287,7 @@ export async function fetchMembershipRecordByCode(
     });
     const payload = (await res.json().catch(() => null)) as {
       record?: PublicMembershipCardRecord;
+      verificationStatus?: 'valid' | 'inactive' | 'revoked' | 'invalid';
       code?: string;
       message?: string;
     } | null;
@@ -295,8 +296,11 @@ export async function fetchMembershipRecordByCode(
       return {
         ok: false,
         status: 404,
-        code: 'NOT_FOUND',
-        message: 'No membership record matches this code.'
+        code: payload?.code || 'NOT_FOUND',
+        message: payload?.message || 'No membership record matches this code.',
+        fieldErrors: payload?.verificationStatus
+          ? { verificationStatus: payload.verificationStatus }
+          : undefined
       };
     }
     if (!res.ok || !payload?.record) {

@@ -73,6 +73,10 @@ import {
   reconcileEnrollmentTotals
 } from './opsRbac.ts';
 import { ensureVerifiedWardsSeeded, invalidateLocationReferenceCache } from './wardSeed.ts';
+import { createOpsMembersV7Router } from './opsMembersV7Router.ts';
+import { createOpsWardsV7Router } from './opsWardsV7Router.ts';
+import { createOpsAnalyticsV7Router } from './opsAnalyticsV7Router.ts';
+import { createOpsEventsV7Router } from './opsEventsV7Router.ts';
 
 interface StaffAuthContext {
   staffId: number;
@@ -3074,6 +3078,19 @@ export function createOpsApiRouter() {
       });
     }
   });
+
+  // Mount BVA Membership Management System 7.0 sub-routers
+  const v7Deps = {
+    requireVerifiedStaff,
+    requirePermission,
+    writeAuditLog,
+    getClientIp,
+    resolvePublicOrigin
+  };
+  router.use('/v7', createOpsMembersV7Router(v7Deps));
+  router.use('/v7', createOpsWardsV7Router(v7Deps));
+  router.use('/v7', createOpsAnalyticsV7Router(v7Deps));
+  router.use('/v7', createOpsEventsV7Router(v7Deps));
 
   return router;
 }

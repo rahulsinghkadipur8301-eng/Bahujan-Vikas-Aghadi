@@ -6,6 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { MembershipStore } from './src/server/membershipStore.ts';
 import { createMembershipApiRouter } from './src/server/membershipApiRouter.ts';
 import { createOpsApiRouter } from './src/server/opsRouter.ts';
+import { createEventPortalRouter } from './src/server/eventPortalRouter.ts';
 
 export { createMembershipApiRouter } from './src/server/membershipApiRouter.ts';
 
@@ -47,6 +48,7 @@ async function startServer() {
   });
   app.use('/api/memberships', membershipApi.router);
   app.use('/api/ops', createOpsApiRouter());
+  app.use('/api/event-portal', createEventPortalRouter());
 
   let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
   let viteReadyPromise: Promise<void> | null = null;

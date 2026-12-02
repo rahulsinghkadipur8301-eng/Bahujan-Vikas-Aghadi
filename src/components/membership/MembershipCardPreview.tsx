@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Lock } from 'lucide-react';
 import {
+  CARD_HEIGHT_MM,
   CARD_LOGICAL_HEIGHT,
   CARD_LOGICAL_WIDTH,
+  CARD_WIDTH_MM,
   CardFocusField,
   CardSide,
   MembershipCardModel
@@ -40,7 +42,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
   const [localePulse, setLocalePulse] = useState<boolean>(false);
   const prevLangRef = useRef(model.cardLanguage);
 
-  // Measure responsive stage width so the exact 1080x680 (27:17) logical artwork scales crisply
+  // Measure responsive stage width so the exact 1080x681 (85.60 x 53.98 mm CR80) logical artwork scales crisply
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
@@ -1016,11 +1018,11 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
       onPointerLeave={handlePointerLeave}
       className="relative w-full select-none"
       style={{
-        aspectRatio: '27 / 17',
+        aspectRatio: `${CARD_WIDTH_MM} / ${CARD_HEIGHT_MM}`,
         perspective: prefersReducedMotion ? 'none' : '1500px'
       }}
     >
-      {/* Scaled exact 1080x680 logical surface */}
+      {/* Scaled exact 1080x681 (85.60 x 53.98 mm ISO ID-1) logical surface */}
       <div
         style={{
           position: 'absolute',

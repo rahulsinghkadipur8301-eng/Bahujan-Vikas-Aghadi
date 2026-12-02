@@ -313,6 +313,17 @@ export const bvaMemberships = pgTable(
     // QR Token Lifecycle (allows QR rotation/revocation without altering permanent membership_code)
     qrTokenVersion: integer('qr_token_version').notNull().default(1),
     qrStatus: text('qr_status').notNull().default('active'), // active | replaced | revoked
+    // BVA 7.0 Optional Profile, Card Versioning & Concurrency Columns (strictly additive & backward-compatible)
+    gender: text('gender'), // male | female | self_describe | prefer_not_to_say | null (NEVER shown on card or public QR)
+    genderSelfDescribe: text('gender_self_describe'),
+    motherTongue: text('mother_tongue'), // marathi | hindi | gujarati | ... | other | prefer_not_to_say | null (NEVER shown on card or public QR)
+    motherTongueOther: text('mother_tongue_other'),
+    cardVersion: integer('card_version').notNull().default(1),
+    cardStatus: text('card_status').notNull().default('issued'), // issued | regenerated | pending | revoked
+    cardGeneratedAt: timestamp('card_generated_at', { withTimezone: true }),
+    recordVersion: integer('record_version').notNull().default(1),
+    correctionStatus: text('correction_status').notNull().default('none'), // none | pending_review | corrected | approved
+    lastEditedByStaffEmail: text('last_edited_by_staff_email'),
     issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
   },
@@ -324,10 +335,15 @@ export const bvaMemberships = pgTable(
     index('idx_bva_memberships_mobile_hash').on(table.mobileNumberHash),
     index('idx_bva_memberships_status').on(table.recordStatus),
     index('idx_bva_memberships_res_ward').on(table.residentialWardNumber),
+    index('idx_bva_memberships_ward_id_issued').on(table.residentialWardId, table.issuedAt),
     index('idx_bva_memberships_source').on(table.primaryEnrollmentSource),
     index('idx_bva_memberships_ref_rep').on(table.referrerRepresentativeId),
     index('idx_bva_memberships_ref_member').on(table.referrerMemberCode),
     index('idx_bva_memberships_ref_named').on(table.referrerNamedOwnerId),
+    index('idx_bva_memberships_gender').on(table.gender),
+    index('idx_bva_memberships_mother_tongue').on(table.motherTongue),
+    index('idx_bva_memberships_card_status').on(table.cardStatus),
+    index('idx_bva_memberships_correction_status').on(table.correctionStatus),
     index('idx_bva_memberships_mobile_last4_status').on(table.mobileLast4, table.recordStatus, table.issuedAt),
     index('idx_bva_memberships_status_ward_source').on(
       table.recordStatus,
@@ -505,6 +521,286 @@ export const bvaOpsTelemetryEvents = pgTable(
   (table) => [index('idx_bva_ops_telemetry_created').on(table.createdAt)]
 );
 
+// ============================================================================
+// BVA 7.0 ADDITIVE TABLES — Revisions, Card Issuances, QR Verification History,
+// Events, Attendance, Export Audits & Saved Filter Views
+// ============================================================================
+
+export const bvaMemberRevisions = pgTable(
+  'bva_member_revisions',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    membershipCode: text('membership_code').notNull(),
+    changedFieldsJson: text('changed_fields_json').notNull().default('[]'),
+    previousJson: text('previous_json').notNull().default('{}'),
+    updatedJson: text('updated_json').notNull().default('{}'),
+    reason: text('reason').notNull(),
+    staffEmail: text('staff_email').notNull(),
+    staffRole: text('staff_role').notNull(),
+    recordVersionBefore: integer('record_version_before').notNull().default(1),
+    recordVersionAfter: integer('record_version_after').notNull().default(2),
+    approvalStatus: text('approval_status').notNull().default('applied'), // applied | pending_approval | approved | rejected
+    approvedByStaffEmail: text('approved_by_staff_email'),
+    requestId: text('request_id').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_rev_member_created').on(table.membershipCode, table.createdAt),
+    index('idx_bva_rev_staff').on(table.staffEmail),
+    index('idx_bva_rev_approval').on(table.approvalStatus)
+  ]
+);
+
+export const bvaCardIssuances = pgTable(
+  'bva_card_issuances',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    membershipCode: text('membership_code').notNull(),
+    cardVersion: integer('card_version').notNull().default(1),
+    actionType: text('action_type').notNull(), // initial_issue | regeneration | recovery_reissue | qr_rotation | status_change
+    qrTokenVersion: integer('qr_token_version').notNull().default(1),
+    reason: text('reason').notNull().default(''),
+    actorType: text('actor_type').notNull().default('system'), // system | staff
+    actorEmail: text('actor_email'),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_card_iss_member_at').on(table.membershipCode, table.issuedAt),
+    index('idx_bva_card_iss_action').on(table.actionType)
+  ]
+);
+
+export const bvaQrVerifications = pgTable(
+  'bva_qr_verifications',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    membershipCode: text('membership_code').notNull(),
+    verificationResult: text('verification_result').notNull(), // valid | inactive | revoked | invalid
+    verificationSource: text('verification_source').notNull(), // public_qr | ops_inspection | event_checkin
+    staffEmail: text('staff_email'),
+    eventId: text('event_id'),
+    requestId: text('request_id').notNull().default(''),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_qr_ver_member_at').on(table.membershipCode, table.verifiedAt),
+    index('idx_bva_qr_ver_source_at').on(table.verificationSource, table.verifiedAt),
+    index('idx_bva_qr_ver_event_at').on(table.eventId, table.verifiedAt)
+  ]
+);
+
+export const bvaEvents = pgTable(
+  'bva_events',
+  {
+    eventId: text('event_id').primaryKey(), // e.g. EVT-7K4M9Q2X
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    venue: text('venue').notNull(),
+    startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+    endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+    checkinOpenAt: timestamp('checkin_open_at', { withTimezone: true }),
+    checkinCloseAt: timestamp('checkin_close_at', { withTimezone: true }),
+    status: text('status').notNull().default('draft'), // draft | scheduled | open | closed | cancelled
+    organizerName: text('organizer_name').notNull().default(''),
+    wardId: text('ward_id'),
+    wardNumber: integer('ward_number'),
+    capacity: integer('capacity'),
+    allowMultiSession: boolean('allow_multi_session').notNull().default(false),
+    createdByStaffEmail: text('created_by_staff_email').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_events_status_start').on(table.status, table.startAt),
+    index('idx_bva_events_ward').on(table.wardId)
+  ]
+);
+
+export const bvaEventStaffAssignments = pgTable(
+  'bva_event_staff_assignments',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => bvaEvents.eventId, { onDelete: 'cascade' }),
+    staffEmail: text('staff_email').notNull(),
+    roleInEvent: text('role_in_event').notNull().default('scanner'), // manager | scanner
+    assignedByStaffEmail: text('assigned_by_staff_email').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    uniqueIndex('idx_bva_event_staff_unique').on(table.eventId, table.staffEmail),
+    index('idx_bva_event_staff_email').on(table.staffEmail)
+  ]
+);
+
+export const bvaEventAttendance = pgTable(
+  'bva_event_attendance',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => bvaEvents.eventId, { onDelete: 'cascade' }),
+    membershipCode: text('membership_code').notNull(),
+    sessionKey: text('session_key').notNull().default('main'),
+    checkinMethod: text('checkin_method').notNull().default('qr_scan'), // qr_scan | manual_code | manual_correction
+    attendanceStatus: text('attendance_status').notNull().default('checked_in'), // checked_in | corrected | voided
+    staffEmail: text('staff_email').notNull(),
+    note: text('note').notNull().default(''),
+    checkedInAt: timestamp('checked_in_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    uniqueIndex('idx_bva_event_att_unique').on(table.eventId, table.membershipCode, table.sessionKey),
+    index('idx_bva_event_att_event_at').on(table.eventId, table.checkedInAt),
+    index('idx_bva_event_att_member').on(table.membershipCode)
+  ]
+);
+
+export const bvaEventScanEvents = pgTable(
+  'bva_event_scan_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => bvaEvents.eventId, { onDelete: 'cascade' }),
+    membershipCodeRef: text('membership_code_ref').notNull(),
+    scanOutcome: text('scan_outcome').notNull(), // checked_in | duplicate | invalid | revoked | inactive | outside_window | ward_mismatch | capacity_full | event_closed
+    staffEmail: text('staff_email').notNull(),
+    scannedAt: timestamp('scanned_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_event_scans_event_at').on(table.eventId, table.scannedAt),
+    index('idx_bva_event_scans_outcome').on(table.eventId, table.scanOutcome)
+  ]
+);
+
+export const bvaAttendanceCorrections = pgTable(
+  'bva_attendance_corrections',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    attendanceId: integer('attendance_id').notNull(),
+    eventId: text('event_id').notNull(),
+    membershipCode: text('membership_code').notNull(),
+    previousStatus: text('previous_status').notNull(),
+    newStatus: text('new_status').notNull(),
+    reason: text('reason').notNull(),
+    staffEmail: text('staff_email').notNull(),
+    correctedAt: timestamp('corrected_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_att_corr_event').on(table.eventId, table.correctedAt),
+    index('idx_bva_att_corr_member').on(table.membershipCode)
+  ]
+);
+
+export const bvaExportAuditLogs = pgTable(
+  'bva_export_audit_logs',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    exportId: text('export_id').notNull().unique(),
+    exportCategory: text('export_category').notNull(), // operational_members | aggregate_demographics | event_attendance | ward_report
+    format: text('format').notNull(), // xlsx | csv | pdf
+    reportTitle: text('report_title').notNull(),
+    filterSummaryJson: text('filter_summary_json').notNull().default('{}'),
+    selectedColumnsJson: text('selected_columns_json').notNull().default('[]'),
+    recordCount: integer('record_count').notNull().default(0),
+    purpose: text('purpose').notNull().default(''),
+    staffEmail: text('staff_email').notNull(),
+    staffRole: text('staff_role').notNull(),
+    requestId: text('request_id').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_exports_created').on(table.createdAt),
+    index('idx_bva_exports_staff').on(table.staffEmail),
+    index('idx_bva_exports_category').on(table.exportCategory)
+  ]
+);
+
+export const bvaSavedFilterViews = pgTable(
+  'bva_saved_filter_views',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    viewId: text('view_id').notNull().unique(),
+    scope: text('scope').notNull(), // members | ward | demographics
+    name: text('name').notNull(),
+    filterTreeJson: text('filter_tree_json').notNull(),
+    columnsJson: text('columns_json').notNull().default('[]'),
+    sortJson: text('sort_json').notNull().default('{}'),
+    createdByStaffEmail: text('created_by_staff_email').notNull(),
+    isShared: boolean('is_shared').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_bva_filter_views_scope').on(table.scope),
+    index('idx_bva_filter_views_owner').on(table.createdByStaffEmail)
+  ]
+);
+
+// ============================================================================
+// BVA EVENT ATTENDANCE PORTAL — DEDICATED ORGANIZER AUTH & IDEMPOTENT CHECK-IN
+// Strictly isolated from /api/ops staff accounts; additive tables only.
+// ============================================================================
+
+export const bvaEventOrganizerAccounts = pgTable(
+  'bva_event_organizer_accounts',
+  {
+    id: serial('id').primaryKey(),
+    username: text('username').notNull().unique(),
+    displayName: text('display_name').notNull().default('BVA Event Organizer'),
+    passwordHash: text('password_hash').notNull(),
+    passwordSalt: text('password_salt').notNull(),
+    credentialVersion: integer('credential_version').notNull().default(1),
+    status: text('status').notNull().default('active'), // active | suspended
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [uniqueIndex('idx_bva_event_org_username').on(table.username)]
+);
+
+export const bvaEventOrganizerSessions = pgTable(
+  'bva_event_organizer_sessions',
+  {
+    sessionId: text('session_id').primaryKey(),
+    accountId: integer('account_id').references(() => bvaEventOrganizerAccounts.id, {
+      onDelete: 'cascade'
+    }),
+    username: text('username').notNull(),
+    displayName: text('display_name').notNull().default('BVA Event Organizer'),
+    tokenHash: text('token_hash').notNull().unique(),
+    credentialVersion: integer('credential_version').notNull().default(1),
+    ipHash: text('ip_hash'),
+    userAgent: text('user_agent').notNull().default(''),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    uniqueIndex('idx_bva_event_org_sess_token').on(table.tokenHash),
+    index('idx_bva_event_org_sess_user').on(table.username),
+    index('idx_bva_event_org_sess_exp').on(table.expiresAt)
+  ]
+);
+
+export const bvaEventCheckinRequests = pgTable(
+  'bva_event_checkin_requests',
+  {
+    requestId: text('request_id').primaryKey(),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => bvaEvents.eventId, { onDelete: 'cascade' }),
+    membershipCodeRef: text('membership_code_ref').notNull(),
+    outcome: text('outcome').notNull(),
+    responseJson: text('response_json').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [index('idx_bva_event_checkin_req_event').on(table.eventId, table.createdAt)]
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   memberships: many(bvaMemberships)
 }));
@@ -515,3 +811,4 @@ export const bvaMembershipsRelations = relations(bvaMemberships, ({ one }) => ({
     references: [bvaMemberPhotos.objectKey]
   })
 }));
+

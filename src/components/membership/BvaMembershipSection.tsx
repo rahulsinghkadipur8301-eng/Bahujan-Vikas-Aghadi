@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
+  ArrowLeft,
   Building2,
   Check,
   CheckCircle2,
@@ -36,10 +37,14 @@ import {
   CardSide,
   DEFAULT_PHOTO_CROP,
   FIELD_LIMITS,
+  GENDER_OPTIONS,
+  GenderCode,
   MEMBERSHIP_TAB_LABELS,
+  MOTHER_TONGUE_OPTIONS,
   MembershipDraftInput,
   MembershipRecordState,
   MembershipValidationErrors,
+  MotherTongueCode,
   PARTY_TAGLINE_MR,
   PersonalMembershipCardRecord,
   PhotoCropTransform,
@@ -95,7 +100,7 @@ interface BvaMembershipSectionProps {
 }
 
 type MembershipTab = 'register' | 'lookup';
-type LookupStatus = 'idle' | 'finding' | 'found' | 'not-found' | 'error';
+type LookupStatus = 'idle' | 'finding' | 'found' | 'not-found' | 'revoked' | 'inactive' | 'error';
 
 const EMPTY_DRAFT = (lang: CardLanguage): MembershipDraftInput => ({
   fullName: '',
@@ -114,7 +119,11 @@ const EMPTY_DRAFT = (lang: CardLanguage): MembershipDraftInput => ({
   residentialWardId: '',
   residentialWardNumber: null,
   referralCode: '',
-  referralConfirmed: false
+  referralConfirmed: false,
+  gender: '',
+  genderSelfDescribe: '',
+  motherTongue: '',
+  motherTongueOther: ''
 });
 
 function usePrefersReducedMotion(): boolean {
@@ -188,6 +197,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const [referralValidation, setReferralValidation] =
     useState<ClientReferralValidationResponse | null>(null);
   const [referralChecking, setReferralChecking] = useState<boolean>(false);
+
+  // Optional Mother Tongue searchable dropdown filter
+  const [motherTongueSearch, setMotherTongueSearch] = useState<string>('');
+  const [motherTongueDropdownOpen, setMotherTongueDropdownOpen] = useState<boolean>(false);
 
   // Saved card language override (changes displayed/downloaded language while retaining exact record/ID/QR)
   const [savedDisplayLang, setSavedDisplayLang] = useState<CardLanguage>(currentLang);
@@ -480,7 +493,16 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
       if (!res.ok) {
         if (res.status === 404) {
-          setLookupStatus('not-found');
+          if (res.code === 'CARD_REVOKED' || res.fieldErrors?.verificationStatus === 'revoked') {
+            setLookupStatus('revoked');
+          } else if (
+            res.code === 'CARD_INACTIVE' ||
+            res.fieldErrors?.verificationStatus === 'inactive'
+          ) {
+            setLookupStatus('inactive');
+          } else {
+            setLookupStatus('not-found');
+          }
         } else {
           setLookupStatus('error');
         }
@@ -954,9 +976,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       setActionFeedback({
         type: 'success',
         text: tr(
-          '2-page membership card PDF downloaded (3.375 × 2.125 in).',
-          '२-पानी सदस्य ओळखपत्र PDF डाउनलोड झाले (3.375 × 2.125 इंच).',
-          '2-पृष्ठ सदस्य पहचान पत्र PDF डाउनलोड हो गया (3.375 × 2.125 इंच)।'
+          '2-page membership card PDF downloaded (exact 85.60 × 53.98 mm / CR80).',
+          '२-पानी सदस्य ओळखपत्र PDF डाउनलोड झाले (अचूक 85.60 × 53.98 मिमी / CR80).',
+          '2-पृष्ठ सदस्य पहचान पत्र PDF डाउनलोड हो गया (सटीक 85.60 × 53.98 मिमी / CR80)।'
         )
       });
     } catch {
@@ -992,14 +1014,14 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         text:
           side === 'front'
             ? tr(
-                'Front card image with QR downloaded (1620 × 1020 PNG).',
-                'QR कोडसह समोरील बाजू (PNG) डाउनलोड झाली.',
-                'QR कोड सहित सामने की छवि (PNG) डाउनलोड हो गई।'
+                'Front card image with QR downloaded (exact 85.60 × 53.98 mm · 600 DPI PNG).',
+                'QR कोडसह समोरील बाजू (85.60 × 53.98 मिमी · 600 DPI PNG) डाउनलोड झाली.',
+                'QR कोड सहित सामने की छवि (85.60 × 53.98 मिमी · 600 DPI PNG) डाउनलोड हो गई।'
               )
             : tr(
-                'Back card image downloaded (1620 × 1020 PNG).',
-                'ओळखपत्राची मागील बाजू (PNG) डाउनलोड झाली.',
-                'कार्ड का पिछला भाग (PNG) डाउनलोड हो गया।'
+                'Back card image downloaded (exact 85.60 × 53.98 mm · 600 DPI PNG).',
+                'ओळखपत्राची मागील बाजू (85.60 × 53.98 मिमी · 600 DPI PNG) डाउनलोड झाली.',
+                'कार्ड का पिछला भाग (85.60 × 53.98 मिमी · 600 DPI PNG) डाउनलोड हो गया।'
               )
       });
     } catch {
@@ -1352,8 +1374,8 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       >
         {testPrefix === 'lookup'
           ? isProtectedBack
-            ? tr('Public Card View · 27:17', 'सार्वजनिक दृश्य · 27:17', 'सार्वजनिक दृश्य · 27:17')
-            : tr('Full Personal Card · 27:17', 'संपूर्ण वैयक्तिक कार्ड · 27:17', 'पूर्ण व्यक्तिगत कार्ड · 27:17')
+            ? tr('Public Card View · 85.60 × 53.98 mm', 'सार्वजनिक दृश्य · 85.60 × 53.98 mm', 'सार्वजनिक दृश्य · 85.60 × 53.98 mm')
+            : tr('Full Personal Card · 85.60 × 53.98 mm', 'संपूर्ण वैयक्तिक कार्ड · 85.60 × 53.98 mm', 'पूर्ण व्यक्तिगत कार्ड · 85.60 × 53.98 mm')
           : recordState === 'saved'
           ? tr('Saved Card · Issued', 'जतन ओळखपत्र · जारी', 'सहेजा गया कार्ड · जारी')
           : recordState === 'saving'
@@ -1508,7 +1530,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   >
                     <span className="font-marathi truncate">
                       {tr(
-                        'Live Draft Card Preview (27:17)',
+                        'Live Draft Card Preview (85.60 × 53.98 mm)',
                         'थेट मसुदा ओळखपत्र पूर्वावलोकन',
                         'लाइव ड्राफ्ट कार्ड पूर्वावलोकन'
                       )}
@@ -2604,10 +2626,220 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </p>
                     </div>
 
+                    {/* SECTION C2: OPTIONAL DEMOGRAPHIC PROFILE (NEVER SHOWN ON CARD OR PUBLIC QR) */}
+                    <div
+                      data-testid="optional-profile-section"
+                      className="pt-2 border-t border-slate-200/90 space-y-4"
+                    >
+                      <div className="space-y-1">
+                        <p className="text-sm font-bold text-[#0A1B42]">
+                          {tr(
+                            '9. Optional Profile Information (Not Printed on Card)',
+                            '९. ऐच्छिक वैयक्तिक माहिती (ओळखपत्रावर छापली जात नाही)',
+                            '9. वैकल्पिक प्रोफ़ाइल जानकारी (कार्ड पर नहीं छपती)'
+                          )}
+                        </p>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          {tr(
+                            'Voluntary & private: Used only for privacy-protected aggregate constituency statistics (minimum group thresholds apply). Never printed on your membership card, never shown on public QR verification, and never inferred automatically.',
+                            'ऐच्छिक व गोपनीय: केवळ गोपनीयता-सुरक्षित एकत्रित सांख्यिकीसाठी वापरली जाते. तुमच्या ओळखपत्रावर किंवा सार्वजनिक QR पडताळणीवर कधीही दाखवली जात नाही.',
+                            'वैकल्पिक एवं गोपनीय: केवल गोपनीयता-सुरक्षित समेकित सांख्यिकी के लिए उपयोग की जाती है। आपके कार्ड या सार्वजनिक QR सत्यापन पर कभी नहीं दिखाई जाती।'
+                          )}
+                        </p>
+                      </div>
+
+                      {/* Optional Gender */}
+                      <fieldset className="space-y-2">
+                        <legend className="text-xs font-bold text-[#0A1B42]">
+                          {tr('Gender (Optional)', 'लिंग (ऐच्छिक)', 'लिंग (वैकल्पिक)')}
+                        </legend>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {GENDER_OPTIONS.map((opt) => {
+                            const selected = draft.gender === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                data-testid={`draft-gender-${opt.value}`}
+                                aria-pressed={selected}
+                                onClick={() => {
+                                  const nextVal: GenderCode | '' = selected ? '' : opt.value;
+                                  updateDraftField('gender', nextVal);
+                                  if (nextVal !== 'self_describe') {
+                                    updateDraftField('genderSelfDescribe', '');
+                                  }
+                                }}
+                                className={`min-h-[40px] px-3 py-2 rounded-xl border text-left text-xs font-semibold transition-colors cursor-pointer ${
+                                  selected
+                                    ? 'bg-[#073997] border-[#073997] text-white'
+                                    : 'bg-[#FAF9F5] border-slate-300 text-[#0A1B42] hover:bg-slate-100'
+                                }`}
+                              >
+                                {opt[currentLang]}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {draft.gender === 'self_describe' && (
+                          <div className="pt-1">
+                            <input
+                              type="text"
+                              data-testid="draft-gender-self-describe"
+                              value={draft.genderSelfDescribe || ''}
+                              maxLength={FIELD_LIMITS.selfDescribeMax}
+                              onChange={(e) =>
+                                updateDraftField('genderSelfDescribe', e.target.value)
+                              }
+                              placeholder={tr(
+                                'Self-describe (optional)',
+                                'स्वतः नमूद करा (ऐच्छिक)',
+                                'स्वयं बताएं (वैकल्पिक)'
+                              )}
+                              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]"
+                            />
+                          </div>
+                        )}
+                        {fieldErrors.gender && (
+                          <p role="alert" className="text-xs font-semibold text-rose-700">
+                            {fieldErrors.gender}
+                          </p>
+                        )}
+                      </fieldset>
+
+                      {/* Optional Searchable Mother Tongue Dropdown (kept separate from Website / Card Language) */}
+                      <div className="space-y-1.5 relative">
+                        <label
+                          htmlFor="bva-mother-tongue-search"
+                          className="block text-xs font-bold text-[#0A1B42]"
+                        >
+                          {tr(
+                            'Mother Tongue (Optional — separate from website & card language)',
+                            'मातृभाषा (ऐच्छिक — संकेतस्थळ व ओळखपत्राच्या भाषेपेक्षा स्वतंत्र)',
+                            'मातृभाषा (वैकल्पिक — वेबसाइट और कार्ड भाषा से अलग)'
+                          )}
+                        </label>
+                        <div className="relative">
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            id="bva-mother-tongue-search"
+                            data-testid="draft-mother-tongue-search"
+                            type="text"
+                            value={
+                              motherTongueDropdownOpen
+                                ? motherTongueSearch
+                                : draft.motherTongue
+                                  ? MOTHER_TONGUE_OPTIONS.find((o) => o.value === draft.motherTongue)?.[
+                                      currentLang
+                                    ] || ''
+                                  : motherTongueSearch
+                            }
+                            onFocus={() => setMotherTongueDropdownOpen(true)}
+                            onChange={(e) => {
+                              setMotherTongueSearch(e.target.value);
+                              setMotherTongueDropdownOpen(true);
+                            }}
+                            placeholder={tr(
+                              'Search mother tongue (e.g. Marathi, Hindi, Gujarati, Urdu…)',
+                              'मातृभाषा शोधा (उदा. मराठी, हिंदी, गुजराती, उर्दू…)',
+                              'मातृभाषा खोजें (जैसे मराठी, हिन्दी, गुजराती, उर्दू…)'
+                            )}
+                            className="w-full min-h-[42px] pl-9 pr-16 py-2 rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]"
+                            autoComplete="off"
+                          />
+                          {draft.motherTongue && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateDraftField('motherTongue', '');
+                                updateDraftField('motherTongueOther', '');
+                                setMotherTongueSearch('');
+                                setMotherTongueDropdownOpen(false);
+                              }}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 text-[11px] font-bold text-slate-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              {tr('Clear', 'पुसा', 'हटाएं')}
+                            </button>
+                          )}
+                        </div>
+
+                        {motherTongueDropdownOpen && (
+                          <div
+                            role="listbox"
+                            data-testid="draft-mother-tongue-listbox"
+                            className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-300 bg-white shadow-lg divide-y divide-slate-100"
+                          >
+                            {MOTHER_TONGUE_OPTIONS.filter((opt) => {
+                              const q = motherTongueSearch.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                opt.en.toLowerCase().includes(q) ||
+                                opt.mr.toLowerCase().includes(q) ||
+                                opt.hi.toLowerCase().includes(q) ||
+                                opt.value.includes(q)
+                              );
+                            }).map((opt) => {
+                              const selected = draft.motherTongue === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={selected}
+                                  data-testid={`draft-mother-tongue-${opt.value}`}
+                                  onClick={() => {
+                                    updateDraftField('motherTongue', opt.value as MotherTongueCode);
+                                    if (opt.value !== 'other') {
+                                      updateDraftField('motherTongueOther', '');
+                                    }
+                                    setMotherTongueSearch('');
+                                    setMotherTongueDropdownOpen(false);
+                                  }}
+                                  className={`w-full px-3.5 py-2 text-left text-xs font-semibold flex items-center justify-between cursor-pointer ${
+                                    selected
+                                      ? 'bg-[#073997] text-white'
+                                      : 'text-[#0A1B42] hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <span>{opt[currentLang]}</span>
+                                  {opt.en !== opt[currentLang] && (
+                                    <span
+                                      className={`text-[11px] ${selected ? 'text-blue-100' : 'text-slate-400'}`}
+                                    >
+                                      {opt.en}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {draft.motherTongue === 'other' && (
+                          <div className="pt-1">
+                            <input
+                              type="text"
+                              data-testid="draft-mother-tongue-other"
+                              value={draft.motherTongueOther || ''}
+                              maxLength={FIELD_LIMITS.motherTongueOtherMax}
+                              onChange={(e) =>
+                                updateDraftField('motherTongueOther', e.target.value)
+                              }
+                              placeholder={tr(
+                                'Specify your mother tongue',
+                                'तुमची मातृभाषा नमूद करा',
+                                'अपनी मातृभाषा लिखें'
+                              )}
+                              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
                     {/* SECTION D: CARD LANGUAGE & CONSENT */}
                     <fieldset className="pt-2 border-t border-slate-200/90 space-y-2">
                       <legend className="text-sm font-bold text-[#0A1B42]">
-                        {tr('9. Card Language', '९. ओळखपत्राची भाषा', '9. कार्ड की भाषा')}
+                        {tr('10. Card Language', '१०. ओळखपत्राची भाषा', '10. कार्ड की भाषा')}
                       </legend>
                       <div className="grid grid-cols-3 gap-2">
                         {(['mr', 'en', 'hi'] as CardLanguage[]).map((langOpt) => {
@@ -2828,7 +3060,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 <BvaQrScannerPanel
                   currentLang={currentLang}
                   prefersReducedMotion={prefersReducedMotion}
-                  lookupStatus={lookupStatus}
+                  lookupStatus={
+                    lookupStatus === 'revoked' || lookupStatus === 'inactive'
+                      ? 'not-found'
+                      : lookupStatus
+                  }
                   onFocusManualEntry={() => {
                     lookupInputRef.current?.focus();
                     lookupInputRef.current?.scrollIntoView({
@@ -2896,6 +3132,52 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 </button>
               </form>
 
+              {/* Back Navigation Bar for Direct QR Verification & Lookup Inspection */}
+              {lookupStatus !== 'idle' && (
+                <div className="flex items-center justify-between gap-2 pb-1">
+                  <button
+                    type="button"
+                    data-testid="qr-verification-back-btn"
+                    onClick={() => {
+                      const hasCardQuery =
+                        typeof window !== 'undefined' &&
+                        (window.location.search.includes('card=') ||
+                          window.location.hash.includes('card='));
+                      if (
+                        hasCardQuery &&
+                        typeof window !== 'undefined' &&
+                        window.history.length > 1 &&
+                        document.referrer &&
+                        document.referrer.startsWith(window.location.origin)
+                      ) {
+                        window.history.back();
+                        return;
+                      }
+                      setLookupStatus('idle');
+                      setLookupRecord(null);
+                      setLookupInput('');
+                      setShowUnlockPanel(false);
+                      if (typeof window !== 'undefined' && hasCardQuery) {
+                        window.history.replaceState(null, '', '/#bva-membership');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#0A1B42] cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {tr(
+                        'Back to Verification Lookup',
+                        'पडताळणी शोधावर परत जा',
+                        'सत्यापन खोज पर वापस जाएं'
+                      )}
+                    </span>
+                  </button>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {tr('Public QR Verification', 'सार्वजनिक QR पडताळणी', 'सार्वजनिक QR सत्यापन')}
+                  </span>
+                </div>
+              )}
+
               {/* Concise Polite Status Area */}
               <div
                 role="status"
@@ -2923,16 +3205,16 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       <div>
                         <p className="text-sm font-extrabold">
                           {tr(
-                            'Membership Card Found',
-                            'सदस्य ओळखपत्र सापडले',
-                            'सदस्य पहचान पत्र मिल गया'
+                            'Valid Membership Card Verified',
+                            'वैध सदस्य ओळखपत्र सत्यापित',
+                            'मान्य सदस्य पहचान पत्र सत्यापित'
                           )}
                         </p>
                         <p className="text-xs text-emerald-800">
                           {tr(
-                            'The membership record has been located successfully.',
-                            'सदस्यत्व अभिलेख यशस्वीरित्या सापडला आहे.',
-                            'सदस्यता अभिलेख सफलतापूर्वक मिल गया है।'
+                            'Public front-of-card details verified. Private details (DOB, address, mobile, gender, mother tongue) are never exposed on public QR scans.',
+                            'सार्वजनिक तपशील सत्यापित झाले. वैयक्तिक माहिती (जन्मतारीख, पत्ता, मोबाईल, लिंग, मातृभाषा) सार्वजनिक QR स्कॅनवर कधीही दाखवली जात नाही.',
+                            'सार्वजनिक विवरण सत्यापित हो गए। निजी जानकारी (जन्म तिथि, पता, मोबाइल, लिंग, मातृभाषा) सार्वजनिक QR स्कैन पर कभी नहीं दिखाई जाती।'
                           )}
                         </p>
                       </div>
@@ -2941,12 +3223,54 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                       <span>
                         {tr(
-                          'Active Voluntary Membership Record',
-                          'सक्रिय स्वेच्छा सदस्यत्व नोंद',
-                          'सक्रिय स्वैच्छिक सदस्यता अभिलेख'
+                          'Status: Valid & Active',
+                          'स्थिती: वैध व सक्रिय',
+                          'स्थिति: मान्य एवं सक्रिय'
                         )}
                       </span>
                     </span>
+                  </div>
+                )}
+                {lookupStatus === 'revoked' && (
+                  <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3.5 text-rose-900 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-extrabold">
+                        {tr(
+                          'Status: Revoked Membership Card',
+                          'स्थिती: रद्द केलेले सदस्य ओळखपत्र',
+                          'स्थिति: निरस्त सदस्य पहचान पत्र'
+                        )}
+                      </p>
+                      <p className="text-xs text-rose-800 leading-relaxed">
+                        {tr(
+                          'This membership card or QR code has been revoked by BVA administration and is no longer valid for verification or event check-in.',
+                          'हे सदस्य ओळखपत्र किंवा QR कोड बविआ व्यवस्थापनाकडून रद्द करण्यात आला आहे आणि पडताळणीसाठी वैध नाही.',
+                          'यह सदस्य पहचान पत्र या QR कोड बविआ प्रशासन द्वारा निरस्त कर दिया गया है और अब मान्य नहीं है।'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {lookupStatus === 'inactive' && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-amber-900 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-extrabold">
+                        {tr(
+                          'Status: Inactive Membership Record',
+                          'स्थिती: निष्क्रिय सदस्यत्व नोंद',
+                          'स्थिति: निष्क्रिय सदस्यता अभिलेख'
+                        )}
+                      </p>
+                      <p className="text-xs text-amber-800 leading-relaxed">
+                        {tr(
+                          'This membership record is currently inactive or cancelled. Contact BVA Member Support if you believe this is an error.',
+                          'ही सदस्यत्व नोंद सध्या निष्क्रिय किंवा रद्द आहे. काही शंका असल्यास बविआ सदस्य सहाय्याशी संपर्क साधा.',
+                          'यह सदस्यता अभिलेख वर्तमान में निष्क्रिय या रद्द है। यदि यह त्रुटि है तो बविआ सदस्य सहायता से संपर्क करें।'
+                        )}
+                      </p>
+                    </div>
                   </div>
                 )}
                 {lookupStatus === 'not-found' && (
@@ -2955,7 +3279,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
                       <div className="space-y-1">
                         <p className="text-sm font-extrabold">
-                          {tr('Membership Not Found', 'सदस्यत्व नोंद सापडली नाही', 'सदस्यता अभिलेख नहीं मिला')}
+                          {tr(
+                            'Status: Invalid / Membership Not Found',
+                            'स्थिती: अवैध / सदस्यत्व नोंद सापडली नाही',
+                            'स्थिति: अमान्य / सदस्यता अभिलेख नहीं मिला'
+                          )}
                         </p>
                         <p className="text-xs text-rose-800 leading-relaxed">
                           {tr(
@@ -3226,7 +3554,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-[#0A1B42] font-marathi">
-                  {tr('Live BVA Card Preview (27:17)', 'थेट बविआ ओळखपत्र पूर्वावलोकन', 'लाइव बविआ कार्ड पूर्वावलोकन')}
+                  {tr('Live BVA Card Preview (85.60 × 53.98 mm)', 'थेट बविआ ओळखपत्र पूर्वावलोकन', 'लाइव बविआ कार्ड पूर्वावलोकन')}
                 </h3>
                 <button
                   type="button"

@@ -29,7 +29,7 @@ export interface OpsApiResult<T> {
 export async function opsFetch<T>(
   path: string,
   options?: {
-    method?: 'GET' | 'POST' | 'PATCH';
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     token?: string | null;
     body?: Record<string, unknown>;
   }
@@ -76,6 +76,57 @@ export async function opsFetch<T>(
       status: 0,
       code: 'NETWORK_ERROR',
       message: 'Unable to reach the BVA Membership Operations API.'
+    };
+  }
+}
+
+export async function opsDownloadFile(
+  path: string,
+  options: {
+    token: string;
+    body?: Record<string, unknown>;
+    fallbackFilename: string;
+  }
+): Promise<{ ok: boolean; exportId?: string; message?: string }> {
+  try {
+    const res = await fetch(`/api/ops${path}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${options.token}`,
+        'Content-Type': 'application/json'
+      },
+      cache: 'no-store',
+      body: JSON.stringify(options.body || {})
+    });
+
+    if (!res.ok) {
+      const errJson = (await res.json().catch(() => null)) as { message?: string } | null;
+      return {
+        ok: false,
+        message: errJson?.message || `Export failed (HTTP ${res.status}).`
+      };
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match ? match[1] : options.fallbackFilename;
+    const exportId = res.headers.get('x-bva-export-id') || undefined;
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    return { ok: true, exportId };
+  } catch {
+    return {
+      ok: false,
+      message: 'Unable to download export file. Please check your connection and try again.'
     };
   }
 }

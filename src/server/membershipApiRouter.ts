@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import express from 'express';
-import { isPostgresConfigured } from '../db/index.ts';
+import { db, isPostgresConfigured } from '../db/index.ts';
+import { bvaQrVerifications } from '../db/schema.ts';
 import { getOrCreateUser } from '../db/users.ts';
 import { AuthRequest, optionalAuth } from '../middleware/auth.ts';
 import {
@@ -13,7 +15,12 @@ import {
 } from './membershipSecurity.ts';
 import { recordTelemetryError } from './opsRouter.ts';
 import { getLocationReferenceBundle, listVerifiedWards } from './wardSeed.ts';
-import { isAcceptablePublicOrigin } from '../utils/membershipRules.ts';
+import {
+  isAcceptablePublicOrigin,
+  normalizeGenderCode,
+  normalizeMembershipCode,
+  normalizeMotherTongueCode
+} from '../utils/membershipRules.ts';
 import { computeWardSuggestions } from '../utils/wardSuggestionRules.ts';
 
 export function resolvePublicOrigin(req?: express.Request): string | null {
@@ -324,7 +331,19 @@ export function createMembershipApiRouter(options?: {
                 : undefined,
             referralCode:
               typeof body.referralCode === 'string' ? body.referralCode.trim() : undefined,
-            referralConfirmed: body.referralConfirmed !== false
+            referralConfirmed: body.referralConfirmed !== false,
+            gender:
+              typeof body.gender === 'string' && body.gender.trim()
+                ? (normalizeGenderCode(body.gender) ?? (body.gender.trim() as never))
+                : null,
+            genderSelfDescribe:
+              typeof body.genderSelfDescribe === 'string' ? body.genderSelfDescribe : undefined,
+            motherTongue:
+              typeof body.motherTongue === 'string' && body.motherTongue.trim()
+                ? (normalizeMotherTongueCode(body.motherTongue) ?? (body.motherTongue.trim() as never))
+                : null,
+            motherTongueOther:
+              typeof body.motherTongueOther === 'string' ? body.motherTongueOther : undefined
           },
           idempotencyKey,
           publicOrigin,
@@ -481,16 +500,54 @@ export function createMembershipApiRouter(options?: {
     }
 
     const rawCode = typeof req.params.code === 'string' ? req.params.code : '';
+    const requestId = `qr_${crypto.randomUUID().slice(0, 12)}`;
+    const normalizedRef = normalizeMembershipCode(rawCode).slice(0, 48) || rawCode.slice(0, 48);
+
+    const logPublicVerification = (result: 'valid' | 'inactive' | 'revoked' | 'invalid') => {
+      if (!usingPostgres) return;
+      // Non-blocking retained verification log (NO continuous location, NEVER records event attendance)
+      db.insert(bvaQrVerifications)
+        .values({
+          membershipCode: normalizedRef || 'UNKNOWN',
+          verificationResult: result,
+          verificationSource: 'public_qr',
+          staffEmail: null,
+          eventId: null,
+          requestId
+        })
+        .catch(() => {});
+    };
+
     try {
       const lookup = await store.getPublicMembershipByCode(rawCode, publicOrigin);
       if (!lookup.found) {
+        if (lookup.reason === 'revoked') {
+          logPublicVerification('revoked');
+          return res.status(404).json({
+            code: 'CARD_REVOKED',
+            verificationStatus: 'revoked',
+            message: 'This membership card has been revoked and is no longer valid.'
+          });
+        }
+        if (lookup.reason === 'inactive') {
+          logPublicVerification('inactive');
+          return res.status(404).json({
+            code: 'CARD_INACTIVE',
+            verificationStatus: 'inactive',
+            message: 'This membership record is currently inactive.'
+          });
+        }
+        logPublicVerification('invalid');
         return res.status(404).json({
           code: 'NOT_FOUND',
+          verificationStatus: 'invalid',
           message: 'No card found for this number.'
         });
       }
 
+      logPublicVerification('valid');
       return res.status(200).json({
+        verificationStatus: 'valid',
         record: lookup.record
       });
     } catch {

@@ -26,7 +26,8 @@ export const VALID_ROUTES: RouteId[] = [
   'publications',
   'explore',
   'contact',
-  'ops'
+  'ops',
+  'event'
 ];
 
 export const HOME_SECTION_IDS = [
@@ -88,7 +89,10 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
   const withoutQuery = hash.split('?')[0] || '';
   const cleaned = withoutQuery.replace(/^#\/?/, '').trim();
   if (!cleaned) return { route: 'home' };
-  const [rawRoute, rawSub] = cleaned.split('/');
+  const segments = cleaned.split('/');
+  const rawRoute = segments[0] || '';
+  const rawSub = segments[1];
+  const opsRestPath = segments.length > 1 ? segments.slice(1).join('/') : undefined;
   const normalized = rawRoute.toLowerCase();
 
   // Direct homepage section deep-links (e.g. #home-work, #home-leadership, #bva-membership)
@@ -136,19 +140,28 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
   };
 
   if (VALID_ROUTES.includes(normalized as RouteId)) {
-    return { route: normalized as RouteId, subTab: rawSub || undefined };
+    return {
+      route: normalized as RouteId,
+      subTab: normalized === 'ops' || normalized === 'event' ? opsRestPath : rawSub || undefined
+    };
   }
   if (aliasMap[normalized]) {
+    const mapped = aliasMap[normalized];
     return {
-      route: aliasMap[normalized],
-      subTab: normalized === 'surya' ? rawSub || 'surya-water-supply' : rawSub || undefined
+      route: mapped,
+      subTab:
+        mapped === 'ops' || mapped === 'event'
+          ? opsRestPath
+          : normalized === 'surya'
+            ? rawSub || 'surya-water-supply'
+            : rawSub || undefined
     };
   }
   return { route: 'home' };
 }
 
 /**
- * Resolves either direct pathnames (e.g. "/jansampark-karyalay", "/explore-vasai-virar") or hash routes ("#elections").
+ * Resolves either direct pathnames (e.g. "/jansampark-karyalay", "/explore-vasai-virar", "/ops/wards/VVCMC-W01") or hash routes ("#elections").
  */
 export function parseRouteFromLocation(pathname: string, hash: string): ParsedRoute {
   const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
@@ -169,7 +182,14 @@ export function buildHashFromRoute(
   if (route === 'home' && sectionId && isHomeSectionId(sectionId) && sectionId !== 'home-hero') {
     return `/#${sectionId}`;
   }
-  if (route === 'ops') return '/ops';
+  if (route === 'ops') {
+    const cleanSub = (subTab || '').replace(/^\/+|\/+$/g, '');
+    return cleanSub ? `/ops/${cleanSub}` : '/ops';
+  }
+  if (route === 'event') {
+    const cleanSub = (subTab || '').replace(/^\/+|\/+$/g, '');
+    return cleanSub ? `/event/${cleanSub}` : '/event';
+  }
   if (route === 'jansampark-karyalay') return '/jansampark-karyalay';
   if (route === 'explore' && !subTab) return '/explore-vasai-virar';
   if (route === 'home' && !subTab) return '/#home';
