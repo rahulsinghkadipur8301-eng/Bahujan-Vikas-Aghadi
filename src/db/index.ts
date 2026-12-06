@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
@@ -43,6 +44,9 @@ function getDatabaseUrl(): string | null {
     process.env.POSTGRES_PRISMA_URL ||
     process.env.DATABASE_URL_UNPOOLED ||
     process.env.POSTGRES_URL_NON_POOLING ||
+    process.env.NEON_DATABASE_URL ||
+    process.env.STORAGE_DATABASE_URL ||
+    process.env.STORAGE_POSTGRES_URL ||
     ''
   ).trim();
   return url || null;
@@ -210,3 +214,32 @@ export const closePostgresPool = async () => {
     global._postgresPool = undefined;
   }
 };
+
+let compatColumnsEnsured = false;
+let compatColumnsInFlight: Promise<void> | null = null;
+
+/**
+ * Idempotent one-time-per-cold-start schema compatibility guard so separate
+ * Vercel/Neon PostgreSQL databases automatically receive newly added columns
+ * (such as `mobile_encrypted` on `bva_memberships`) without manual SQL steps.
+ */
+export async function ensurePostgresCompatColumns(): Promise<void> {
+  if (compatColumnsEnsured || !isPostgresConfigured()) return;
+  if (compatColumnsInFlight) {
+    await compatColumnsInFlight;
+    return;
+  }
+  compatColumnsInFlight = (async () => {
+    try {
+      await db.execute(
+        sql`ALTER TABLE bva_memberships ADD COLUMN IF NOT EXISTS mobile_encrypted TEXT`
+      );
+      compatColumnsEnsured = true;
+    } catch {
+      // Non-fatal if table does not exist yet or role lacks DDL permission
+    } finally {
+      compatColumnsInFlight = null;
+    }
+  })();
+  await compatColumnsInFlight;
+}
