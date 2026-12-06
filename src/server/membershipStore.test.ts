@@ -358,7 +358,7 @@ test('encryptMemberMobile and decryptMemberMobile round-trip with random IVs and
   assert.equal(decryptMemberMobile(''), null);
 });
 
-test('MembershipStore.lookupMembershipsByMobile retrieves matching active cards without leaking private DOB/address', async () => {
+test('MembershipStore enforces strict one active registration per mobile number and retrieves exact card on lookup', async () => {
   const store = new MembershipStore({ dbPath: ':memory:' });
   const publicOrigin = 'https://bva.example.org';
   const samplePhoto = makeSamplePngDataUrl(false);
@@ -384,8 +384,8 @@ test('MembershipStore.lookupMembershipsByMobile retrieves matching active cards 
     });
     assert.equal(member1.ok, true);
 
-    // Second family member sharing the exact same mobile number
-    const member2 = await store.createMembership({
+    // Second registration using the exact same mobile number (with +91 formatting) MUST be rejected with 409
+    const duplicateAttempt = await store.createMembership({
       input: {
         fullName: 'Ramesh Patil',
         mobileNumber: '+91 98205 54321',
@@ -403,9 +403,39 @@ test('MembershipStore.lookupMembershipsByMobile retrieves matching active cards 
       idempotencyKey: 'idem-mobile-lookup-2',
       publicOrigin
     });
-    assert.equal(member2.ok, true);
+    assert.equal(duplicateAttempt.ok, false);
+    if (!duplicateAttempt.ok) {
+      assert.equal(duplicateAttempt.status, 409);
+      assert.equal(duplicateAttempt.code, 'DUPLICATE_MOBILE_NUMBER');
+      assert.ok(duplicateAttempt.fieldErrors?.mobileNumber);
+    }
 
-    // Unrelated member sharing the same last 4 digits (4321) but different mobile prefix
+    // Replaying the FIRST registration with its original idempotency key still succeeds idempotently
+    const idempotentRetry = await store.createMembership({
+      input: {
+        fullName: 'Asha Patil',
+        mobileNumber: '9820554321',
+        dateOfBirth: '1988-05-12',
+        stationTown: 'VIRAR',
+        locality: 'Virar West',
+        residentialWardNumber: 12,
+        wardJurisdiction: 'VVCMC',
+        address: 'Flat 202, Sai Krupa, Virar West 401303',
+        cardLanguage: 'mr',
+        photoDataUrl: samplePhoto,
+        consentVoluntary: true,
+        consentPublicCard: true
+      },
+      idempotencyKey: 'idem-mobile-lookup-1',
+      publicOrigin
+    });
+    assert.equal(idempotentRetry.ok, true);
+    if (idempotentRetry.ok && member1.ok) {
+      assert.equal(idempotentRetry.created, false);
+      assert.equal(idempotentRetry.record.membershipCode, member1.record.membershipCode);
+    }
+
+    // Unrelated member sharing the same last 4 digits (4321) but different mobile prefix MUST succeed
     const otherSameLast4 = await store.createMembership({
       input: {
         fullName: 'Sneha Joshi',
@@ -426,18 +456,15 @@ test('MembershipStore.lookupMembershipsByMobile retrieves matching active cards 
     });
     assert.equal(otherSameLast4.ok, true);
 
-    // Lookup family mobile -> returns ONLY the 2 Patil records, never Sneha Joshi, and never leaks DOB/address
-    const familyRes = await store.lookupMembershipsByMobile('9820554321', publicOrigin);
-    assert.equal(familyRes.ok, true);
-    if (familyRes.ok) {
-      assert.equal(familyRes.records.length, 2);
-      const names = familyRes.records.map((r) => r.fullName).sort();
-      assert.deepEqual(names, ['Asha Patil', 'Ramesh Patil']);
-      for (const rec of familyRes.records) {
-        assert.equal(rec.accessLevel, 'public');
-        assert.equal('dateOfBirth' in rec, false);
-        assert.equal('address' in rec, false);
-      }
+    // Lookup Asha's mobile -> returns ONLY Asha Patil, never Sneha Joshi, and never leaks DOB/address
+    const ashaRes = await store.lookupMembershipsByMobile('9820554321', publicOrigin);
+    assert.equal(ashaRes.ok, true);
+    if (ashaRes.ok) {
+      assert.equal(ashaRes.records.length, 1);
+      assert.equal(ashaRes.records[0].fullName, 'Asha Patil');
+      assert.equal(ashaRes.records[0].accessLevel, 'public');
+      assert.equal('dateOfBirth' in ashaRes.records[0], false);
+      assert.equal('address' in ashaRes.records[0], false);
     }
 
     // Lookup Sneha's mobile -> returns ONLY Sneha

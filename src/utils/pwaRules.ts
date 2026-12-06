@@ -291,7 +291,8 @@ export function getOfflineSectionCopy(lang: CardLanguage): OfflineSectionCopy {
       pinnedOfflineBanner: 'ऑफलाइन मोड · तुमचे जतन केलेले कार्ड दिसत आहे',
       pinnedEmptyOfflineHint:
         'तुमचे कार्ड या डिव्हाइसवर कायमचे जतन करण्यासाठी एकदा इंटरनेटशी जोडून सदस्य क्रमांक किंवा मोबाईल क्रमांक टाका.',
-      pinnedChangeOfflineHint: 'जतन केलेले कार्ड बदलण्यासाठी इंटरनेटशी जोडा.'
+      pinnedChangeOfflineHint:
+        'ऑफलाइन मोड · जतन केलेले कार्ड बदलण्यासाठी किंवा काढण्यासाठी इंटरनेटशी जोडा व मोबाईल पडताळणी करा.'
     };
   }
   if (lang === 'hi') {
@@ -306,7 +307,8 @@ export function getOfflineSectionCopy(lang: CardLanguage): OfflineSectionCopy {
       pinnedOfflineBanner: 'ऑफ़लाइन मोड · आपका सहेजा गया कार्ड दिख रहा है',
       pinnedEmptyOfflineHint:
         'अपने कार्ड को इस डिवाइस पर स्थायी रूप से सहेजने के लिए एक बार इंटरनेट से जुड़कर सदस्य क्रमांक या मोबाइल नंबर दर्ज करें।',
-      pinnedChangeOfflineHint: 'सहेजा गया कार्ड बदलने के लिए इंटरनेट से जुड़ें।'
+      pinnedChangeOfflineHint:
+        'ऑफ़लाइन मोड · सहेजा गया कार्ड बदलने या हटाने के लिए इंटरनेट से जुड़ें और मोबाइल सत्यापित करें।'
     };
   }
   return {
@@ -320,7 +322,32 @@ export function getOfflineSectionCopy(lang: CardLanguage): OfflineSectionCopy {
     pinnedOfflineBanner: 'Offline Mode · Showing Your Saved Card',
     pinnedEmptyOfflineHint:
       'Connect to the internet once and enter your Membership Number or 10-digit Mobile Number to fix your card here for offline use.',
-    pinnedChangeOfflineHint: 'Connect to internet to change your saved card.'
+    pinnedChangeOfflineHint:
+      'Offline Mode · Connect to internet to verify your mobile number and change or remove your saved card.'
+  };
+}
+
+export type PinnedCardManageAction = 'change' | 'remove';
+
+/**
+ * Pure policy gate for managing the fixed "My Saved Card" slot:
+ * - Offline: BOTH Change and Remove are strictly blocked.
+ * - Online: BOTH Change and Remove require server-side mobile number verification first.
+ */
+export function resolvePinnedCardActionGate(
+  isOnline: boolean,
+  _action: PinnedCardManageAction
+): { allowed: boolean; requiresMobileVerification: boolean; blockedReason?: 'offline' } {
+  if (!isOnline) {
+    return {
+      allowed: false,
+      requiresMobileVerification: true,
+      blockedReason: 'offline'
+    };
+  }
+  return {
+    allowed: true,
+    requiresMobileVerification: true
   };
 }
 

@@ -30,6 +30,7 @@ import {
   hashClientIp,
   hashMobileNumberAsync,
   signPersonalAccessToken,
+  verifyMobileNumberHash,
   verifyMobileNumberHashAsync,
   verifyPersonalAccessToken
 } from './membershipSecurity.ts';
@@ -280,6 +281,16 @@ export class MembershipStore implements MembershipRepository {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
     );
 
+    const findActiveByLast4Stmt = this.db.prepare<
+      [string],
+      { membership_code: string; mobile_number_hash: string }
+    >(
+      `SELECT membership_code, mobile_number_hash
+       FROM bva_memberships_v3
+       WHERE mobile_last4 = ? AND record_status = 'active'
+       LIMIT 100`
+    );
+
     const runTx = this.db.transaction((): CreateMembershipResult => {
       const existing = findByIdemStmt.get(cleanIdempotency);
       if (existing) {
@@ -290,6 +301,24 @@ export class MembershipStore implements MembershipRepository {
           record,
           personalAccessToken: signPersonalAccessToken(record.membershipCode)
         };
+      }
+
+      // Enforce strict 1 mobile number = 1 active registration inside the exclusive transaction
+      const activeMobileCandidates = findActiveByLast4Stmt.all(mobileLast4);
+      for (const candidate of activeMobileCandidates) {
+        if (verifyMobileNumberHash(cleanMobile, candidate.mobile_number_hash)) {
+          return {
+            ok: false,
+            status: 409,
+            code: 'DUPLICATE_MOBILE_NUMBER',
+            message:
+              'This mobile number is already registered with an active BVA membership card. Only one registration is allowed per mobile number. Please view your existing card under My Saved Card or My BVA Membership Card.',
+            fieldErrors: {
+              mobileNumber:
+                'This mobile number is already registered. Only one membership is allowed per mobile number.'
+            }
+          };
+        }
       }
 
       const issuedAt = new Date().toISOString();

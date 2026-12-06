@@ -5,10 +5,12 @@ import {
   Copy,
   IdCard,
   Loader2,
+  Lock,
   Pin,
   QrCode,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Trash2,
   WifiOff
 } from 'lucide-react';
@@ -18,16 +20,20 @@ import {
   PublicMembershipCardRecord,
   SavedMembershipCardRecord,
   buildMembershipCardModel,
-  detectSavedCardLookupInput
+  detectSavedCardLookupInput,
+  isValidIndianMobileFormat
 } from '../../utils/membershipRules';
 import {
   fetchMembershipRecordByCode,
   inlinePhotoForOfflineStorage,
-  lookupMembershipRecordsByMobile
+  lookupMembershipRecordsByMobile,
+  unlockPersonalMembershipCard
 } from '../../utils/membershipClient';
 import {
+  PinnedCardManageAction,
   PinnedMembershipCard,
-  getOfflineSectionCopy
+  getOfflineSectionCopy,
+  resolvePinnedCardActionGate
 } from '../../utils/pwaRules';
 import { MembershipCardPreview } from './MembershipCardPreview';
 
@@ -63,6 +69,10 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
     pinnedCard?.cardLanguage ?? currentLang
   );
   const [copiedLocal, setCopiedLocal] = useState<boolean>(false);
+  const [pendingAction, setPendingAction] = useState<PinnedCardManageAction | null>(null);
+  const [verifyMobileInput, setVerifyMobileInput] = useState<string>('');
+  const [verifyBusy, setVerifyBusy] = useState<boolean>(false);
+  const [verifyError, setVerifyError] = useState<string>('');
   const abortRef = useRef<AbortController | null>(null);
 
   const tr = (en: string, mr: string, hi: string) =>
@@ -77,14 +87,21 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
     }
   }, [pinnedCard?.membershipCode, pinnedCard?.cardLanguage]);
 
-  // If offline while editing an already-saved card, immediately return to showing the saved card
+  // In Offline Mode, immediately cancel any active Change/Remove verification or editing state
   useEffect(() => {
-    if (!isOnline && pinnedCard && editing) {
-      setEditing(false);
-      setMatches([]);
-      setErrorMsg('');
+    if (!isOnline) {
+      if (pendingAction) {
+        setPendingAction(null);
+        setVerifyMobileInput('');
+        setVerifyError('');
+      }
+      if (pinnedCard && editing) {
+        setEditing(false);
+        setMatches([]);
+        setErrorMsg('');
+      }
     }
-  }, [isOnline, pinnedCard, editing]);
+  }, [isOnline, pinnedCard, editing, pendingAction]);
 
   useEffect(() => {
     return () => {
@@ -208,6 +225,104 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
     onCopyCode(pinnedCard.membershipCode);
     setCopiedLocal(true);
     window.setTimeout(() => setCopiedLocal(false), 1800);
+  };
+
+  const handleRequestManageAction = (action: PinnedCardManageAction) => {
+    const gate = resolvePinnedCardActionGate(isOnline, action);
+    if (!gate.allowed || !pinnedCard) return;
+    setPendingAction(action);
+    setVerifyMobileInput('');
+    setVerifyError('');
+  };
+
+  const handleCancelVerification = () => {
+    setPendingAction(null);
+    setVerifyMobileInput('');
+    setVerifyError('');
+  };
+
+  const handleVerifyAndProceed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinnedCard || !pendingAction) return;
+
+    const gate = resolvePinnedCardActionGate(isOnline, pendingAction);
+    if (!gate.allowed) {
+      setVerifyError(offlineCopy.pinnedChangeOfflineHint);
+      return;
+    }
+
+    if (!isValidIndianMobileFormat(verifyMobileInput)) {
+      setVerifyError(
+        tr(
+          'Enter the valid 10-digit Indian mobile number registered with this card.',
+          'या कार्डसाठी नोंदणीकृत वैध १०-अंकी भारतीय मोबाईल क्रमांक प्रविष्ट करा.',
+          'इस कार्ड के साथ पंजीकृत मान्य 10-अंकीय भारतीय मोबाइल नंबर दर्ज करें।'
+        )
+      );
+      return;
+    }
+
+    setVerifyBusy(true);
+    setVerifyError('');
+    try {
+      const res = await unlockPersonalMembershipCard({
+        code: pinnedCard.membershipCode,
+        mobileNumber: verifyMobileInput
+      });
+
+      if (!res.ok) {
+        if (res.status === 403 || res.code === 'VERIFICATION_FAILED') {
+          setVerifyError(
+            tr(
+              'Mobile number did not match this membership card. Please enter the exact registered 10-digit mobile number.',
+              'प्रविष्ट केलेला मोबाईल क्रमांक या ओळखपत्राशी जुळत नाही. कृपया नोंदणीकृत १०-अंकी मोबाईल क्रमांक टाका.',
+              'दर्ज किया गया मोबाइल नंबर इस सदस्य कार्ड से मेल नहीं खाता। कृपया पंजीकृत 10-अंकीय मोबाइल नंबर दर्ज करें।'
+            )
+          );
+        } else if (res.status === 429) {
+          setVerifyError(
+            tr(
+              'Too many verification attempts. Please wait a minute and try again.',
+              'खूप वेळा पडताळणी प्रयत्न झाले आहेत. कृपया एक मिनिट थांबून पुन्हा प्रयत्न करा.',
+              'बहुत अधिक सत्यापन प्रयास हुए हैं। कृपया एक मिनट प्रतीक्षा करें और पुनः प्रयास करें।'
+            )
+          );
+        } else if (!navigator.onLine) {
+          setVerifyError(offlineCopy.pinnedChangeOfflineHint);
+        } else {
+          setVerifyError(
+            res.message ||
+              tr(
+                'Unable to verify your mobile number right now. Please try again.',
+                'सध्या मोबाईल पडताळणी करता आली नाही. कृपया पुन्हा प्रयत्न करा.',
+                'अभी मोबाइल सत्यापित नहीं हो सका। कृपया पुनः प्रयास करें।'
+              )
+          );
+        }
+        return;
+      }
+
+      // Server confirmed registered mobile number matches this card
+      const confirmedAction = pendingAction;
+      setPendingAction(null);
+      setVerifyMobileInput('');
+      setVerifyError('');
+
+      if (confirmedAction === 'remove') {
+        onClearPinnedCard();
+        setEditing(false);
+        setNumberInput('');
+        setMatches([]);
+        setErrorMsg('');
+      } else {
+        setEditing(true);
+        setNumberInput('');
+        setErrorMsg('');
+        setMatches([]);
+      }
+    } finally {
+      setVerifyBusy(false);
+    }
   };
 
   const showPinnedCardView = Boolean(pinnedCard && pinnedCardModel && !editing);
@@ -374,48 +489,165 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
               </button>
             </div>
 
-            {/* Secondary Card Management Controls */}
-            <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100 text-xs">
-              <button
-                type="button"
-                data-testid="fixed-card-change-btn"
-                disabled={!isOnline}
-                onClick={() => {
-                  setEditing(true);
-                  setNumberInput(pinnedCard.membershipCode);
-                  setErrorMsg('');
-                  setMatches([]);
-                }}
-                className="inline-flex items-center gap-1.5 min-h-[40px] font-bold text-[#073997] hover:text-[#0A1B42] disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{tr('Change Card', 'कार्ड बदला', 'कार्ड बदलें')}</span>
-              </button>
-
-              <span className="text-slate-300" aria-hidden="true">
-                ·
-              </span>
-
-              <button
-                type="button"
-                data-testid="fixed-card-remove-btn"
-                onClick={() => {
-                  onClearPinnedCard();
-                  setEditing(false);
-                  setNumberInput('');
-                  setMatches([]);
-                  setErrorMsg('');
-                }}
-                className="inline-flex items-center gap-1.5 min-h-[40px] font-bold text-slate-500 hover:text-rose-700 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{tr('Remove from Device', 'डिव्हाइसवरून काढा', 'डिवाइस से हटाएं')}</span>
-              </button>
-
-              {!isOnline && (
-                <p className="w-full text-[11px] font-semibold text-amber-800 font-marathi">
-                  {offlineCopy.pinnedChangeOfflineHint}
+            {/* Secondary Card Management Controls (Strictly disabled & hidden in Offline Mode; Mobile-Verified when Online) */}
+            <div className="pt-2 border-t border-slate-100 space-y-3">
+              {!isOnline ? (
+                <p
+                  data-testid="fixed-card-offline-manage-lock"
+                  className="inline-flex items-start gap-2 text-xs font-semibold text-amber-800 font-marathi leading-snug"
+                >
+                  <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{offlineCopy.pinnedChangeOfflineHint}</span>
                 </p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <button
+                      type="button"
+                      data-testid="fixed-card-change-btn"
+                      onClick={() => handleRequestManageAction('change')}
+                      className={`inline-flex items-center gap-1.5 min-h-[40px] font-bold transition-colors cursor-pointer ${
+                        pendingAction === 'change'
+                          ? 'text-[#0A1B42] underline underline-offset-4'
+                          : 'text-[#073997] hover:text-[#0A1B42]'
+                      }`}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{tr('Change Card', 'कार्ड बदला', 'कार्ड बदलें')}</span>
+                    </button>
+
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+
+                    <button
+                      type="button"
+                      data-testid="fixed-card-remove-btn"
+                      onClick={() => handleRequestManageAction('remove')}
+                      className={`inline-flex items-center gap-1.5 min-h-[40px] font-bold transition-colors cursor-pointer ${
+                        pendingAction === 'remove'
+                          ? 'text-rose-700 underline underline-offset-4'
+                          : 'text-slate-600 hover:text-rose-700'
+                      }`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{tr('Remove from Device', 'डिव्हाइसवरून काढा', 'डिवाइस से हटाएं')}</span>
+                    </button>
+                  </div>
+
+                  {/* Inline Registered Mobile Number Verification Gate */}
+                  {pendingAction && (
+                    <form
+                      onSubmit={(e) => void handleVerifyAndProceed(e)}
+                      data-testid="fixed-card-verify-panel"
+                      className="rounded-xl border border-[#073997]/25 bg-[#F7F9FC] p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-start gap-2">
+                        <Smartphone
+                          className="w-4 h-4 text-[#073997] shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-extrabold text-[#0A1B42] font-marathi">
+                            {pendingAction === 'remove'
+                              ? tr(
+                                  'Verify Registered Mobile Number to Remove Card',
+                                  'कार्ड काढण्यासाठी नोंदणीकृत मोबाईल क्रमांक पडताळा',
+                                  'कार्ड हटाने के लिए पंजीकृत मोबाइल नंबर सत्यापित करें'
+                                )
+                              : tr(
+                                  'Verify Registered Mobile Number to Change Card',
+                                  'कार्ड बदलण्यासाठी नोंदणीकृत मोबाईल क्रमांक पडताळा',
+                                  'कार्ड बदलने के लिए पंजीकृत मोबाइल नंबर सत्यापित करें'
+                                )}
+                          </p>
+                          <p className="text-[11px] text-slate-600 font-marathi leading-snug">
+                            {tr(
+                              `Enter the 10-digit mobile number registered for ${pinnedCard.membershipCode}.`,
+                              `${pinnedCard.membershipCode} साठी नोंदणीकृत १०-अंकी मोबाईल क्रमांक प्रविष्ट करा.`,
+                              `${pinnedCard.membershipCode} के लिए पंजीकृत 10-अंकीय मोबाइल नंबर दर्ज करें।`
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <label htmlFor="bva-fixed-card-verify-mobile" className="sr-only">
+                          {tr(
+                            'Registered 10-digit mobile number',
+                            'नोंदणीकृत १०-अंकी मोबाईल क्रमांक',
+                            'पंजीकृत 10-अंकीय मोबाइल नंबर'
+                          )}
+                        </label>
+                        <input
+                          id="bva-fixed-card-verify-mobile"
+                          data-testid="fixed-card-verify-mobile-input"
+                          type="tel"
+                          inputMode="numeric"
+                          autoComplete="tel"
+                          value={verifyMobileInput}
+                          onChange={(e) => {
+                            setVerifyMobileInput(e.target.value);
+                            if (verifyError) setVerifyError('');
+                          }}
+                          placeholder={tr(
+                            '10-digit registered mobile number',
+                            '१०-अंकी नोंदणीकृत मोबाईल क्रमांक',
+                            '10-अंकीय पंजीकृत मोबाइल नंबर'
+                          )}
+                          className="flex-1 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white font-mono text-sm text-[#0A1B42] placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#073997]/30 focus:border-[#073997]"
+                        />
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="submit"
+                            data-testid="fixed-card-verify-submit-btn"
+                            disabled={verifyBusy}
+                            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                              pendingAction === 'remove'
+                                ? 'bg-rose-700 hover:bg-rose-800'
+                                : 'bg-[#073997] hover:bg-[#0A1B42]'
+                            }`}
+                          >
+                            {verifyBusy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                            ) : (
+                              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>
+                              {verifyBusy
+                                ? tr('Verifying…', 'पडताळणी सुरू…', 'सत्यापन…')
+                                : pendingAction === 'remove'
+                                ? tr('Verify & Remove', 'पडताळा आणि काढा', 'सत्यापित कर हटाएं')
+                                : tr('Verify & Change', 'पडताळा आणि बदला', 'सत्यापित कर बदलें')}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            data-testid="fixed-card-verify-cancel-btn"
+                            disabled={verifyBusy}
+                            onClick={handleCancelVerification}
+                            className="px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#0A1B42] cursor-pointer whitespace-nowrap"
+                          >
+                            {tr('Cancel', 'रद्द करा', 'रद्द करें')}
+                          </button>
+                        </div>
+                      </div>
+
+                      {verifyError && (
+                        <p
+                          role="alert"
+                          data-testid="fixed-card-verify-error"
+                          className="text-xs font-semibold text-rose-700 flex items-start gap-1.5"
+                        >
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{verifyError}</span>
+                        </p>
+                      )}
+                    </form>
+                  )}
+                </>
               )}
             </div>
           </div>

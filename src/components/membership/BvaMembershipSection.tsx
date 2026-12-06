@@ -288,10 +288,15 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   );
 
   const handleClearPinnedCard = useCallback(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !isOnline) return;
+    const codeToRemove = pinnedCard?.membershipCode;
     clearPinnedMembershipCard(window.localStorage);
     setPinnedCard(null);
-  }, []);
+    if (codeToRemove) {
+      const nextCache = removeCardFromOfflineCache(window.localStorage, codeToRemove);
+      setOfflineCachedCards(nextCache);
+    }
+  }, [isOnline, pinnedCard?.membershipCode]);
 
   const tr = useCallback(
     (en: string, mr: string, hi: string) =>
@@ -914,6 +919,25 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
     if (!result.ok) {
       setRecordState('error');
+      if (result.code === 'DUPLICATE_MOBILE_NUMBER') {
+        const duplicateFieldMsg = tr(
+          'This mobile number is already registered. Only one membership is allowed per mobile number.',
+          'हा मोबाईल क्रमांक आधीच नोंदणीकृत आहे. एका मोबाईल क्रमांकावर फक्त एकच सदस्यत्व नोंदणी अनुज्ञेय आहे.',
+          'यह मोबाइल नंबर पहले से पंजीकृत है। एक मोबाइल नंबर पर केवल एक ही सदस्यता पंजीकरण मान्य है।'
+        );
+        setFieldErrors({
+          ...(result.fieldErrors as MembershipValidationErrors | undefined),
+          mobileNumber: duplicateFieldMsg
+        });
+        setSubmitErrorMsg(
+          tr(
+            'This mobile number already has an active BVA membership card. Only one registration is allowed per mobile number — enter your mobile number under "My Saved Card" above to view your existing card.',
+            'या मोबाईल क्रमांकावर आधीच सक्रिय बविआ सदस्य ओळखपत्र नोंदणीकृत आहे. एका मोबाईल क्रमांकावर फक्त एकच नोंदणी करता येते — तुमचे ओळखपत्र पाहण्यासाठी वरील "माझे जतन ओळखपत्र" मध्ये मोबाईल क्रमांक टाका.',
+            'इस मोबाइल नंबर पर पहले से सक्रिय बविआ सदस्य कार्ड पंजीकृत है। एक मोबाइल नंबर पर केवल एक ही पंजीकरण मान्य है — अपना मौजूदा कार्ड देखने के लिए ऊपर "मेरा सहेजा गया कार्ड" में मोबाइल नंबर दर्ज करें।'
+          )
+        );
+        return;
+      }
       if (result.fieldErrors) {
         setFieldErrors(result.fieldErrors as MembershipValidationErrors);
       }
@@ -3394,21 +3418,23 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                             {card.membershipCode}
                           </span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (typeof window === 'undefined') return;
-                            const next = removeCardFromOfflineCache(
-                              window.localStorage,
-                              card.membershipCode
-                            );
-                            setOfflineCachedCards(next);
-                          }}
-                          aria-label={`Remove ${card.membershipCode} from offline storage`}
-                          className="px-2 min-h-[40px] border-l border-[#E2E8F0] text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                        {isOnline && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (typeof window === 'undefined' || !isOnline) return;
+                              const next = removeCardFromOfflineCache(
+                                window.localStorage,
+                                card.membershipCode
+                              );
+                              setOfflineCachedCards(next);
+                            }}
+                            aria-label={`Remove ${card.membershipCode} from offline storage`}
+                            className="px-2 min-h-[40px] border-l border-[#E2E8F0] text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>

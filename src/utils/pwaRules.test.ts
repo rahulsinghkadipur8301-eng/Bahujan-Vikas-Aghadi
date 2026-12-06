@@ -10,6 +10,7 @@ import {
   removeCardFromOfflineCache,
   resolveInstallMode,
   resolveOfflineSavedCard,
+  resolvePinnedCardActionGate,
   sanitizeCardForOfflineCache,
   saveCardToOfflineCache,
   savePinnedMembershipCard,
@@ -230,5 +231,27 @@ test('getOfflineSectionCopy provides clear Connect to internet messaging for mem
   const hi = getOfflineSectionCopy('hi');
   assert.ok(hi.membershipTitle.includes('इंटरनेट'));
   assert.ok(hi.scanningTitle.includes('इंटरनेट'));
+});
+
+test('resolvePinnedCardActionGate strictly blocks Change and Remove offline and requires mobile verification online', () => {
+  const offlineChange = resolvePinnedCardActionGate(false, 'change');
+  assert.equal(offlineChange.allowed, false);
+  assert.equal(offlineChange.blockedReason, 'offline');
+  assert.equal(offlineChange.requiresMobileVerification, true);
+
+  const offlineRemove = resolvePinnedCardActionGate(false, 'remove');
+  assert.equal(offlineRemove.allowed, false);
+  assert.equal(offlineRemove.blockedReason, 'offline');
+  assert.equal(offlineRemove.requiresMobileVerification, true);
+
+  const onlineChange = resolvePinnedCardActionGate(true, 'change');
+  assert.equal(onlineChange.allowed, true);
+  assert.equal(onlineChange.requiresMobileVerification, true);
+  assert.equal(onlineChange.blockedReason, undefined);
+
+  const onlineRemove = resolvePinnedCardActionGate(true, 'remove');
+  assert.equal(onlineRemove.allowed, true);
+  assert.equal(onlineRemove.requiresMobileVerification, true);
+  assert.equal(onlineRemove.blockedReason, undefined);
 });
 

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, closePostgresPool, isPostgresConfigured } from '../db/index.ts';
 import {
   ensurePostgresSchemaReady,
@@ -7,7 +7,6 @@ import {
 } from '../db/ensureSchema.ts';
 import {
   bvaCardIssuances,
-  bvaDuplicateCases,
   bvaMemberPhotos,
   bvaMemberships,
   bvaNamedReferralOwners,
@@ -51,14 +50,32 @@ import {
   hashClientIp,
   hashMobileNumberAsync,
   recordCollisionRetry,
-  recordDuplicateCheckBackpressure,
   recordIdempotentReplay,
   signPersonalAccessToken,
   verifyMobileNumberHashAsync,
   verifyPersonalAccessToken
 } from './membershipSecurity.ts';
-import { encryptMemberMobile, generateEntityId } from './opsCrypto.ts';
+import { encryptMemberMobile } from './opsCrypto.ts';
 import { ensureVerifiedWardsSeeded } from './wardSeed.ts';
+
+class DuplicateMobileNumberError extends Error {
+  constructor() {
+    super('DUPLICATE_MOBILE_NUMBER');
+    this.name = 'DuplicateMobileNumberError';
+  }
+}
+
+const DUPLICATE_MOBILE_RESPONSE: CreateMembershipResult = {
+  ok: false,
+  status: 409,
+  code: 'DUPLICATE_MOBILE_NUMBER',
+  message:
+    'This mobile number is already registered with an active BVA membership card. Only one registration is allowed per mobile number. Please view your existing card under My Saved Card or My BVA Membership Card.',
+  fieldErrors: {
+    mobileNumber:
+      'This mobile number is already registered. Only one membership is allowed per mobile number.'
+  }
+};
 
 function normalizeCardLanguage(raw: string): CardLanguage {
   return raw === 'en' || raw === 'hi' ? raw : 'mr';
@@ -294,8 +311,6 @@ function getPgErrorCode(err: unknown): { code?: string; constraint?: string } {
 
 export class PostgresMembershipStore implements MembershipRepository {
   private readonly codeGenerator: () => string;
-  private activeDuplicateChecks = 0;
-  private readonly maxConcurrentDuplicateChecks = 4;
 
   constructor(options?: { codeGenerator?: () => string }) {
     this.codeGenerator = options?.codeGenerator || generateCryptographicMembershipCode;
@@ -408,6 +423,27 @@ export class PostgresMembershipStore implements MembershipRepository {
           record,
           personalAccessToken: signPersonalAccessToken(record.membershipCode)
         };
+      }
+
+      // Fast-path duplicate mobile check before starting write transaction (strict 1 number = 1 active card)
+      const mobileCandidates = await db
+        .select({
+          membershipCode: bvaMemberships.membershipCode,
+          mobileNumberHash: bvaMemberships.mobileNumberHash
+        })
+        .from(bvaMemberships)
+        .where(
+          and(
+            eq(bvaMemberships.mobileLast4, mobileLast4),
+            eq(bvaMemberships.recordStatus, 'active')
+          )
+        )
+        .limit(100);
+
+      for (const candidate of mobileCandidates) {
+        if (await verifyMobileNumberHashAsync(cleanMobile, candidate.mobileNumberHash)) {
+          return DUPLICATE_MOBILE_RESPONSE;
+        }
       }
 
       // Resolve COMPULSORY verified residential ward (strictly independent of any referral code)
@@ -574,6 +610,32 @@ export class PostgresMembershipStore implements MembershipRepository {
 
         try {
           const inserted = await db.transaction(async (tx) => {
+            // 0. Serialize concurrent registrations for the same normalized 10-digit mobile number
+            await tx.execute(
+              sql`SELECT pg_advisory_xact_lock(hashtext(${'bva_mobile:' + cleanMobile}))`
+            );
+
+            // Re-check active records for this mobile number inside the locked transaction
+            const txMobileCandidates = await tx
+              .select({
+                membershipCode: bvaMemberships.membershipCode,
+                mobileNumberHash: bvaMemberships.mobileNumberHash
+              })
+              .from(bvaMemberships)
+              .where(
+                and(
+                  eq(bvaMemberships.mobileLast4, mobileLast4),
+                  eq(bvaMemberships.recordStatus, 'active')
+                )
+              )
+              .limit(100);
+
+            for (const candidate of txMobileCandidates) {
+              if (await verifyMobileNumberHashAsync(cleanMobile, candidate.mobileNumberHash)) {
+                throw new DuplicateMobileNumberError();
+              }
+            }
+
             // 1. Reserve code in global shared bva_referral_codes registry first (cross-category uniqueness!)
             await tx.insert(bvaReferralCodes).values({
               code: candidateCode,
@@ -693,11 +755,6 @@ export class PostgresMembershipStore implements MembershipRepository {
           });
 
           if (inserted) {
-            // Non-blocking duplicate mobile detection (flags for human operator review; NEVER auto-merges or blocks families)
-            this.detectAndFlagRepeatedMobile(inserted.membershipCode, cleanMobile, mobileLast4).catch(
-              () => {}
-            );
-
             const record = toPersonalRecord(inserted, params.publicOrigin);
             return {
               ok: true,
@@ -707,6 +764,9 @@ export class PostgresMembershipStore implements MembershipRepository {
             };
           }
         } catch (err) {
+          if (err instanceof DuplicateMobileNumberError) {
+            return DUPLICATE_MOBILE_RESPONSE;
+          }
           const pgErr = getPgErrorCode(err);
           if (pgErr.code === '23505') {
             if (pgErr.constraint && pgErr.constraint.includes('idempotency')) {
@@ -762,51 +822,6 @@ export class PostgresMembershipStore implements MembershipRepository {
       throw new Error('Membership registration service is temporarily unavailable.', {
         cause: error
       });
-    }
-  }
-
-  private async detectAndFlagRepeatedMobile(
-    newMembershipCode: string,
-    cleanMobile: string,
-    mobileLast4: string
-  ): Promise<void> {
-    if (this.activeDuplicateChecks >= this.maxConcurrentDuplicateChecks) {
-      recordDuplicateCheckBackpressure();
-      return;
-    }
-    this.activeDuplicateChecks += 1;
-    try {
-      const candidates = await db
-        .select({
-          membershipCode: bvaMemberships.membershipCode,
-          mobileNumberHash: bvaMemberships.mobileNumberHash
-        })
-        .from(bvaMemberships)
-        .where(
-          and(
-            eq(bvaMemberships.mobileLast4, mobileLast4),
-            eq(bvaMemberships.recordStatus, 'active'),
-            ne(bvaMemberships.membershipCode, newMembershipCode)
-          )
-        )
-        .orderBy(desc(bvaMemberships.issuedAt))
-        .limit(12);
-
-      for (const candidate of candidates) {
-        if (await verifyMobileNumberHashAsync(cleanMobile, candidate.mobileNumberHash)) {
-          await db.insert(bvaDuplicateCases).values({
-            caseNumber: generateEntityId('DUP'),
-            flagType: 'REPEATED_MOBILE',
-            primaryMembershipCode: newMembershipCode,
-            relatedMembershipCode: candidate.membershipCode,
-            summary: `Matching registered mobile ending in ••••${mobileLast4} detected across two issued records. Requires operator review (may be family members sharing a phone).`,
-            status: 'pending'
-          });
-          break;
-        }
-      }
-    } finally {
-      this.activeDuplicateChecks = Math.max(0, this.activeDuplicateChecks - 1);
     }
   }
 
