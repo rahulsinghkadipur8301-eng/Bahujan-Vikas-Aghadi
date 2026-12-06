@@ -66,13 +66,13 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
         reducedMotion={prefersReducedMotion}
       />
 
-      {/* MOBILE & TABLET LAYOUT (< lg) — Optimised Above-the-Fold Portrait + Paired Cards + Accessible CTAs */}
-      <div className="lg:hidden w-full max-w-lg mx-auto px-3.5 sm:px-5 relative z-10 flex flex-col items-center">
+      {/* MOBILE & TABLET LAYOUT (< lg) — Airy Above-the-Fold Portrait, Frosted Caption, Primary CTAs & Spacious Leader Cards */}
+      <div className="lg:hidden w-full max-w-xl mx-auto px-4 sm:px-6 relative z-10 flex flex-col items-center">
         <motion.p
           initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={phaseTransition(T.eyebrow)}
-          className="text-[9.5px] min-[375px]:text-[10px] font-bold tracking-[0.15em] min-[375px]:tracking-[0.18em] uppercase text-[#0A1B42]/92 text-center mb-1 font-display"
+          className="text-[11px] sm:text-xs font-bold tracking-[0.12em] sm:tracking-[0.18em] uppercase text-[#0A1B42]/92 text-center mb-2 font-display px-3 py-1 rounded-full bg-[#FAF9F5]/85 backdrop-blur-xs border border-[#0A1B42]/8"
         >
           {regionEyebrow}
         </motion.p>
@@ -82,55 +82,81 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={phaseTransition(T.portrait)}
-          className="w-full relative flex items-end justify-center"
+          className="w-full relative flex items-end justify-center mt-0.5"
         >
           <img
             src="/bva_leaders_clean.png"
             alt="Kshitij Thakur (Dada) and Hitendra Thakur (Appa) — Bahujan Vikas Aaghadi"
-            className="w-full h-auto max-h-[205px] min-[375px]:max-h-[232px] sm:max-h-[310px] object-contain object-bottom relative z-10 drop-shadow-[0_10px_20px_rgba(10,27,66,0.09)]"
+            className="w-full h-auto max-h-[225px] min-[375px]:max-h-[255px] sm:max-h-[325px] object-contain object-bottom relative z-10 drop-shadow-[0_12px_24px_rgba(10,27,66,0.10)]"
             loading="eager"
           />
         </motion.div>
 
-        {/* Bottom Photograph Caption */}
+        {/* Crisp Frosted Photograph Caption — Guaranteed Legibility Over 3D Background */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={phaseTransition(T.caption)}
-          className="w-full border-t border-[#0A1B42]/14 pt-1.5 mt-1 text-center"
+          className="w-full rounded-xl bg-[#FAF9F5]/92 backdrop-blur-sm border border-[#0A1B42]/12 px-4 py-2.5 mt-1.5 text-center shadow-[0_2px_10px_rgba(10,27,66,0.04)]"
         >
-          <p className="text-[11px] sm:text-xs font-semibold text-[#0A1B42]/88 tracking-[0.015em] font-marathi leading-snug">
+          <p className="text-[13px] sm:text-[14px] font-bold text-[#0A1B42] tracking-[0.01em] font-marathi leading-snug">
             {caption}
           </p>
         </motion.div>
 
-        {/* Preserved Left-to-Right Spatial Pairing: Kshitij (Left) & Hitendra (Right) */}
-        <div className="w-full grid grid-cols-2 gap-2 sm:gap-3 mt-2.5 items-stretch">
+        {/* Primary Mobile CTAs — Immediately Visible Above the Fold on 320px–480px */}
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={phaseTransition(T.cta)}
+          className="w-full grid grid-cols-1 min-[390px]:grid-cols-2 gap-2.5 sm:gap-3 mt-3.5"
+        >
+          <button
+            type="button"
+            onClick={() => onNavigate('about', 'timeline', 'home-hero')}
+            className="group w-full py-3 px-4 min-h-[48px] bg-[#FFF033] hover:bg-[#F5E414] text-[#0A1B42] border border-[#0A1B42]/20 hover:border-[#0A1B42]/45 text-[13px] sm:text-[13.5px] font-extrabold tracking-[0.02em] rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all duration-200 shadow-[0_3px_12px_rgba(10,27,66,0.09)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-snug"
+          >
+            <span>{ctaJourney}</span>
+            <ArrowRight className="w-4 h-4 text-[#0A1B42] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('explore', undefined, 'home-hero')}
+            className="group w-full py-3 px-4 min-h-[48px] bg-white/95 hover:bg-[#FCFBF7] text-[#073997] border border-[#B8C5DB] hover:border-[#073997]/70 text-[13px] sm:text-[13.5px] font-extrabold tracking-[0.02em] rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_10px_rgba(10,27,66,0.05)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-snug"
+          >
+            <MapPin className="w-4 h-4 text-[#073997] shrink-0" />
+            <span>{ctaDiscover}</span>
+          </button>
+        </motion.div>
+
+        {/* Airy, Full-Legibility Leadership Cards: Stacked on Mobile (< 640px), Paired 2-Col on Tablet (sm) */}
+        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mt-4 items-stretch">
           <motion.button
             type="button"
             initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={phaseTransition(T.familiarName)}
             onClick={() => onNavigate('leadership', 'kshitij-thakur', 'home-hero')}
-            className="p-2.5 min-[375px]:p-3 sm:p-3.5 rounded-xl bg-white border border-[#0A1B42]/14 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between shadow-[0_2px_10px_rgba(10,27,66,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] min-w-0"
+            className="p-4 sm:p-5 rounded-2xl bg-white/95 border border-[#0A1B42]/14 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between gap-2.5 shadow-[0_4px_14px_rgba(10,27,66,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] min-w-0"
           >
-            <div className="min-w-0">
-              <p className="text-[8px] min-[375px]:text-[9px] sm:text-[10px] font-bold text-[#073997] uppercase tracking-[0.06em] min-[375px]:tracking-[0.1em] sm:tracking-[0.14em] font-display leading-tight">
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-[11px] font-bold text-[#073997] uppercase tracking-[0.08em] font-display leading-snug">
                 {getLocalizedHeroText(kshitij.eyebrow, currentLang)}
               </p>
-              <div className="w-7 sm:w-10 h-[2px] bg-gradient-to-r from-[#D4A000] to-[#073997] rounded-full mt-1 mb-1.5" />
-              <h2 className="text-[13.5px] min-[375px]:text-[15.5px] sm:text-[18px] font-black text-[#0A1B42] leading-[1.08] font-display tracking-tight break-words">
+              <div className="w-10 h-[2.5px] bg-gradient-to-r from-[#D4A000] to-[#073997] rounded-full" />
+              <h2 className="text-[19px] sm:text-[20px] font-black text-[#0A1B42] leading-[1.15] font-display tracking-tight pt-0.5">
                 {kshitij.displayFirst}{' '}
-                <span className="text-[#073997] block sm:inline">{kshitij.displayLast}</span>
+                <span className="text-[#073997]">{kshitij.displayLast}</span>
               </h2>
-              <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-xs font-bold text-[#0A1B42] font-marathi mt-1 leading-tight">
+              <p className="text-[13.5px] font-bold text-[#0A1B42] font-marathi leading-snug">
                 {getLocalizedHeroText(kshitij.familiarName, currentLang)}
               </p>
-              <p className="text-[10px] min-[375px]:text-[10.5px] sm:text-[11.5px] font-semibold text-[#1E3A6D] mt-0.5 leading-snug">
+              <p className="text-[12.5px] font-semibold text-[#1E3A6D] leading-snug">
                 {getLocalizedHeroText(kshitij.credential, currentLang)}
               </p>
             </div>
-            <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-[12px] text-[#334155] leading-[1.42] mt-1.5">
+            <p className="text-[13.5px] text-[#334155] leading-[1.6] font-marathi">
               {getLocalizedHeroText(kshitij.description, currentLang)}
             </p>
           </motion.button>
@@ -141,55 +167,29 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             animate={{ opacity: 1, y: 0 }}
             transition={phaseTransition(T.credential)}
             onClick={() => onNavigate('leadership', 'hitendra-thakur', 'home-hero')}
-            className="p-2.5 min-[375px]:p-3 sm:p-3.5 rounded-xl bg-white border border-[#0A1B42]/14 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between shadow-[0_2px_10px_rgba(10,27,66,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] min-w-0"
+            className="p-4 sm:p-5 rounded-2xl bg-white/95 border border-[#0A1B42]/14 hover:border-[#073997]/45 text-left cursor-pointer active:scale-[0.99] transition-all flex flex-col justify-between gap-2.5 shadow-[0_4px_14px_rgba(10,27,66,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] min-w-0"
           >
-            <div className="min-w-0">
-              <p className="text-[8px] min-[375px]:text-[9px] sm:text-[10px] font-bold text-[#9B7400] uppercase tracking-[0.06em] min-[375px]:tracking-[0.1em] sm:tracking-[0.14em] font-display leading-tight">
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-[11px] font-bold text-[#9B7400] uppercase tracking-[0.08em] font-display leading-snug">
                 {getLocalizedHeroText(hitendra.eyebrow, currentLang)}
               </p>
-              <div className="w-7 sm:w-10 h-[2px] bg-gradient-to-r from-[#073997] via-[#B68B12] to-[#D4A000] rounded-full mt-1 mb-1.5" />
-              <h2 className="text-[13.5px] min-[375px]:text-[15.5px] sm:text-[18px] font-black text-[#0A1B42] leading-[1.08] font-display tracking-tight break-words">
+              <div className="w-10 h-[2.5px] bg-gradient-to-r from-[#073997] via-[#B68B12] to-[#D4A000] rounded-full" />
+              <h2 className="text-[19px] sm:text-[20px] font-black text-[#0A1B42] leading-[1.15] font-display tracking-tight pt-0.5">
                 {hitendra.displayFirst}{' '}
-                <span className="text-[#073997] block sm:inline">{hitendra.displayLast}</span>
+                <span className="text-[#073997]">{hitendra.displayLast}</span>
               </h2>
-              <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-xs font-bold text-[#0A1B42] font-marathi mt-1 leading-tight">
+              <p className="text-[13.5px] font-bold text-[#0A1B42] font-marathi leading-snug">
                 {getLocalizedHeroText(hitendra.familiarName, currentLang)}
               </p>
-              <p className="text-[10px] min-[375px]:text-[10.5px] sm:text-[11.5px] font-semibold text-[#1E3A6D] mt-0.5 leading-snug">
+              <p className="text-[12.5px] font-semibold text-[#1E3A6D] leading-snug">
                 {getLocalizedHeroText(hitendra.credential, currentLang)}
               </p>
             </div>
-            <p className="text-[10.5px] min-[375px]:text-[11.5px] sm:text-[12px] text-[#334155] leading-[1.42] mt-1.5">
+            <p className="text-[13.5px] text-[#334155] leading-[1.6] font-marathi">
               {getLocalizedHeroText(hitendra.description, currentLang)}
             </p>
           </motion.button>
         </div>
-
-        {/* Matched Thumb-Friendly Mobile CTAs — Stack Cleanly Below 360px, Paired 2-Col Above */}
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={phaseTransition(T.cta)}
-          className="w-full grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 sm:gap-3 mt-2.5"
-        >
-          <button
-            type="button"
-            onClick={() => onNavigate('explore', undefined, 'home-hero')}
-            className="group w-full py-2.5 px-3 sm:px-5 min-h-[46px] bg-white hover:bg-[#FCFBF7] text-[#073997] border border-[#B8C5DB] hover:border-[#073997]/70 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.05em] sm:tracking-[0.09em] rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_8px_rgba(10,27,66,0.05)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-tight"
-          >
-            <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#073997] shrink-0" />
-            <span>{ctaDiscover}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('about', 'timeline', 'home-hero')}
-            className="group w-full py-2.5 px-3 sm:px-5 min-h-[46px] bg-[#FFF033] hover:bg-[#F5E414] text-[#0A1B42] border border-[#0A1B42]/20 hover:border-[#0A1B42]/45 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.05em] sm:tracking-[0.09em] rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-all duration-200 shadow-[0_2px_10px_rgba(10,27,66,0.08)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#073997] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F3] text-center leading-tight"
-          >
-            <span>{ctaJourney}</span>
-            <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0A1B42] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
-          </button>
-        </motion.div>
       </div>
 
       {/* DESKTOP 3-ZONE BALANCED COMPOSITION (>= lg) — Preserves Exact Footprint & Symmetry */}

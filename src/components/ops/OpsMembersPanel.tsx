@@ -29,6 +29,7 @@ interface LookedUpMember {
   issuedAt: string;
   updatedAt: string;
   hasLinkedGoogleAccount: boolean;
+  mobileNumber?: string | null;
   mobileMasked: string;
   dobMasked: string;
   addressMasked: string;
@@ -93,7 +94,7 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
   lang,
   mode = 'records'
 }) => {
-  const [searchMode, setSearchMode] = useState<'code' | 'supportCase'>('code');
+  const [searchMode, setSearchMode] = useState<'code' | 'mobile' | 'supportCase'>('code');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -104,6 +105,7 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
   const [revealedPii, setRevealedPii] = useState<{
     dateOfBirth: string;
     address: string;
+    mobileNumber?: string | null;
     mobileNote: string;
   } | null>(null);
   const [revealReason, setRevealReason] = useState('');
@@ -148,9 +150,11 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
     setShowRevealForm(false);
 
     const qs =
-      searchMode === 'code' || overrideCode
+      overrideCode || searchMode === 'code'
         ? `code=${encodeURIComponent(val)}`
-        : `supportCase=${encodeURIComponent(val)}`;
+        : searchMode === 'mobile'
+          ? `mobile=${encodeURIComponent(val)}`
+          : `supportCase=${encodeURIComponent(val)}`;
 
     const res = await opsFetch<LookupResponse>(`/members/lookup?${qs}`, { token });
     setLoading(false);
@@ -172,7 +176,12 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
     if (!lookupData) return;
     setActionBusy(true);
     setError('');
-    const res = await opsFetch<{ dateOfBirth: string; address: string; mobileNote: string }>(
+    const res = await opsFetch<{
+      dateOfBirth: string;
+      address: string;
+      mobileNumber?: string | null;
+      mobileNote: string;
+    }>(
       `/members/${encodeURIComponent(lookupData.record.membershipCode)}/reveal-pii`,
       { method: 'POST', token, body: { reason: revealReason } }
     );
@@ -324,10 +333,11 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
         <select
           aria-label="Lookup identifier type"
           value={searchMode}
-          onChange={(e) => setSearchMode(e.target.value as 'code' | 'supportCase')}
+          onChange={(e) => setSearchMode(e.target.value as 'code' | 'mobile' | 'supportCase')}
           className="px-3 py-2.5 rounded-lg border border-slate-300 bg-[#F7F9FC] text-xs font-bold text-[#10285D]"
         >
           <option value="code">{tr('Membership Number', 'सदस्य क्रमांक')}</option>
+          <option value="mobile">{tr('Mobile Number', 'मोबाईल क्रमांक')}</option>
           <option value="supportCase">{tr('Support Case ID', 'सहाय्य प्रकरण क्रमांक')}</option>
         </select>
 
@@ -337,7 +347,11 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={
-            searchMode === 'code' ? 'BVA-XXXXX (or legacy 20-char code)' : 'SUP-XXXXXXXX'
+            searchMode === 'code'
+              ? 'BVA-XXXXX (or legacy 20-char code)'
+              : searchMode === 'mobile'
+                ? '10-digit Mobile Number (e.g. 98XXXXXXXX)'
+                : 'SUP-XXXXXXXX'
           }
           className="flex-1 px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white font-mono text-xs sm:text-sm uppercase text-[#10285D] focus:outline-none focus:ring-2 focus:ring-[#073997]/30"
         />
@@ -443,8 +457,13 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
                 <p className="text-[11px] font-bold text-slate-500 uppercase">
                   {tr('Mobile Number', 'मोबाईल क्रमांक')}
                 </p>
-                <p data-testid="ops-member-mobile-masked" className="font-mono font-bold text-[#10285D] mt-1">
-                  {revealedPii ? revealedPii.mobileNote : rec.mobileMasked}
+                <p
+                  data-testid="ops-member-mobile-masked"
+                  className="font-mono font-bold text-[#10285D] mt-1 select-all tabular-nums"
+                >
+                  {revealedPii
+                    ? revealedPii.mobileNumber || revealedPii.mobileNote
+                    : rec.mobileNumber || rec.mobileMasked}
                 </p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-[#F7F9FC] p-3">

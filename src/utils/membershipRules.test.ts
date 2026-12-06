@@ -20,6 +20,7 @@ import {
   buildMembershipCardModel,
   buildPublicMembershipQrUrl,
   detectReferralCodeFormat,
+  detectSavedCardLookupInput,
   evaluateThreeCharCapacity,
   extractCardCodeFromLocation,
   extractReferralCodeFromLocation,
@@ -305,4 +306,35 @@ test('auto side selection flips once on entering opposite group (including ward 
   });
   assert.equal(stayFront.nextSide, 'front');
   assert.equal(stayFront.nextManualOverride, true);
+});
+
+test('detectSavedCardLookupInput distinguishes BVA membership codes from 10-digit Indian mobile numbers', () => {
+  assert.deepEqual(detectSavedCardLookupInput('BVA-7K9M2'), {
+    kind: 'code',
+    normalized: 'BVA-7K9M2'
+  });
+  assert.deepEqual(detectSavedCardLookupInput('  bva 7k9m2 '), {
+    kind: 'code',
+    normalized: 'BVA-7K9M2'
+  });
+  assert.deepEqual(detectSavedCardLookupInput('9820112233'), {
+    kind: 'mobile',
+    normalized: '9820112233'
+  });
+  assert.deepEqual(detectSavedCardLookupInput('+91 98201-12233'), {
+    kind: 'mobile',
+    normalized: '9820112233'
+  });
+  assert.deepEqual(detectSavedCardLookupInput('09820112233'), {
+    kind: 'mobile',
+    normalized: '9820112233'
+  });
+  assert.deepEqual(detectSavedCardLookupInput('7K9M2'), {
+    kind: 'code',
+    normalized: 'BVA-7K9M2'
+  });
+  assert.equal(detectSavedCardLookupInput('1234567890').kind, 'invalid');
+  assert.equal(detectSavedCardLookupInput('98201122').kind, 'invalid');
+  assert.equal(detectSavedCardLookupInput('BVA-OIL').kind, 'invalid');
+  assert.equal(detectSavedCardLookupInput('').kind, 'invalid');
 });

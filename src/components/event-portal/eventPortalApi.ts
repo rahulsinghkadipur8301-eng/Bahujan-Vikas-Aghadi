@@ -1,3 +1,5 @@
+import { apiUrl } from '../../utils/apiBase';
+
 export interface EventOrganizerProfile {
   username: string;
   displayName: string;
@@ -218,7 +220,7 @@ async function requestJson<T>(
   const method = options?.method || 'GET';
   const headers = buildHeaders(options?.body ? { 'Content-Type': 'application/json' } : undefined);
   const res = await fetchWithTimeout(
-    `/api/event-portal${path}`,
+    apiUrl(`/api/event-portal${path}`),
     {
       method,
       headers,
@@ -414,7 +416,7 @@ export async function downloadEventReport(
   format: 'xlsx' | 'pdf' | 'csv'
 ): Promise<{ filename: string }> {
   const res = await fetchWithTimeout(
-    `/api/event-portal/events/${encodeURIComponent(eventId)}/export`,
+    apiUrl(`/api/event-portal/events/${encodeURIComponent(eventId)}/export`),
     {
       method: 'POST',
       headers: buildHeaders({ 'Content-Type': 'application/json' }),

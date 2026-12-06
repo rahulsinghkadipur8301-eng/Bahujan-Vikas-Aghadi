@@ -628,6 +628,34 @@ export function isValidIndianMobileFormat(raw: string): boolean {
   return /^[6-9]\d{9}$/.test(digits);
 }
 
+export type SavedCardLookupQuery =
+  | { kind: 'code'; normalized: string }
+  | { kind: 'mobile'; normalized: string }
+  | { kind: 'invalid'; normalized: string };
+
+/**
+ * Classifies a citizen's "View Saved Membership Card" lookup input as either:
+ * - a valid BVA membership number (`BVA-XXXXX` or legacy 20-char code), or
+ * - a valid 10-digit Indian mobile number (accepting optional +91 / 0 / spaces / hyphens).
+ */
+export function detectSavedCardLookupInput(raw: string): SavedCardLookupQuery {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) {
+    return { kind: 'invalid', normalized: '' };
+  }
+
+  const normalizedCode = normalizeMembershipCode(trimmed);
+  if (isValidMembershipCode(normalizedCode)) {
+    return { kind: 'code', normalized: normalizedCode };
+  }
+
+  if (/^[+\d\s\-().]+$/.test(trimmed) && isValidIndianMobileFormat(trimmed)) {
+    return { kind: 'mobile', normalized: normalizeMobileDigits(trimmed) };
+  }
+
+  return { kind: 'invalid', normalized: trimmed };
+}
+
 export function normalizeIndianPinCode(raw: string): string {
   return (raw || '').replace(/\D+/g, '').slice(0, 6);
 }

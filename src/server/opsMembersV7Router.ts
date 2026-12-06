@@ -41,6 +41,8 @@ import {
 } from './membershipSecurity.ts';
 import { validateAndSanitizePhotoDataUrl } from './photoSanitizer.ts';
 import {
+  decryptMemberMobile,
+  encryptMemberMobile,
   generateEntityId,
   maskAddress,
   maskDateOfBirth,
@@ -62,6 +64,7 @@ import { OpsRequest, OpsV7Dependencies, formatIstTimestamp } from './opsV7Shared
 export const MEMBER_EXPORT_COLUMNS: Record<string, { label: string; requiresPii?: boolean }> = {
   membershipCode: { label: 'Membership ID' },
   fullName: { label: 'Full Name' },
+  mobileNumber: { label: 'Mobile Number', requiresPii: true },
   mobileMasked: { label: 'Mobile (Masked)' },
   dateOfBirth: { label: 'Date of Birth', requiresPii: true },
   age: { label: 'Age' },
@@ -147,13 +150,18 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
       }
       if (search) {
         const pattern = `%${search.replace(/[%_\\]/g, (m: string) => `\\${m}`)}%`;
+        const digitsOnly = search.replace(/\D+/g, '');
+        const mobileLast4Pattern =
+          digitsOnly.length >= 4 && digitsOnly.length <= 12
+            ? `%${digitsOnly.slice(-4)}%`
+            : pattern;
         const searchCond = or(
           ilike(bvaMemberships.membershipCode, pattern),
           ilike(bvaMemberships.fullName, pattern),
           ilike(bvaMemberships.locality, pattern),
           ilike(bvaMemberships.stationTown, pattern),
           ilike(bvaMemberships.pinCode, pattern),
-          ilike(bvaMemberships.mobileLast4, pattern)
+          ilike(bvaMemberships.mobileLast4, mobileLast4Pattern)
         );
         if (searchCond) conditions.push(searchCond);
       }
@@ -187,6 +195,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
               membershipCode: bvaMemberships.membershipCode,
               fullName: bvaMemberships.fullName,
               mobileLast4: bvaMemberships.mobileLast4,
+              mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted,
               dateOfBirth: bvaMemberships.dateOfBirth,
               gender: bvaMemberships.gender,
               genderSelfDescribe: bvaMemberships.genderSelfDescribe,
@@ -233,10 +242,12 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
         const items = rows.map((r) => {
           const wardMeta = r.residentialWardId ? wardNameMap.get(r.residentialWardId) : null;
           const age = calculateAgeFromDob(r.dateOfBirth);
+          const decryptedMobile = canSeePii ? decryptMemberMobile(r.mobileNumberEncrypted) : null;
           return {
             membershipCode: r.membershipCode,
             fullName: r.fullName,
             photoUrl: buildPhotoRouteUrl(r.photoObjectKey),
+            mobileNumber: decryptedMobile,
             mobileMasked: maskMobileLast4(r.mobileLast4),
             dateOfBirth: canSeePii ? r.dateOfBirth : maskDateOfBirth(r.dateOfBirth),
             age,
@@ -423,11 +434,13 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
         });
 
         const ward = wardRows[0] || null;
+        const decryptedMobile = canSeePii ? decryptMemberMobile(member.mobileNumberEncrypted) : null;
         return res.status(200).json({
           personal: {
             membershipCode: member.membershipCode,
             fullName: member.fullName,
             photoUrl: buildPhotoRouteUrl(member.photoObjectKey),
+            mobileNumber: decryptedMobile,
             mobileMasked: maskMobileLast4(member.mobileLast4),
             mobileLast4: member.mobileLast4,
             dateOfBirth: canSeePii ? member.dateOfBirth : maskDateOfBirth(member.dateOfBirth),
@@ -619,19 +632,26 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           }
         }
 
-        // Mobile number (never store plaintext or log plaintext!)
-        if (typeof body.mobileNumber === 'string' && body.mobileNumber.trim()) {
-          if (!isValidIndianMobileFormat(body.mobileNumber)) {
+        // Mobile number (stored as salted scrypt hash + AES-256-GCM encrypted at rest; never logged in plaintext)
+        const rawMobileEdit =
+          typeof body.mobileNumber === 'string' && body.mobileNumber.trim()
+            ? body.mobileNumber
+            : typeof body.mobile === 'string' && body.mobile.trim()
+              ? body.mobile
+              : '';
+        if (rawMobileEdit) {
+          if (!isValidIndianMobileFormat(rawMobileEdit)) {
             return res.status(400).json({
               code: 'VALIDATION_ERROR',
               message: 'Enter a valid 10-digit Indian mobile number.'
             });
           }
-          const cleanMob = normalizeMobileDigits(body.mobileNumber);
+          const cleanMob = normalizeMobileDigits(rawMobileEdit);
           const newHash = await hashMobileNumberAsync(cleanMob);
           const newLast4 = cleanMob.slice(-4);
           updates.mobileNumberHash = newHash;
           updates.mobileLast4 = newLast4;
+          updates.mobileNumberEncrypted = encryptMemberMobile(cleanMob);
           prevDiff.mobileMasked = maskMobileLast4(current.mobileLast4);
           nextDiff.mobileMasked = maskMobileLast4(newLast4);
           changedFields.push('mobileNumber');
@@ -1113,9 +1133,20 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           ? sanitizeCardText(body.purpose).slice(0, 200)
           : 'Authorized operational membership administration';
       const filterTree = (body.filterTree || null) as FilterGroup | null;
+      const canSeePii = hasPermission(staff.role, 'members:reveal_pii');
       const requestedCols = Array.isArray(body.columns)
         ? body.columns.map(String)
-        : ['membershipCode', 'fullName', 'wardNumber', 'wardName', 'locality', 'registrationDate', 'recordStatus', 'cardStatus'];
+        : [
+            'membershipCode',
+            'fullName',
+            canSeePii ? 'mobileNumber' : 'mobileMasked',
+            'wardNumber',
+            'wardName',
+            'locality',
+            'registrationDate',
+            'recordStatus',
+            'cardStatus'
+          ];
 
       const validation = validateFilterTree(filterTree, 'operational');
       if (!validation.valid) {
@@ -1126,8 +1157,6 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           message: validation.errors[0] || 'Invalid filter configuration.'
         });
       }
-
-      const canSeePii = hasPermission(staff.role, 'members:reveal_pii');
       const selectedCols: ExportColumnDef[] = requestedCols
         .filter((k: string) => {
           const def = MEMBER_EXPORT_COLUMNS[k];
@@ -1150,12 +1179,18 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
       if (wardIdFilter) conditions.push(eq(bvaMemberships.residentialWardId, wardIdFilter));
       if (search) {
         const pattern = `%${search.replace(/[%_\\]/g, (m: string) => `\\${m}`)}%`;
+        const digitsOnly = search.replace(/\D+/g, '');
+        const mobileLast4Pattern =
+          digitsOnly.length >= 4 && digitsOnly.length <= 12
+            ? `%${digitsOnly.slice(-4)}%`
+            : pattern;
         const searchCond = or(
           ilike(bvaMemberships.membershipCode, pattern),
           ilike(bvaMemberships.fullName, pattern),
           ilike(bvaMemberships.locality, pattern),
           ilike(bvaMemberships.stationTown, pattern),
-          ilike(bvaMemberships.pinCode, pattern)
+          ilike(bvaMemberships.pinCode, pattern),
+          ilike(bvaMemberships.mobileLast4, mobileLast4Pattern)
         );
         if (searchCond) conditions.push(searchCond);
       }
@@ -1194,9 +1229,11 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
 
         const exportRows = rows.map((r) => {
           const wardMeta = r.residentialWardId ? wardMap.get(r.residentialWardId) : null;
+          const decryptedMobile = canSeePii ? decryptMemberMobile(r.mobileNumberEncrypted) : null;
           return {
             membershipCode: r.membershipCode,
             fullName: r.fullName,
+            mobileNumber: decryptedMobile || maskMobileLast4(r.mobileLast4),
             mobileMasked: maskMobileLast4(r.mobileLast4),
             dateOfBirth: canSeePii ? r.dateOfBirth : maskDateOfBirth(r.dateOfBirth),
             age: calculateAgeFromDob(r.dateOfBirth) ?? '',

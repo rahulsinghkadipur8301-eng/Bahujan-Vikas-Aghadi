@@ -27,9 +27,11 @@ import {
   detectReferralCodeFormat,
   evaluateThreeCharCapacity,
   isAcceptablePublicOrigin,
+  isValidIndianMobileFormat,
   isValidMembershipCode,
   isValidReferralCodeFormat,
   normalizeMembershipCode,
+  normalizeMobileDigits,
   normalizeReferralCode,
   sanitizeCardText
 } from '../utils/membershipRules.ts';
@@ -37,10 +39,12 @@ import {
   SlidingWindowRateLimiter,
   buildPhotoRouteUrl,
   getMembershipRuntimeStats,
-  hashClientIp
+  hashClientIp,
+  verifyMobileNumberHashAsync
 } from './membershipSecurity.ts';
 import {
   buildTotpOtpauthUri,
+  decryptMemberMobile,
   decryptMfaSecret,
   encryptMfaSecret,
   generateBase32Secret,
@@ -837,9 +841,10 @@ export function createOpsApiRouter() {
     }
   });
 
-  // 8. MEMBERSHIP RECORDS — Exact Membership Code or Support Case Lookup ONLY (No Bulk Browsing)
+  // 8. MEMBERSHIP RECORDS — Exact Membership Code, Mobile Number, or Support Case Lookup ONLY (No Bulk Browsing)
   router.get('/members/lookup', requireVerifiedStaff, requirePermission('members:lookup'), async (req: OpsRequest, res) => {
     const rawCode = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+    const rawMobile = typeof req.query.mobile === 'string' ? req.query.mobile.trim() : '';
     const supportCaseRef = typeof req.query.supportCase === 'string' ? req.query.supportCase.trim().toUpperCase() : '';
 
     try {
@@ -850,6 +855,35 @@ export function createOpsApiRouter() {
           return res.status(400).json({
             code: 'INVALID_CODE',
             message: 'Enter a complete valid BVA membership number (e.g. BVA-XXXXX or legacy 20-character BVA code).'
+          });
+        }
+      } else if (rawMobile) {
+        if (!isValidIndianMobileFormat(rawMobile)) {
+          return res.status(400).json({
+            code: 'INVALID_MOBILE',
+            message: 'Enter a valid 10-digit Indian mobile number.'
+          });
+        }
+        const cleanMob = normalizeMobileDigits(rawMobile);
+        const candidates = await db
+          .select({
+            membershipCode: bvaMemberships.membershipCode,
+            mobileNumberHash: bvaMemberships.mobileNumberHash
+          })
+          .from(bvaMemberships)
+          .where(eq(bvaMemberships.mobileLast4, cleanMob.slice(-4)))
+          .orderBy(desc(bvaMemberships.issuedAt))
+          .limit(40);
+        for (const cand of candidates) {
+          if (await verifyMobileNumberHashAsync(cleanMob, cand.mobileNumberHash)) {
+            targetCode = cand.membershipCode;
+            break;
+          }
+        }
+        if (!targetCode) {
+          return res.status(404).json({
+            code: 'NOT_FOUND',
+            message: 'No membership record matches that 10-digit mobile number.'
           });
         }
       } else if (supportCaseRef) {
@@ -868,7 +902,7 @@ export function createOpsApiRouter() {
       } else {
         return res.status(400).json({
           code: 'EXACT_IDENTIFIER_REQUIRED',
-          message: 'Unrestricted member browsing is disabled. Provide an exact membership number or support case ID.'
+          message: 'Unrestricted member browsing is disabled. Provide an exact membership number, 10-digit mobile number, or support case ID.'
         });
       }
 
@@ -950,6 +984,8 @@ export function createOpsApiRouter() {
       });
 
       const origin = resolvePublicOrigin(req);
+      const canSeePii = hasPermission(req.staff!.role, 'members:reveal_pii');
+      const decryptedMobile = canSeePii ? decryptMemberMobile(member.mobileNumberEncrypted) : null;
 
       return res.status(200).json({
         record: {
@@ -967,7 +1003,8 @@ export function createOpsApiRouter() {
           issuedAt: member.issuedAt.toISOString(),
           updatedAt: member.updatedAt.toISOString(),
           hasLinkedGoogleAccount: Boolean(member.ownerFirebaseUid),
-          // Masked PII by default
+          // Authorized staff see full decrypted mobile; masked fallback for legacy rows or restricted roles
+          mobileNumber: decryptedMobile,
           mobileMasked: maskMobileLast4(member.mobileLast4),
           dobMasked: maskDateOfBirth(member.dateOfBirth),
           addressMasked: maskAddress(member.address),
@@ -1019,7 +1056,8 @@ export function createOpsApiRouter() {
             membershipCode: bvaMemberships.membershipCode,
             dateOfBirth: bvaMemberships.dateOfBirth,
             address: bvaMemberships.address,
-            mobileLast4: bvaMemberships.mobileLast4
+            mobileLast4: bvaMemberships.mobileLast4,
+            mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted
           })
           .from(bvaMemberships)
           .where(eq(bvaMemberships.membershipCode, code))
@@ -1040,11 +1078,13 @@ export function createOpsApiRouter() {
           clientIp: getClientIp(req)
         });
 
+        const decryptedMobile = decryptMemberMobile(row.mobileNumberEncrypted);
         return res.status(200).json({
           membershipCode: row.membershipCode,
           dateOfBirth: row.dateOfBirth,
           address: row.address,
-          mobileNote: `Stored as salted hash only (${maskMobileLast4(row.mobileLast4)})`
+          mobileNumber: decryptedMobile,
+          mobileNote: decryptedMobile || `Legacy record — masked (${maskMobileLast4(row.mobileLast4)})`
         });
       } catch {
         return res.status(503).json({ code: 'SERVICE_UNAVAILABLE', message: 'Unable to retrieve protected details.' });

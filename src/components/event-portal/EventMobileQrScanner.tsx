@@ -624,7 +624,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
   };
 
   return (
-    <div className="max-w-lg mx-auto px-3 sm:px-4 py-3 space-y-3.5 pb-8">
+    <div className="max-w-lg mx-auto px-3.5 sm:px-4 py-3 space-y-3.5 pb-12 pb-safe">
       {/* Compact Sticky Event Scanner Header */}
       <div className="bg-[#0A1B42] text-white rounded-2xl px-4 py-3 border border-[#F2CA52]/50 shadow-sm flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -878,7 +878,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
                 type="button"
                 onClick={() => void toggleTorch()}
                 aria-label={torchOn ? 'Turn flashlight off' : 'Turn flashlight on'}
-                className={`w-13 h-13 rounded-xl flex items-center justify-center shrink-0 cursor-pointer border ${
+                className={`w-[52px] h-[52px] rounded-xl flex items-center justify-center shrink-0 cursor-pointer border ${
                   torchOn
                     ? 'bg-[#FFF033] text-[#0A1B42] border-[#FFF033]'
                     : 'bg-white/10 text-white border-white/20'
@@ -896,7 +896,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
               type="button"
               onClick={() => setSoundEnabled((prev) => !prev)}
               aria-label={soundEnabled ? 'Mute scan sound' : 'Enable scan sound'}
-              className="w-13 h-13 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-[52px] h-[52px] rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 flex items-center justify-center shrink-0 cursor-pointer"
             >
               {soundEnabled ? (
                 <Volume2 className="w-5 h-5 text-[#FFF033]" aria-hidden="true" />
@@ -935,7 +935,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
 
       {/* Fallback Controls: Manual Membership Code + Upload Card Photo */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => setManualOpen((prev) => !prev)}

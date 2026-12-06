@@ -8,6 +8,7 @@ import {
   PersonalMembershipCardRecord,
   PublicMembershipCardRecord,
   buildPublicMembershipQrUrl,
+  isValidIndianMobileFormat,
   isValidMembershipCode,
   normalizeMembershipCode,
   normalizeMobileDigits,
@@ -18,6 +19,7 @@ import { validateAndSanitizePhotoDataUrl } from './photoSanitizer.ts';
 import {
   CreateMembershipResult,
   MembershipRepository,
+  MobileLookupResult,
   PHOTO_OBJECT_KEY_REGEX,
   PersonalUnlockResult,
   PublicLookupResult,
@@ -31,6 +33,7 @@ import {
   verifyMobileNumberHashAsync,
   verifyPersonalAccessToken
 } from './membershipSecurity.ts';
+import { encryptMemberMobile } from './opsCrypto.ts';
 
 export {
   generateCryptographicMembershipCode,
@@ -43,6 +46,7 @@ interface StoredMembershipRow {
   full_name: string;
   mobile_number_hash: string;
   mobile_last4: string;
+  mobile_number_encrypted?: string | null;
   date_of_birth: string;
   station_town: string;
   locality: string;
@@ -155,6 +159,7 @@ export class MembershipStore implements MembershipRepository {
         full_name TEXT NOT NULL,
         mobile_number_hash TEXT NOT NULL,
         mobile_last4 TEXT NOT NULL,
+        mobile_number_encrypted TEXT,
         date_of_birth TEXT NOT NULL,
         station_town TEXT NOT NULL DEFAULT '',
         locality TEXT NOT NULL,
@@ -174,7 +179,15 @@ export class MembershipStore implements MembershipRepository {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_bva_v3_code ON bva_memberships_v3(membership_code);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_bva_v3_idem ON bva_memberships_v3(idempotency_key);
       CREATE INDEX IF NOT EXISTS idx_bva_v3_owner_uid ON bva_memberships_v3(owner_firebase_uid);
+      CREATE INDEX IF NOT EXISTS idx_bva_v3_mobile_last4 ON bva_memberships_v3(mobile_last4, record_status);
     `);
+
+    const cols = this.db
+      .prepare<[], { name: string }>(`PRAGMA table_info(bva_memberships_v3)`)
+      .all();
+    if (!cols.some((c) => c.name === 'mobile_number_encrypted')) {
+      this.db.exec(`ALTER TABLE bva_memberships_v3 ADD COLUMN mobile_number_encrypted TEXT`);
+    }
   }
 
   public async createMembership(params: {
@@ -220,6 +233,7 @@ export class MembershipStore implements MembershipRepository {
     const cleanMobile = normalizeMobileDigits(params.input.mobileNumber);
     const mobileHash = await hashMobileNumberAsync(cleanMobile);
     const mobileLast4 = cleanMobile.slice(-4);
+    const mobileEncrypted = encryptMemberMobile(cleanMobile);
     const cleanDob = params.input.dateOfBirth.trim();
     const cleanStationTown = sanitizeCardText(params.input.stationTown || '').toUpperCase();
     const cleanLocality = sanitizeCardText(params.input.locality);
@@ -258,12 +272,12 @@ export class MembershipStore implements MembershipRepository {
 
     const insertMemberStmt = this.db.prepare(
       `INSERT INTO bva_memberships_v3 (
-        membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
+        membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4, mobile_number_encrypted,
         date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
         address, card_language, photo_object_key,
         record_status, consent_voluntary, consent_public_card, owner_firebase_uid,
         created_ip_hash, issued_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
     );
 
     const runTx = this.db.transaction((): CreateMembershipResult => {
@@ -298,6 +312,7 @@ export class MembershipStore implements MembershipRepository {
             cleanFullName,
             mobileHash,
             mobileLast4,
+            mobileEncrypted,
             cleanDob,
             cleanStationTown,
             cleanLocality,
@@ -411,6 +426,79 @@ export class MembershipStore implements MembershipRepository {
     };
   }
 
+  public async lookupMembershipsByMobile(
+    rawMobile: string,
+    publicOrigin: string
+  ): Promise<MobileLookupResult> {
+    if (!isValidIndianMobileFormat(rawMobile)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_MOBILE',
+        message: 'Enter a valid 10-digit Indian mobile number.'
+      };
+    }
+
+    const cleanMobile = normalizeMobileDigits(rawMobile);
+    const last4 = cleanMobile.slice(-4);
+
+    const candidates = this.db
+      .prepare<
+        [string],
+        Pick<
+          StoredMembershipRow,
+          | 'membership_code'
+          | 'full_name'
+          | 'station_town'
+          | 'locality'
+          | 'ward_jurisdiction'
+          | 'residential_ward_number'
+          | 'card_language'
+          | 'photo_object_key'
+          | 'issued_at'
+          | 'owner_firebase_uid'
+          | 'mobile_number_hash'
+          | 'mobile_number_encrypted'
+        >
+      >(
+        `SELECT membership_code, full_name, station_town, locality, ward_jurisdiction, residential_ward_number,
+                card_language, photo_object_key, issued_at, owner_firebase_uid, mobile_number_hash, mobile_number_encrypted
+         FROM bva_memberships_v3
+         WHERE mobile_last4 = ? AND record_status = 'active'
+         ORDER BY issued_at DESC
+         LIMIT 50`
+      )
+      .all(last4);
+
+    const matches: PublicMembershipCardRecord[] = [];
+    for (const row of candidates) {
+      if (await verifyMobileNumberHashAsync(cleanMobile, row.mobile_number_hash)) {
+        if (!row.mobile_number_encrypted) {
+          try {
+            this.db
+              .prepare(`UPDATE bva_memberships_v3 SET mobile_number_encrypted = ? WHERE membership_code = ?`)
+              .run(encryptMemberMobile(cleanMobile), row.membership_code);
+          } catch {
+            // Best-effort backfill
+          }
+        }
+        matches.push(toPublicRecord(row, publicOrigin));
+        if (matches.length >= 10) break;
+      }
+    }
+
+    if (matches.length === 0) {
+      return {
+        ok: false,
+        status: 404,
+        code: 'NOT_FOUND',
+        message: 'No active saved membership card matches this mobile number.'
+      };
+    }
+
+    return { ok: true, records: matches };
+  }
+
   public async unlockPersonalMembership(params: {
     rawCode: string;
     mobileNumber?: string;
@@ -430,6 +518,7 @@ export class MembershipStore implements MembershipRepository {
     const row = this.db
       .prepare<[string], StoredMembershipRow>(
         `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
+                mobile_number_encrypted,
                 date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
                 address, card_language, photo_object_key,
                 record_status, owner_firebase_uid, issued_at
@@ -466,6 +555,16 @@ export class MembershipStore implements MembershipRepository {
         code: 'VERIFICATION_FAILED',
         message: 'Verification did not match the registered member details.'
       };
+    }
+
+    if (verifiedByMobile && !row.mobile_number_encrypted) {
+      try {
+        this.db
+          .prepare(`UPDATE bva_memberships_v3 SET mobile_number_encrypted = ? WHERE membership_code = ?`)
+          .run(encryptMemberMobile(cleanMobile), row.membership_code);
+      } catch {
+        // Best-effort backfill
+      }
     }
 
     const record = toPersonalRecord(row, params.publicOrigin);

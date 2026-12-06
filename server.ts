@@ -2,11 +2,17 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import { sql } from 'drizzle-orm';
 import { createServer as createViteServer } from 'vite';
+import { closePostgresPool, db, getDatabaseRuntimeSummary, isPostgresConfigured } from './src/db/index.ts';
 import { MembershipStore } from './src/server/membershipStore.ts';
-import { createMembershipApiRouter } from './src/server/membershipApiRouter.ts';
+import { createMembershipApiRouter, resolvePublicOrigin } from './src/server/membershipApiRouter.ts';
 import { createOpsApiRouter } from './src/server/opsRouter.ts';
 import { createEventPortalRouter } from './src/server/eventPortalRouter.ts';
+import {
+  createProxySecretMiddleware,
+  createStrictCorsMiddleware
+} from './src/server/cloudRunSecurity.ts';
 
 export { createMembershipApiRouter } from './src/server/membershipApiRouter.ts';
 
@@ -38,6 +44,49 @@ async function startServer() {
   app.disable('x-powered-by');
   app.set('trust proxy', true);
 
+  const IS_API_ONLY = (process.env.API_ONLY || '').trim().toLowerCase() === 'true';
+
+  // Cloud Run startup/liveness probe + unified API health check (no secrets or PII)
+  const handleSystemHealth = async (req: express.Request, res: express.Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const summary = getDatabaseRuntimeSummary();
+    let dbConnected = false;
+    if (isPostgresConfigured()) {
+      try {
+        await db.execute(sql`SELECT 1`);
+        dbConnected = true;
+      } catch {
+        dbConnected = false;
+      }
+    }
+    const ok = summary.configured && dbConnected;
+    return res.status(ok ? 200 : 503).json({
+      ok,
+      service: 'bva-unified-api',
+      runtime: process.env.K_SERVICE ? 'google_cloud_run' : 'node_server',
+      apiOnly: IS_API_ONLY,
+      database: {
+        connected: dbConnected,
+        configured: summary.configured,
+        provider: summary.provider,
+        transport: summary.transport
+      },
+      publicOriginConfigured: Boolean(resolvePublicOrigin(req))
+    });
+  };
+
+  app.get('/healthz', (req, res) => {
+    void handleSystemHealth(req, res);
+  });
+
+  app.use('/api', createStrictCorsMiddleware());
+  app.use('/api', createProxySecretMiddleware());
+
+  app.get('/api/health', (req, res) => {
+    void handleSystemHealth(req, res);
+  });
+
   const membershipApi = createMembershipApiRouter({
     fallbackStoreFactory: () => {
       const dbPath =
@@ -53,7 +102,19 @@ async function startServer() {
   let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
   let viteReadyPromise: Promise<void> | null = null;
 
-  if (!IS_PROD) {
+  if (IS_API_ONLY) {
+    app.get('/', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        service: 'bva-unified-api',
+        status: 'running',
+        health: '/api/health'
+      });
+    });
+    app.use((_req, res) => {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'API route not found.' });
+    });
+  } else if (!IS_PROD) {
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
     // In Vite 8 middlewareMode with HMR disabled, Vite still injects `/@vite/client`
     // and unconditionally opens a WebSocket to port 24678 (which is blocked by Cloud Run / proxy),
@@ -165,7 +226,20 @@ async function startServer() {
     });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir, { index: false }));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Service-Worker-Allowed', '/');
+          } else if (filePath.endsWith('manifest.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+        }
+      })
+    );
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) return next();
       const indexHtml = path.join(distDir, 'index.html');
@@ -192,6 +266,7 @@ async function startServer() {
         await viteServer.close().catch(() => {});
       }
       await membershipApi.close();
+      await closePostgresPool();
       process.exit(0);
     });
   };

@@ -1,10 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import {
   Activity,
   ArrowRight,
   Award,
   Building2,
+  ChevronDown,
   Clock,
   Droplets,
   ExternalLink,
@@ -23,12 +24,19 @@ import {
 import { Hero } from '../components/Hero';
 import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
 import { SectionHeader } from '../components/common/SectionHeader';
-import { Whistle3DCanvas } from '../components/three/Whistle3DCanvas';
 import { LeaderPortraitFrame } from '../components/leadership/LeaderPortraitFrame';
-import { DiscoverVasaiVirarExplorer } from '../components/explore/DiscoverVasaiVirarExplorer';
 import { AppaAmcheVideoCard } from '../components/media/AppaAmcheVideoCard';
 import { BvaVideoGallery } from '../components/media/BvaVideoGallery';
 import { KshitijPodium3DShowcase } from '../components/KshitijPodium3DShowcase';
+
+const Whistle3DCanvas = lazy(() =>
+  import('../components/three/Whistle3DCanvas').then((m) => ({ default: m.Whistle3DCanvas }))
+);
+const DiscoverVasaiVirarExplorer = lazy(() =>
+  import('../components/explore/DiscoverVasaiVirarExplorer').then((m) => ({
+    default: m.DiscoverVasaiVirarExplorer
+  }))
+);
 import { NagarsevakDirectory } from '../components/leadership/NagarsevakDirectory';
 import { BvaMembershipSection } from '../components/membership/BvaMembershipSection';
 import { EditorialAttributionLine, ProjectStatusTag } from '../components/common/SourceAttribution';
@@ -58,6 +66,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onNavigate,
   onJumpToNagarsevakRoster
 }) => {
+  const [showAllMobileTimeline, setShowAllMobileTimeline] = useState(false);
   const jumpToNagarsevakRoster = () => {
     if (onJumpToNagarsevakRoster) {
       onJumpToNagarsevakRoster();
@@ -822,69 +831,103 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* MOBILE-FIRST VERTICAL TIMELINE (< md) — Clear Spine, Year Markers, Zero Horizontal Scrolling */}
-          <div data-testid="mobile-vertical-timeline" className="md:hidden relative pl-7 space-y-5">
-            <div
-              aria-hidden="true"
-              className="absolute left-[11px] top-3 bottom-3 w-[3px] rounded-full bg-gradient-to-b from-[#0A1B42] via-[#073997] to-[#D4A000]"
-            />
-            {HISTORICAL_TIMELINE.map((item, idx) => (
-              <div key={`mobile-tl-${item.id}`} className="relative">
-                {/* Vertical Spine Milestone Node (outside overflow-hidden card so never clipped) */}
-                <span
-                  aria-hidden="true"
-                  className="absolute -left-[24px] top-4 z-10 w-4 h-4 rounded-full bg-[#FFF033] ring-[3px] ring-[#0A1B42] shadow-xs"
-                />
+          {/* MOBILE-FIRST VERTICAL TIMELINE (< md) — Shows Key 3 Milestones First + Clean Show More / Show Less */}
+          <div data-testid="mobile-vertical-timeline" className="md:hidden space-y-4">
+            <div className="relative pl-7 space-y-4">
+              <div
+                aria-hidden="true"
+                className="absolute left-[11px] top-3 bottom-3 w-[3px] rounded-full bg-gradient-to-b from-[#0A1B42] via-[#073997] to-[#D4A000]"
+              />
+              {(showAllMobileTimeline
+                ? HISTORICAL_TIMELINE
+                : HISTORICAL_TIMELINE.slice(0, 3)
+              ).map((item, idx) => (
+                <div key={`mobile-tl-${item.id}`} className="relative">
+                  {/* Vertical Spine Milestone Node (outside overflow-hidden card so never clipped) */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-[24px] top-4 z-10 w-4 h-4 rounded-full bg-[#FFF033] ring-[3px] ring-[#0A1B42] shadow-xs"
+                  />
 
-                <motion.article
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.4, delay: Math.min(idx * 0.05, 0.2), ease: EASE_OUT_EXPO }}
-                  onClick={() => onNavigate(item.relatedRoute || 'about', 'timeline', 'home-history')}
-                  className="cursor-pointer rounded-2xl border border-[#DCE3EE] bg-white overflow-hidden shadow-xs active:scale-[0.99] transition-transform"
-                >
-                  <div className="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#FAF9F5]">
-                    <span className="text-lg font-black text-[#0A1B42] font-mono tabular-nums leading-none">
-                      {item.year}
-                    </span>
-                    <span className="text-[10.5px] font-bold text-[#073997] font-mono">
-                      {item.exactDate || item.year}
-                    </span>
-                  </div>
-
-                  {item.imageSrc && (
-                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#EAEDF5]">
-                      <img
-                        src={item.imageSrc}
-                        alt={t(item.imageCaption, currentLang)}
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                      />
+                  <motion.article
+                    initial={{ opacity: 0, y: 14 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.15 }}
+                    transition={{ duration: 0.36, delay: Math.min(idx * 0.04, 0.16), ease: EASE_OUT_EXPO }}
+                    onClick={() => onNavigate(item.relatedRoute || 'about', 'timeline', 'home-history')}
+                    className="cursor-pointer rounded-2xl border border-[#DCE3EE] bg-white overflow-hidden shadow-xs active:scale-[0.99] transition-transform"
+                  >
+                    <div className="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#FAF9F5]">
+                      <span className="text-lg font-black text-[#0A1B42] font-mono tabular-nums leading-none">
+                        {item.year}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#073997] font-mono">
+                        {item.exactDate || item.year}
+                      </span>
                     </div>
-                  )}
 
-                  <div className="p-4 space-y-1.5">
-                    <h3 className="text-base font-black text-[#0A1B42] font-marathi leading-snug">
-                      {t(item.title, currentLang)}
-                    </h3>
-                    <p className="text-xs text-[#475569] leading-relaxed">
-                      {t(item.summary, currentLang)}
-                    </p>
-                  </div>
+                    {item.imageSrc && (
+                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#EAEDF5]">
+                        <img
+                          src={item.imageSrc}
+                          alt={t(item.imageCaption, currentLang)}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                    )}
 
-                  <div className="px-4 py-2.5 border-t border-[#EEF2F7] bg-[#FCFBF8] flex items-center justify-between text-[11px] font-bold text-[#073997] min-h-[44px]">
-                    <span className="text-[10.5px] font-medium text-[#64748B]">
-                      {item.sourceIds.length} {currentLang === 'mr' ? 'संदर्भ' : 'Sources'}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#0A1B42]">
-                      <span>{currentLang === 'mr' ? 'तपशील' : 'Inspect'}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </motion.article>
-              </div>
-            ))}
+                    <div className="p-4 space-y-2">
+                      <h3 className="text-[17px] font-black text-[#0A1B42] font-marathi leading-snug">
+                        {t(item.title, currentLang)}
+                      </h3>
+                      <p className="text-[14px] text-[#334155] leading-[1.62] font-marathi">
+                        {t(item.summary, currentLang)}
+                      </p>
+                    </div>
+
+                    <div className="px-4 py-2.5 border-t border-[#EEF2F7] bg-[#FCFBF8] flex items-center justify-between text-xs font-bold text-[#073997] min-h-[46px]">
+                      <span className="text-[11.5px] font-medium text-[#64748B]">
+                        {item.sourceIds.length} {currentLang === 'mr' ? 'संदर्भ' : currentLang === 'hi' ? 'संदर्भ' : 'Sources'}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0A1B42]">
+                        <span>{currentLang === 'mr' ? 'तपशील' : currentLang === 'hi' ? 'विवरण' : 'Inspect'}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </motion.article>
+                </div>
+              ))}
+            </div>
+
+            {HISTORICAL_TIMELINE.length > 3 && (
+              <button
+                type="button"
+                data-testid="mobile-timeline-toggle-btn"
+                aria-expanded={showAllMobileTimeline}
+                onClick={() => setShowAllMobileTimeline((prev) => !prev)}
+                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white hover:bg-[#FEFCE8] active:bg-[#FFF033]/50 border border-[#0A1B42]/20 text-[13.5px] font-extrabold text-[#0A1B42] font-marathi flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-2xs"
+              >
+                <span>
+                  {showAllMobileTimeline
+                    ? currentLang === 'mr'
+                      ? 'कमी टप्पे दाखवा'
+                      : currentLang === 'hi'
+                      ? 'कम पड़ाव दिखाएँ'
+                      : 'Show Fewer Milestones'
+                    : currentLang === 'mr'
+                    ? `सर्व ${HISTORICAL_TIMELINE.length} ऐतिहासिक टप्पे पहा (+${HISTORICAL_TIMELINE.length - 3})`
+                    : currentLang === 'hi'
+                    ? `सभी ${HISTORICAL_TIMELINE.length} ऐतिहासिक पड़ाव देखें (+${HISTORICAL_TIMELINE.length - 3})`
+                    : `Show All ${HISTORICAL_TIMELINE.length} Milestones (+${HISTORICAL_TIMELINE.length - 3} more)`}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#073997] transition-transform duration-200 ${
+                    showAllMobileTimeline ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            )}
           </div>
 
           {/* DESKTOP & TABLET Equal-Height Timeline Grid (md+) */}
@@ -1961,7 +2004,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       'radial-gradient(circle, rgba(212, 160, 0, 0.24) 0%, rgba(10, 27, 66, 0.07) 55%, transparent 74%)'
                   }}
                 />
-                <Whistle3DCanvas lang={currentLang} variant="about" />
+                <Suspense
+                  fallback={
+                    <div className="w-full h-[240px] flex items-center justify-center text-xs font-bold text-[#0A1B42]/70">
+                      Loading 3D Whistle…
+                    </div>
+                  }
+                >
+                  <Whistle3DCanvas lang={currentLang} variant="about" />
+                </Suspense>
               </div>
 
               <p className="relative z-10 text-[11px] sm:text-xs font-mono font-bold text-[#0A1B42]/85 text-center pt-2 border-t border-[#0A1B42]/10 w-full">
@@ -2223,11 +2274,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           </SectionHeader>
 
-          <DiscoverVasaiVirarExplorer
-            currentLang={currentLang}
-            mode="embedded"
-            onOpenFullPage={() => onNavigate('explore', undefined, 'home-explore')}
-          />
+          <Suspense
+            fallback={
+              <div className="w-full min-h-[280px] rounded-2xl bg-white border border-[#DCE3EE] flex items-center justify-center text-sm font-bold text-[#073997]">
+                {currentLang === 'mr'
+                  ? 'वसई–विरार नकाशा लोड होत आहे…'
+                  : currentLang === 'hi'
+                  ? 'वसई–विरार मानचित्र लोड हो रहा है…'
+                  : 'Loading Interactive Vasai–Virar Map…'}
+              </div>
+            }
+          >
+            <DiscoverVasaiVirarExplorer
+              currentLang={currentLang}
+              mode="embedded"
+              onOpenFullPage={() => onNavigate('explore', undefined, 'home-explore')}
+            />
+          </Suspense>
         </div>
       </section>
     </div>

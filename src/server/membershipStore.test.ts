@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
@@ -18,6 +22,10 @@ import {
   stripPngMetadata,
   validateAndSanitizePhotoDataUrl
 } from './photoSanitizer';
+import {
+  decryptMemberMobile,
+  encryptMemberMobile
+} from './opsCrypto';
 import { isValidMembershipCode } from '../utils/membershipRules';
 
 function makeSamplePngDataUrl(withTextChunk = false): string {
@@ -335,4 +343,212 @@ test('SlidingWindowRateLimiter enforces limit and recovers after window expiry',
   assert.equal(limiter.check('ip-1', 200).allowed, true);
   assert.equal(limiter.check('ip-1', 300).allowed, false);
   assert.equal(limiter.check('ip-1', 1200).allowed, true);
+});
+
+test('encryptMemberMobile and decryptMemberMobile round-trip with random IVs and reject tampered envelopes', () => {
+  const encA = encryptMemberMobile('9820445566');
+  const encB = encryptMemberMobile('9820445566');
+  assert.notEqual(encA, encB, 'Random IV must produce distinct ciphertexts');
+  assert.equal(encA.startsWith('mob1:'), true);
+  assert.equal(encA.includes('9820445566'), false);
+  assert.equal(decryptMemberMobile(encA), '9820445566');
+  assert.equal(decryptMemberMobile(encB), '9820445566');
+  assert.equal(decryptMemberMobile(`${encA}tampered`), null);
+  assert.equal(decryptMemberMobile(null), null);
+  assert.equal(decryptMemberMobile(''), null);
+});
+
+test('MembershipStore.lookupMembershipsByMobile retrieves matching active cards without leaking private DOB/address', async () => {
+  const store = new MembershipStore({ dbPath: ':memory:' });
+  const publicOrigin = 'https://bva.example.org';
+  const samplePhoto = makeSamplePngDataUrl(false);
+
+  try {
+    const member1 = await store.createMembership({
+      input: {
+        fullName: 'Asha Patil',
+        mobileNumber: '9820554321',
+        dateOfBirth: '1988-05-12',
+        stationTown: 'VIRAR',
+        locality: 'Virar West',
+        residentialWardNumber: 12,
+        wardJurisdiction: 'VVCMC',
+        address: 'Flat 202, Sai Krupa, Virar West 401303',
+        cardLanguage: 'mr',
+        photoDataUrl: samplePhoto,
+        consentVoluntary: true,
+        consentPublicCard: true
+      },
+      idempotencyKey: 'idem-mobile-lookup-1',
+      publicOrigin
+    });
+    assert.equal(member1.ok, true);
+
+    // Second family member sharing the exact same mobile number
+    const member2 = await store.createMembership({
+      input: {
+        fullName: 'Ramesh Patil',
+        mobileNumber: '+91 98205 54321',
+        dateOfBirth: '1985-09-20',
+        stationTown: 'VIRAR',
+        locality: 'Virar West',
+        residentialWardNumber: 12,
+        wardJurisdiction: 'VVCMC',
+        address: 'Flat 202, Sai Krupa, Virar West 401303',
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        consentVoluntary: true,
+        consentPublicCard: true
+      },
+      idempotencyKey: 'idem-mobile-lookup-2',
+      publicOrigin
+    });
+    assert.equal(member2.ok, true);
+
+    // Unrelated member sharing the same last 4 digits (4321) but different mobile prefix
+    const otherSameLast4 = await store.createMembership({
+      input: {
+        fullName: 'Sneha Joshi',
+        mobileNumber: '9765004321',
+        dateOfBirth: '1992-01-15',
+        stationTown: 'VASAI',
+        locality: 'Vasai West',
+        residentialWardNumber: 15,
+        wardJurisdiction: 'VVCMC',
+        address: '14, Shanti Park, Vasai West 401202',
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        consentVoluntary: true,
+        consentPublicCard: true
+      },
+      idempotencyKey: 'idem-mobile-lookup-3',
+      publicOrigin
+    });
+    assert.equal(otherSameLast4.ok, true);
+
+    // Lookup family mobile -> returns ONLY the 2 Patil records, never Sneha Joshi, and never leaks DOB/address
+    const familyRes = await store.lookupMembershipsByMobile('9820554321', publicOrigin);
+    assert.equal(familyRes.ok, true);
+    if (familyRes.ok) {
+      assert.equal(familyRes.records.length, 2);
+      const names = familyRes.records.map((r) => r.fullName).sort();
+      assert.deepEqual(names, ['Asha Patil', 'Ramesh Patil']);
+      for (const rec of familyRes.records) {
+        assert.equal(rec.accessLevel, 'public');
+        assert.equal('dateOfBirth' in rec, false);
+        assert.equal('address' in rec, false);
+      }
+    }
+
+    // Lookup Sneha's mobile -> returns ONLY Sneha
+    const singleRes = await store.lookupMembershipsByMobile('09765004321', publicOrigin);
+    assert.equal(singleRes.ok, true);
+    if (singleRes.ok) {
+      assert.equal(singleRes.records.length, 1);
+      assert.equal(singleRes.records[0].fullName, 'Sneha Joshi');
+    }
+
+    // Unregistered mobile with same last 4 -> 404
+    const missingRes = await store.lookupMembershipsByMobile('9911004321', publicOrigin);
+    assert.equal(missingRes.ok, false);
+    if (!missingRes.ok) assert.equal(missingRes.status, 404);
+
+    // Invalid mobile format -> 400
+    const invalidRes = await store.lookupMembershipsByMobile('12345', publicOrigin);
+    assert.equal(invalidRes.ok, false);
+    if (!invalidRes.ok) assert.equal(invalidRes.status, 400);
+  } finally {
+    store.close();
+  }
+});
+
+test('legacy records without mobile_number_encrypted auto-backfill on verified lookup or unlock', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bva-backfill-test-'));
+  const dbPath = path.join(tempDir, 'memberships.sqlite');
+  const store = new MembershipStore({ dbPath });
+  const publicOrigin = 'https://bva.example.org';
+  const samplePhoto = makeSamplePngDataUrl(false);
+  try {
+    const created1 = await store.createMembership({
+      input: {
+        fullName: 'Legacy Lookup Member',
+        mobileNumber: '9820771122',
+        dateOfBirth: '1988-02-14',
+        stationTown: 'VIRAR',
+        locality: 'Virar West',
+        residentialWardNumber: 10,
+        wardJurisdiction: 'VVCMC',
+        address: '101, Legacy Apt, Virar West 401303',
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        consentVoluntary: true,
+        consentPublicCard: true
+      },
+      idempotencyKey: 'idem-legacy-backfill-1',
+      publicOrigin
+    });
+    assert.equal(created1.ok, true);
+    if (!created1.ok) return;
+
+    const created2 = await store.createMembership({
+      input: {
+        fullName: 'Legacy Unlock Member',
+        mobileNumber: '9820773344',
+        dateOfBirth: '1991-09-21',
+        stationTown: 'VASAI',
+        locality: 'Vasai West',
+        residentialWardNumber: 12,
+        wardJurisdiction: 'VVCMC',
+        address: '202, Heritage House, Vasai West 401202',
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        consentVoluntary: true,
+        consentPublicCard: true
+      },
+      idempotencyKey: 'idem-legacy-backfill-2',
+      publicOrigin
+    });
+    assert.equal(created2.ok, true);
+    if (!created2.ok) return;
+
+    const rawDb = new Database(dbPath);
+    try {
+      rawDb
+        .prepare('UPDATE bva_memberships_v3 SET mobile_number_encrypted = NULL WHERE membership_code IN (?, ?)')
+        .run(created1.record.membershipCode, created2.record.membershipCode);
+    } finally {
+      rawDb.close();
+    }
+
+    const lookupRes = await store.lookupMembershipsByMobile('9820771122', publicOrigin);
+    assert.equal(lookupRes.ok, true);
+
+    const unlockRes = await store.unlockPersonalMembership({
+      rawCode: created2.record.membershipCode,
+      mobileNumber: '9820773344',
+      publicOrigin
+    });
+    assert.equal(unlockRes.ok, true);
+
+    const verifyDb = new Database(dbPath, { readonly: true });
+    try {
+      const row1 = verifyDb
+        .prepare('SELECT mobile_number_encrypted FROM bva_memberships_v3 WHERE membership_code = ?')
+        .get(created1.record.membershipCode) as { mobile_number_encrypted: string | null };
+      const row2 = verifyDb
+        .prepare('SELECT mobile_number_encrypted FROM bva_memberships_v3 WHERE membership_code = ?')
+        .get(created2.record.membershipCode) as { mobile_number_encrypted: string | null };
+
+      assert.ok(row1.mobile_number_encrypted?.startsWith('mob1:'));
+      assert.equal(decryptMemberMobile(row1.mobile_number_encrypted), '9820771122');
+
+      assert.ok(row2.mobile_number_encrypted?.startsWith('mob1:'));
+      assert.equal(decryptMemberMobile(row2.mobile_number_encrypted), '9820773344');
+    } finally {
+      verifyDb.close();
+    }
+  } finally {
+    store.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 });

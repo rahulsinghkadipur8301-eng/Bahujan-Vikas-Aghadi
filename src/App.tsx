@@ -10,21 +10,47 @@ import { ScrollProgress } from './components/ScrollProgress';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { BVA3DBackground } from './components/bva3d/BVA3DBackground';
+import { OfflineIndicator } from './components/pwa/OfflineIndicator';
+import { AppErrorBoundary } from './components/common/AppErrorBoundary';
 import { HomeView } from './views/HomeView';
-import { AboutHistoryView } from './views/AboutHistoryView';
-import { LeadershipOrgView } from './views/LeadershipOrgView';
-import { WorkView } from './views/WorkView';
-import { DevelopmentView } from './views/DevelopmentView';
-import { VisionView } from './views/VisionView';
-import { ElectionsView } from './views/ElectionsView';
-import { NewsMediaPubsView } from './views/NewsMediaPubsView';
-import { ExploreRegionView } from './views/ExploreRegionView';
-import { ContactView } from './views/ContactView';
-import { JansamparkKaryalayView } from './views/JansamparkKaryalayView';
-import { OperationsCentreView } from './views/OperationsCentreView';
 import { Lang, RouteId } from './data/dossier/types';
 
+const BVA3DBackground = lazy(() =>
+  import('./components/bva3d/BVA3DBackground').then((m) => ({ default: m.BVA3DBackground }))
+);
+const AboutHistoryView = lazy(() =>
+  import('./views/AboutHistoryView').then((m) => ({ default: m.AboutHistoryView }))
+);
+const LeadershipOrgView = lazy(() =>
+  import('./views/LeadershipOrgView').then((m) => ({ default: m.LeadershipOrgView }))
+);
+const WorkView = lazy(() =>
+  import('./views/WorkView').then((m) => ({ default: m.WorkView }))
+);
+const DevelopmentView = lazy(() =>
+  import('./views/DevelopmentView').then((m) => ({ default: m.DevelopmentView }))
+);
+const VisionView = lazy(() =>
+  import('./views/VisionView').then((m) => ({ default: m.VisionView }))
+);
+const ElectionsView = lazy(() =>
+  import('./views/ElectionsView').then((m) => ({ default: m.ElectionsView }))
+);
+const NewsMediaPubsView = lazy(() =>
+  import('./views/NewsMediaPubsView').then((m) => ({ default: m.NewsMediaPubsView }))
+);
+const ExploreRegionView = lazy(() =>
+  import('./views/ExploreRegionView').then((m) => ({ default: m.ExploreRegionView }))
+);
+const ContactView = lazy(() =>
+  import('./views/ContactView').then((m) => ({ default: m.ContactView }))
+);
+const JansamparkKaryalayView = lazy(() =>
+  import('./views/JansamparkKaryalayView').then((m) => ({ default: m.JansamparkKaryalayView }))
+);
+const OperationsCentreView = lazy(() =>
+  import('./views/OperationsCentreView').then((m) => ({ default: m.OperationsCentreView }))
+);
 const EventPortalView = lazy(() => import('./views/EventPortalView'));
 import {
   HOME_SECTION_LABELS,
@@ -558,39 +584,59 @@ export default function App() {
 
   if (navState.route === 'ops') {
     return (
-      <OperationsCentreView
-        initialLang={currentLang === 'mr' ? 'mr' : 'en'}
-        subPath={navState.subTab}
-        onExitToPublic={() => handleNavigate('home')}
-      />
+      <AppErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="min-h-[100dvh] bg-[#F7F9FC] text-[#10285D] flex flex-col items-center justify-center p-6 text-center">
+              <div className="w-10 h-10 rounded-full border-3 border-[#073997] border-t-transparent animate-spin mb-3" />
+              <p className="text-sm font-bold tracking-wide">
+                Loading BVA Operations Centre…
+              </p>
+            </div>
+          }
+        >
+          <OperationsCentreView
+            initialLang={currentLang === 'mr' ? 'mr' : 'en'}
+            subPath={navState.subTab}
+            onExitToPublic={() => handleNavigate('home')}
+          />
+        </Suspense>
+        <OfflineIndicator currentLang={currentLang} />
+      </AppErrorBoundary>
     );
   }
 
   if (navState.route === 'event') {
     return (
-      <Suspense
-        fallback={
-          <div className="min-h-[100dvh] bg-[#0A1B42] text-white flex flex-col items-center justify-center p-6 text-center">
-            <div className="w-10 h-10 rounded-full border-3 border-[#FFF033] border-t-transparent animate-spin mb-3" />
-            <p className="text-sm font-bold tracking-wide text-[#F2CA52]">
-              Loading BVA Event Attendance Portal…
-            </p>
-          </div>
-        }
-      >
-        <EventPortalView
-          subPath={navState.subTab}
-          onNavigateSubPath={(nextSubPath) => handleNavigate('event', nextSubPath)}
-          onExitToPublic={() => handleNavigate('home')}
-        />
-      </Suspense>
+      <AppErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="min-h-[100dvh] bg-[#0A1B42] text-white flex flex-col items-center justify-center p-6 text-center">
+              <div className="w-10 h-10 rounded-full border-3 border-[#FFF033] border-t-transparent animate-spin mb-3" />
+              <p className="text-sm font-bold tracking-wide text-[#F2CA52]">
+                Loading BVA Event Attendance Portal…
+              </p>
+            </div>
+          }
+        >
+          <EventPortalView
+            subPath={navState.subTab}
+            onNavigateSubPath={(nextSubPath) => handleNavigate('event', nextSubPath)}
+            onExitToPublic={() => handleNavigate('home')}
+          />
+        </Suspense>
+        <OfflineIndicator currentLang={currentLang} />
+      </AppErrorBoundary>
     );
   }
 
   return (
+    <AppErrorBoundary>
     <div className="relative min-h-[100dvh] bg-[#FAF9F5] text-[#0A1B42] flex flex-col font-sans selection:bg-[#FFF033] selection:text-[#0A1B42]">
-      {/* ONE Persistent Continuous Full-Viewport 3D Glass Whistle Background (Hero -> Footer) */}
-      <BVA3DBackground routeKey={buildRouteTransitionKey(navState.route, navState.subTab)} />
+      {/* ONE Persistent Continuous Full-Viewport 3D Glass Whistle Background (Hero -> Footer, Lazy-Loaded) */}
+      <Suspense fallback={null}>
+        <BVA3DBackground routeKey={buildRouteTransitionKey(navState.route, navState.subTab)} />
+      </Suspense>
 
       {/* Non-intrusive Google Maps Platform Demo Key Quota Banner */}
       {mapsQuotaExceeded && (
@@ -651,7 +697,22 @@ export default function App() {
       )}
 
       <main ref={mainRef} data-route={navState.route} className="relative z-10 flex-1 w-full">
-        {renderActiveView()}
+        <Suspense
+          fallback={
+            <div className="bva-container py-16 flex flex-col items-center justify-center gap-3 text-center">
+              <div className="w-9 h-9 rounded-full border-3 border-[#073997] border-t-transparent animate-spin" />
+              <p className="text-sm font-bold text-[#0A1B42] font-marathi">
+                {currentLang === 'mr'
+                  ? 'पृष्ठ लोड होत आहे…'
+                  : currentLang === 'hi'
+                  ? 'पृष्ठ लोड हो रहा है…'
+                  : 'Loading section…'}
+              </p>
+            </div>
+          }
+        >
+          {renderActiveView()}
+        </Suspense>
       </main>
 
       <Footer currentLang={currentLang} onNavigate={handleNavigate} />
@@ -675,6 +736,26 @@ export default function App() {
         }}
         onNavigate={handleNavigate}
       />
+
+      {/* Offline Connectivity Bar + 1-Tap Access to Cached Offline Membership Card */}
+      <OfflineIndicator
+        currentLang={currentLang}
+        onOpenSavedCard={() => {
+          if (navState.route !== 'home') {
+            pendingScrollSectionRef.current = 'bva-membership';
+            pendingScrollYRef.current = null;
+            setNavState({ route: 'home' });
+            window.history.pushState(null, '', '/#bva-membership');
+          } else {
+            window.history.replaceState(null, '', '/#bva-membership');
+            scrollToElementById('bva-membership');
+          }
+          window.setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('bva:open-saved-card'));
+          }, 120);
+        }}
+      />
     </div>
+    </AppErrorBoundary>
   );
 }

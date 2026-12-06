@@ -1,3 +1,5 @@
+import { apiUrl } from '../../utils/apiBase';
+
 export type OpsLang = 'en' | 'mr';
 
 export type StaffRole =
@@ -45,7 +47,7 @@ export async function opsFetch<T>(
       headers['Content-Type'] = 'application/json';
     }
 
-    const res = await fetch(`/api/ops${path}`, {
+    const res = await fetch(apiUrl(`/api/ops${path}`), {
       method: options?.method || 'GET',
       headers,
       cache: 'no-store',
@@ -89,7 +91,7 @@ export async function opsDownloadFile(
   }
 ): Promise<{ ok: boolean; exportId?: string; message?: string }> {
   try {
-    const res = await fetch(`/api/ops${path}`, {
+    const res = await fetch(apiUrl(`/api/ops${path}`), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${options.token}`,

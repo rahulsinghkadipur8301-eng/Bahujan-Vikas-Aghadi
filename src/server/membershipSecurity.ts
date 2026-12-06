@@ -218,6 +218,10 @@ export type PublicLookupResult =
   | { found: true; record: PublicMembershipCardRecord }
   | { found: false; reason: 'invalid-format' | 'not-found' | 'inactive' | 'revoked' };
 
+export type MobileLookupResult =
+  | { ok: true; records: PublicMembershipCardRecord[] }
+  | { ok: false; status: number; code: string; message: string };
+
 export type PersonalUnlockResult =
   | {
       ok: true;
@@ -251,6 +255,11 @@ export interface MembershipRepository {
     rawCode: string,
     publicOrigin: string
   ): Promise<PublicLookupResult>;
+
+  lookupMembershipsByMobile(
+    rawMobile: string,
+    publicOrigin: string
+  ): Promise<MobileLookupResult>;
 
   unlockPersonalMembership(params: {
     rawCode: string;

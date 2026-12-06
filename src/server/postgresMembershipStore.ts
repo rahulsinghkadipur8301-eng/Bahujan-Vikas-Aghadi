@@ -21,6 +21,7 @@ import {
   ReferralOwnerType,
   buildPublicMembershipQrUrl,
   detectReferralCodeFormat,
+  isValidIndianMobileFormat,
   isValidMembershipCode,
   isValidReferralCodeFormat,
   normalizeGenderCode,
@@ -36,6 +37,7 @@ import { validateAndSanitizePhotoDataUrl } from './photoSanitizer.ts';
 import {
   CreateMembershipResult,
   MembershipRepository,
+  MobileLookupResult,
   PHOTO_OBJECT_KEY_REGEX,
   PersonalUnlockResult,
   PublicLookupResult,
@@ -51,7 +53,7 @@ import {
   verifyMobileNumberHashAsync,
   verifyPersonalAccessToken
 } from './membershipSecurity.ts';
-import { generateEntityId } from './opsCrypto.ts';
+import { encryptMemberMobile, generateEntityId } from './opsCrypto.ts';
 import { ensureVerifiedWardsSeeded } from './wardSeed.ts';
 
 function normalizeCardLanguage(raw: string): CardLanguage {
@@ -337,6 +339,7 @@ export class PostgresMembershipStore implements MembershipRepository {
     const cleanMobile = normalizeMobileDigits(params.input.mobileNumber);
     const mobileHash = await hashMobileNumberAsync(cleanMobile);
     const mobileLast4 = cleanMobile.slice(-4);
+    const mobileEncrypted = encryptMemberMobile(cleanMobile);
     const cleanDob = params.input.dateOfBirth.trim();
     const cleanStationTown = sanitizeCardText(params.input.stationTown || '').toUpperCase();
     const cleanLocalityId = sanitizeCardText(params.input.localityId || '') || null;
@@ -598,6 +601,7 @@ export class PostgresMembershipStore implements MembershipRepository {
                 fullName: cleanFullName,
                 mobileNumberHash: mobileHash,
                 mobileLast4,
+                mobileNumberEncrypted: mobileEncrypted,
                 dateOfBirth: cleanDob,
                 stationTown: cleanStationTown,
                 localityId: cleanLocalityId,
@@ -856,6 +860,92 @@ export class PostgresMembershipStore implements MembershipRepository {
     }
   }
 
+  public async lookupMembershipsByMobile(
+    rawMobile: string,
+    publicOrigin: string
+  ): Promise<MobileLookupResult> {
+    if (!isValidIndianMobileFormat(rawMobile)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_MOBILE',
+        message: 'Enter a valid 10-digit Indian mobile number.'
+      };
+    }
+
+    const cleanMobile = normalizeMobileDigits(rawMobile);
+    const last4 = cleanMobile.slice(-4);
+
+    try {
+      // Uses idx_bva_memberships_mobile_last4_status for fast candidate lookup,
+      // then verifies every candidate in constant time against its salted scrypt hash.
+      const candidates = await db
+        .select({
+          membershipCode: bvaMemberships.membershipCode,
+          fullName: bvaMemberships.fullName,
+          stationTown: bvaMemberships.stationTown,
+          locality: bvaMemberships.locality,
+          cardLanguage: bvaMemberships.cardLanguage,
+          photoObjectKey: bvaMemberships.photoObjectKey,
+          issuedAt: bvaMemberships.issuedAt,
+          recordStatus: bvaMemberships.recordStatus,
+          qrStatus: bvaMemberships.qrStatus,
+          cardVersion: bvaMemberships.cardVersion,
+          ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
+          wardJurisdiction: bvaMemberships.wardJurisdiction,
+          residentialWardId: bvaMemberships.residentialWardId,
+          residentialWardNumber: bvaMemberships.residentialWardNumber,
+          primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource,
+          mobileNumberHash: bvaMemberships.mobileNumberHash,
+          mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted
+        })
+        .from(bvaMemberships)
+        .where(
+          and(
+            eq(bvaMemberships.mobileLast4, last4),
+            eq(bvaMemberships.recordStatus, 'active')
+          )
+        )
+        .orderBy(desc(bvaMemberships.issuedAt))
+        .limit(50);
+
+      const matches: PublicMembershipCardRecord[] = [];
+      for (const row of candidates) {
+        if (row.qrStatus === 'revoked') continue;
+        if (await verifyMobileNumberHashAsync(cleanMobile, row.mobileNumberHash)) {
+          if (!row.mobileNumberEncrypted) {
+            try {
+              await db
+                .update(bvaMemberships)
+                .set({ mobileNumberEncrypted: encryptMemberMobile(cleanMobile) })
+                .where(eq(bvaMemberships.membershipCode, row.membershipCode));
+            } catch {
+              // Best-effort backfill; never block public card lookup
+            }
+          }
+          matches.push(toPublicRecord(row, publicOrigin));
+          if (matches.length >= 10) break;
+        }
+      }
+
+      if (matches.length === 0) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'NOT_FOUND',
+          message: 'No active saved membership card matches this mobile number.'
+        };
+      }
+
+      return { ok: true, records: matches };
+    } catch (error) {
+      console.error('PostgresMembershipStore.lookupMembershipsByMobile failed:', error);
+      throw new Error('Membership lookup service is temporarily unavailable.', {
+        cause: error
+      });
+    }
+  }
+
   public async unlockPersonalMembership(params: {
     rawCode: string;
     mobileNumber?: string;
@@ -887,6 +977,7 @@ export class PostgresMembershipStore implements MembershipRepository {
           issuedAt: bvaMemberships.issuedAt,
           recordStatus: bvaMemberships.recordStatus,
           mobileNumberHash: bvaMemberships.mobileNumberHash,
+          mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted,
           ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
           wardJurisdiction: bvaMemberships.wardJurisdiction,
           residentialWardId: bvaMemberships.residentialWardId,
@@ -926,6 +1017,17 @@ export class PostgresMembershipStore implements MembershipRepository {
           code: 'VERIFICATION_FAILED',
           message: 'Verification did not match the registered member details.'
         };
+      }
+
+      if (verifiedByMobile && !row.mobileNumberEncrypted) {
+        try {
+          await db
+            .update(bvaMemberships)
+            .set({ mobileNumberEncrypted: encryptMemberMobile(cleanMobile) })
+            .where(eq(bvaMemberships.membershipCode, row.membershipCode));
+        } catch {
+          // Best-effort backfill; never block personal card unlock
+        }
       }
 
       const record = toPersonalRecord(row, params.publicOrigin);

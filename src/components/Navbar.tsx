@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, ChevronDown, Globe, Lock, Menu, ScanLine, X } from 'lucide-react';
 import { BvaEmblem } from './BvaEmblem';
+import { PWAInstallButton } from './pwa/PWAInstallButton';
 import { Lang, LocalizedText, RouteId, t } from '../data/dossier/types';
 import { PRIMARY_NAV_MENU } from '../data/dossier/newsMediaLocalities';
 
@@ -207,7 +208,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="text-[8px] min-[360px]:text-[9px] min-[390px]:text-[9.5px] sm:text-xs lg:text-[12.5px] font-black text-[#073997] tracking-[0.03em] min-[360px]:tracking-[0.06em] sm:tracking-widest font-display uppercase leading-tight whitespace-nowrap mt-0.5">
                 BAHUJAN VIKAS AAGHADI
               </span>
-              <span className="hidden min-[480px]:block text-[8.5px] sm:text-[10px] lg:text-[10.5px] text-[#334155] font-bold tracking-[0.04em] sm:tracking-wider uppercase leading-tight truncate mt-0.5">
+              <span className="hidden min-[480px]:block text-[8.5px] sm:text-[9.5px] xl:text-[9.5px] 2xl:text-[10.5px] text-[#334155] font-bold tracking-[0.03em] 2xl:tracking-wider uppercase leading-tight whitespace-nowrap mt-0.5">
                 VASAI · VIRAR · NALASOPARA · PALGHAR
               </span>
             </div>
@@ -315,6 +316,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               ))}
             </div>
 
+            <PWAInstallButton currentLang={currentLang} variant="header" />
+
             <button
               type="button"
               data-testid="mobile-menu-trigger"
@@ -417,6 +420,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   })}
                 </div>
               </div>
+
+              {/* In-App Install CTA (auto-hidden when already installed in standalone mode) */}
+              <PWAInstallButton
+                currentLang={currentLang}
+                variant="drawer"
+                onActionTaken={() => setMobileMenuOpen(false)}
+              />
 
               {/* Primary Navigation Sections (Large Touch-Friendly >= 48px Targets) */}
               <nav aria-label="Primary Mobile Sections" className="space-y-1.5">

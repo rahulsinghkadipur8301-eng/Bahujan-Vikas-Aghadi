@@ -283,6 +283,7 @@ export const bvaMemberships = pgTable(
     fullName: text('full_name').notNull(),
     mobileNumberHash: text('mobile_number_hash').notNull(),
     mobileLast4: text('mobile_last4').notNull(),
+    mobileNumberEncrypted: text('mobile_number_encrypted'),
     dateOfBirth: text('date_of_birth').notNull(),
     stationTown: text('station_town').notNull().default(''), // Displayed on FRONT of card (e.g. VIRAR)
     localityId: text('locality_id'),

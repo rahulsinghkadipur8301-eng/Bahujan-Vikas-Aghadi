@@ -224,6 +224,9 @@ const Bva3DSceneContent: React.FC<Bva3DSceneContentProps> = ({
 export const BVA3DBackground: React.FC<BVA3DBackgroundProps> = ({ routeKey }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState<boolean>(
+    () => (typeof document !== 'undefined' ? document.hidden : false)
+  );
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
     () => (typeof window !== 'undefined' ? window.innerWidth <= 600 : false)
   );
@@ -263,10 +266,16 @@ export const BVA3DBackground: React.FC<BVA3DBackgroundProps> = ({ routeKey }) =>
       );
     };
 
+    const handleVisibility = () => {
+      setIsTabHidden(document.hidden);
+    };
+
     window.addEventListener('resize', updateProfile, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
     mql.addEventListener?.('change', updateProfile);
     return () => {
       window.removeEventListener('resize', updateProfile);
+      document.removeEventListener('visibilitychange', handleVisibility);
       mql.removeEventListener?.('change', updateProfile);
     };
   }, [probe.webglAvailable, probe.isSoftwareGl]);
@@ -288,16 +297,16 @@ export const BVA3DBackground: React.FC<BVA3DBackgroundProps> = ({ routeKey }) =>
         data-scroll-progress="0.00"
         data-whistle-source="single-source-bvaWhistleGeometry"
         aria-hidden="true"
-        className="fixed inset-0 z-[1] pointer-events-none select-none overflow-hidden"
+        className="fixed inset-0 z-[1] pointer-events-none select-none overflow-hidden opacity-75 sm:opacity-100 transition-opacity duration-300"
       >
         <Canvas
-          frameloop={profile.isSoftwareGl ? 'demand' : 'always'}
-          dpr={profile.dpr}
+          frameloop={profile.isSoftwareGl || isTabHidden ? 'demand' : 'always'}
+          dpr={isMobileViewport ? Math.min(profile.dpr, 1.35) : profile.dpr}
           camera={{ fov: 38, near: 0.1, far: 60, position: [0, 0.12, 8.25] }}
           gl={{
             alpha: true,
             antialias: profile.antialias,
-            powerPreference: 'high-performance',
+            powerPreference: isMobileViewport ? 'default' : 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 0.98,
             outputColorSpace: THREE.SRGBColorSpace

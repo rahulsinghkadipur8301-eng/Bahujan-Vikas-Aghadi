@@ -514,20 +514,20 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 min-h-[60px] pt-safe bg-white border-b border-slate-200 px-3.5 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               data-testid="ops-mobile-menu-btn"
               onClick={() => setMobileDrawerOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-slate-200 text-[#10285D] hover:bg-slate-50 cursor-pointer"
+              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 text-[#10285D] hover:bg-slate-50 cursor-pointer shrink-0"
               aria-label="Open operations menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-extrabold text-[#10285D] truncate font-marathi">
-                {tr('BVA Membership Operations Centre', 'सदस्यत्व व्यवस्थापन केंद्र')}
+                {tr('BVA Operations Centre', 'सदस्यत्व व्यवस्थापन केंद्र')}
               </h1>
               <p className="text-[11px] text-slate-500 truncate hidden sm:block">
                 {staff.email} · {lang === 'mr' ? staff.roleLabel.mr : staff.roleLabel.en}
@@ -540,21 +540,22 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
               type="button"
               data-testid="ops-lang-toggle"
               onClick={() => setLang((prev) => (prev === 'mr' ? 'en' : 'mr'))}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#10285D] cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-xl sm:rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#10285D] cursor-pointer"
             >
               {lang === 'mr' ? 'English' : 'मराठी'}
             </button>
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+              aria-label={tr('Sign Out', 'बाहेर पडा')}
+              className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto pb-safe">
           {renderSection()}
         </main>
       </div>
@@ -568,9 +569,9 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
           />
           <div
             data-testid="ops-mobile-drawer"
-            className="relative z-10 w-72 max-w-[85vw] bg-[#10285D] text-white flex flex-col h-full shadow-2xl"
+            className="relative z-10 w-76 max-w-[86vw] bg-[#10285D] text-white flex flex-col h-full shadow-2xl pt-safe pb-safe"
           >
-            <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
+            <div className="min-h-[60px] px-4 flex items-center justify-between border-b border-white/10">
               <div className="flex items-center gap-2.5 min-w-0">
                 <BvaEmblem variant="navbar" size={30} />
                 <span className="text-xs font-extrabold truncate font-marathi">
@@ -580,7 +581,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(false)}
-                className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
                 aria-label="Close operations menu"
               >
                 <X className="w-5 h-5" />
@@ -597,7 +598,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
                     type="button"
                     data-testid={`ops-mobile-nav-${item.id}`}
                     onClick={() => navigateSection(item.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-xs font-bold cursor-pointer ${
+                    className={`w-full min-h-[46px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left text-xs font-bold cursor-pointer ${
                       active
                         ? 'bg-[#073997] text-white border-l-[3px] border-[#FFEB00]'
                         : 'text-slate-200 hover:bg-white/10 border-l-[3px] border-transparent'
@@ -614,9 +615,9 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
               <button
                 type="button"
                 onClick={onExitToPublic}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-white/10 text-xs font-bold text-white cursor-pointer"
+                className="w-full min-h-[46px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/10 text-xs font-bold text-white cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-4 h-4" />
                 <span>{tr('Return to Public Website', 'सार्वजनिक संकेतस्थळावर जा')}</span>
               </button>
             </div>

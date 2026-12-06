@@ -45,6 +45,7 @@ interface MemberProfileResponse {
     membershipCode: string;
     fullName: string;
     photoUrl: string;
+    mobileNumber?: string | null;
     mobileMasked: string;
     mobileLast4: string;
     dateOfBirth: string;
@@ -232,6 +233,12 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
   const [editConflict, setEditConflict] = useState(false);
 
+  // Inline quick-save for legacy masked mobile numbers right inside the Mobile Number field
+  const [inlineMobileOpen, setInlineMobileOpen] = useState(false);
+  const [inlineMobileInput, setInlineMobileInput] = useState('');
+  const [inlineMobileBusy, setInlineMobileBusy] = useState(false);
+  const [inlineMobileError, setInlineMobileError] = useState<string | null>(null);
+
   const canEdit = staff.permissions.includes('members:edit_details');
   const canCardOps = staff.permissions.includes('members:card_qr_ops');
   const canCancel = staff.permissions.includes('members:cancel');
@@ -252,8 +259,45 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
   };
 
   useEffect(() => {
+    setInlineMobileOpen(false);
+    setInlineMobileInput('');
+    setInlineMobileError(null);
     void fetchProfile();
   }, [membershipCode, token]);
+
+  const handleSaveInlineMobile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    const digits = inlineMobileInput.replace(/\D+/g, '');
+    if (digits.length !== 10 || !/^[6-9]/.test(digits)) {
+      setInlineMobileError('Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    setInlineMobileBusy(true);
+    setInlineMobileError(null);
+    const res = await opsFetch(`/v7/members/${encodeURIComponent(profile.personal.membershipCode)}/edit`, {
+      method: 'PATCH',
+      token,
+      body: {
+        expectedRecordVersion: profile.personal.recordVersion,
+        mobileNumber: digits,
+        reason: 'Updated full 10-digit mobile number for legacy membership record'
+      }
+    });
+    setInlineMobileBusy(false);
+    if (!res.ok) {
+      setInlineMobileError(res.message || 'Unable to save mobile number.');
+      return;
+    }
+    setInlineMobileOpen(false);
+    setInlineMobileInput('');
+    setActionFeedback({
+      type: 'ok',
+      text: tr('Full 10-digit mobile number saved.', 'पूर्ण १०-अंकी मोबाईल क्रमांक जतन झाला.')
+    });
+    await fetchProfile();
+    onMemberUpdated?.();
+  };
 
   const openEditModal = async () => {
     if (!profile) return;
@@ -320,7 +364,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
       cardLanguage: editForm.cardLanguage
     };
     if (editForm.dateOfBirth.trim()) payload.dateOfBirth = editForm.dateOfBirth.trim();
-    if (editForm.mobile.trim()) payload.mobile = editForm.mobile.trim();
+    if (editForm.mobile.trim()) payload.mobileNumber = editForm.mobile.trim();
     if (editForm.address.trim()) payload.address = editForm.address.trim();
     if (editForm.residentialWardId) payload.residentialWardId = editForm.residentialWardId;
     if (profile.personal.piiAuthorized) {
@@ -500,6 +544,11 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
               </div>
               <p className="text-xs font-bold text-slate-700 truncate">
                 {profile?.personal.fullName || tr('Loading member profile...', 'सदस्य प्रोफाइल लोड होत आहे...')}
+                {profile?.personal.mobileNumber ? (
+                  <span className="ml-2 font-mono font-semibold text-slate-500">
+                    · {profile.personal.mobileNumber}
+                  </span>
+                ) : null}
               </p>
             </div>
           </div>
@@ -597,7 +646,66 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase text-slate-400">Mobile Number</p>
-                        <p className="font-mono font-semibold text-slate-800">{profile.personal.mobileMasked}</p>
+                        {inlineMobileOpen ? (
+                          <form onSubmit={(e) => void handleSaveInlineMobile(e)} className="mt-1 space-y-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="tel"
+                                inputMode="numeric"
+                                maxLength={10}
+                                autoFocus
+                                value={inlineMobileInput}
+                                onChange={(e) =>
+                                  setInlineMobileInput(e.target.value.replace(/\D+/g, '').slice(0, 10))
+                                }
+                                placeholder={`6 digits + ${profile.personal.mobileLast4}`}
+                                className="w-32 h-7 px-2 rounded border border-blue-400 font-mono text-xs text-[#10285D] focus:outline-none focus:ring-1 focus:ring-[#073997]"
+                              />
+                              <button
+                                type="submit"
+                                disabled={inlineMobileBusy || inlineMobileInput.length !== 10}
+                                className="h-7 px-2.5 rounded bg-[#073997] hover:bg-[#10285D] text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                              >
+                                {inlineMobileBusy ? '...' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInlineMobileOpen(false);
+                                  setInlineMobileError(null);
+                                }}
+                                className="h-7 px-1.5 rounded border border-slate-300 text-[10px] font-bold text-slate-600 cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </div>
+                            {inlineMobileError && (
+                              <p className="text-[10px] font-semibold text-rose-700">{inlineMobileError}</p>
+                            )}
+                          </form>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <p
+                              data-testid="ops-profile-mobile-number"
+                              className="font-mono font-bold text-[#10285D] select-all tabular-nums"
+                            >
+                              {profile.personal.mobileNumber || profile.personal.mobileMasked}
+                            </p>
+                            {!profile.personal.mobileNumber && profile.personal.piiAuthorized && canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInlineMobileInput('');
+                                  setInlineMobileError(null);
+                                  setInlineMobileOpen(true);
+                                }}
+                                className="px-1.5 py-0.5 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[10px] font-bold text-[#073997] cursor-pointer"
+                              >
+                                Enter full no.
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase text-slate-400">Date of Birth / Age</p>
@@ -1066,7 +1174,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                   type="tel"
                   value={editForm.mobile}
                   onChange={(e) => setEditForm((f) => ({ ...f, mobile: e.target.value }))}
-                  placeholder={`Current: ${profile.personal.mobileMasked}`}
+                  placeholder={`Current: ${profile.personal.mobileNumber || profile.personal.mobileMasked}`}
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-300"
                 />
               </div>

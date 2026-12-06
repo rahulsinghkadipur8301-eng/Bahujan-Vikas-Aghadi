@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type express from 'express';
+import { normalizeOrigin, parseAllowedOrigins } from './cloudRunSecurity.ts';
 
 export const EVENT_SESSION_COOKIE_NAME = 'bva_event_session';
 export const EVENT_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -209,12 +210,18 @@ export function verifyEventCsrfRequest(req: express.Request): boolean {
   }
   const origin = req.headers.origin;
   const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
-  if (typeof origin === 'string' && host) {
-    try {
-      const originHost = new URL(origin).host;
-      if (originHost === host) return true;
-    } catch {
-      return false;
+  if (typeof origin === 'string') {
+    const normalized = normalizeOrigin(origin);
+    if (normalized && parseAllowedOrigins().has(normalized)) {
+      return true;
+    }
+    if (host) {
+      try {
+        const originHost = new URL(origin).host;
+        if (originHost === host) return true;
+      } catch {
+        return false;
+      }
     }
   }
   return false;

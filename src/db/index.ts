@@ -6,7 +6,37 @@ declare global {
   var _postgresPool: Pool | undefined;
 }
 
+export interface DatabaseRuntimeSummary {
+  configured: boolean;
+  provider: 'google_cloud_sql' | 'postgres_url' | 'unconfigured';
+  transport: 'unix_socket' | 'tcp' | 'none';
+}
+
+function resolveCloudSqlHost(): string | null {
+  const explicitHost = (process.env.SQL_HOST || '').trim();
+  if (explicitHost) return explicitHost;
+  const connName = (process.env.CLOUD_SQL_CONNECTION_NAME || '').trim();
+  if (connName) {
+    return `/cloudsql/${connName.replace(/^\/+/, '')}`;
+  }
+  return null;
+}
+
+function hasCloudSqlConfig(): boolean {
+  return Boolean(
+    resolveCloudSqlHost() &&
+      (process.env.SQL_USER || '').trim() &&
+      (process.env.SQL_PASSWORD || '').trim() &&
+      (process.env.SQL_DB_NAME || '').trim()
+  );
+}
+
 function getDatabaseUrl(): string | null {
+  // Never fall back to DATABASE_URL / POSTGRES_URL when Cloud SQL mode is forced or Cloud SQL vars are configured.
+  const dbMode = (process.env.BVA_DB_MODE || '').trim().toLowerCase();
+  if (dbMode === 'cloudsql' || hasCloudSqlConfig()) {
+    return null;
+  }
   const url = (
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
@@ -18,16 +48,32 @@ function getDatabaseUrl(): string | null {
   return url || null;
 }
 
-export function isPostgresConfigured(): boolean {
-  if (getDatabaseUrl()) {
-    return true;
+export function getDatabaseRuntimeSummary(): DatabaseRuntimeSummary {
+  if (hasCloudSqlConfig()) {
+    const host = resolveCloudSqlHost() || '';
+    return {
+      configured: true,
+      provider: 'google_cloud_sql',
+      transport: host.startsWith('/') ? 'unix_socket' : 'tcp'
+    };
   }
-  return Boolean(
-    process.env.SQL_HOST &&
-      process.env.SQL_USER &&
-      process.env.SQL_PASSWORD &&
-      process.env.SQL_DB_NAME
-  );
+  const url = getDatabaseUrl();
+  if (url) {
+    return {
+      configured: true,
+      provider: 'postgres_url',
+      transport: 'tcp'
+    };
+  }
+  return {
+    configured: false,
+    provider: 'unconfigured',
+    transport: 'none'
+  };
+}
+
+export function isPostgresConfigured(): boolean {
+  return hasCloudSqlConfig() || Boolean(getDatabaseUrl());
 }
 
 function parseBoundedInt(raw: string | undefined, fallback: number, min: number, max: number): number {
@@ -36,7 +82,7 @@ function parseBoundedInt(raw: string | undefined, fallback: number, min: number,
   return Math.max(min, Math.min(max, Math.floor(parsed)));
 }
 
-function shouldUseSsl(connectionString: string | null): boolean | { rejectUnauthorized: boolean } {
+function shouldUseSsl(connectionString: string | null, resolvedHost: string | null): boolean | { rejectUnauthorized: boolean } {
   const explicit = (process.env.PG_SSL || '').trim().toLowerCase();
   if (explicit === 'false' || explicit === '0' || explicit === 'disable') return false;
   if (explicit === 'true' || explicit === '1' || explicit === 'require') {
@@ -52,12 +98,32 @@ function shouldUseSsl(connectionString: string | null): boolean | { rejectUnauth
     }
     return false;
   }
-  const host = (process.env.SQL_HOST || '').trim();
-  // Unix socket paths (e.g. /app/cloudsql/...) do not use TLS
+  const host = (resolvedHost || '').trim();
+  // Cloud SQL Auth Proxy Unix sockets (/cloudsql/... or /app/cloudsql/...) encrypt via IAM mTLS outside pg SSL
   if (!host || host.startsWith('/') || host === 'localhost' || host === '127.0.0.1') {
     return false;
   }
   return Boolean(process.env.VERCEL) ? { rejectUnauthorized: false } : false;
+}
+
+function isExpectedIdleDisconnect(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as { code?: unknown; message?: unknown };
+  const code = typeof record.code === 'string' ? record.code : '';
+  const message = typeof record.message === 'string' ? record.message : '';
+  return (
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
+    code === 'ETIMEDOUT' ||
+    code === '57P01' ||
+    code === '57P02' ||
+    code === '57P03' ||
+    code === '08003' ||
+    code === '08006' ||
+    /connection terminated unexpectedly/i.test(message) ||
+    /terminating connection due to administrator command/i.test(message) ||
+    /server closed the connection unexpectedly/i.test(message)
+  );
 }
 
 export const createPool = () => {
@@ -66,10 +132,12 @@ export const createPool = () => {
     const maxConnections = parseBoundedInt(process.env.PG_POOL_MAX, defaultMax, 2, 50);
     const statementTimeoutMs = parseBoundedInt(process.env.PG_STATEMENT_TIMEOUT_MS, 15000, 1000, 60000);
     const connectionTimeoutMillis = parseBoundedInt(process.env.PG_CONNECTION_TIMEOUT_MS, 15000, 2000, 30000);
-    const idleTimeoutMillis = parseBoundedInt(process.env.PG_IDLE_TIMEOUT_MS, 30000, 5000, 120000);
+    // Keep default idle timeout short (10s) so idle sockets close cleanly before Cloud SQL scale-to-zero / proxy drop.
+    const idleTimeoutMillis = parseBoundedInt(process.env.PG_IDLE_TIMEOUT_MS, 10000, 2000, 120000);
 
-    const connectionString = getDatabaseUrl();
-    const ssl = shouldUseSsl(connectionString);
+    const cloudSqlHost = hasCloudSqlConfig() ? resolveCloudSqlHost() : null;
+    const connectionString = cloudSqlHost ? null : getDatabaseUrl();
+    const ssl = shouldUseSsl(connectionString, cloudSqlHost);
 
     if (connectionString) {
       global._postgresPool = new Pool({
@@ -78,14 +146,17 @@ export const createPool = () => {
         max: maxConnections,
         connectionTimeoutMillis,
         idleTimeoutMillis,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10000,
         statement_timeout: statementTimeoutMs,
         query_timeout: statementTimeoutMs + 2000
       });
     } else {
       const port = process.env.SQL_PORT ? Number(process.env.SQL_PORT) : undefined;
+      const isUnixSocket = Boolean(cloudSqlHost && cloudSqlHost.startsWith('/'));
       global._postgresPool = new Pool({
-        host: process.env.SQL_HOST,
-        port: Number.isInteger(port) ? port : undefined,
+        host: cloudSqlHost || process.env.SQL_HOST,
+        port: !isUnixSocket && Number.isInteger(port) ? port : undefined,
         user: process.env.SQL_USER,
         password: process.env.SQL_PASSWORD,
         database: process.env.SQL_DB_NAME,
@@ -93,13 +164,26 @@ export const createPool = () => {
         max: maxConnections,
         connectionTimeoutMillis,
         idleTimeoutMillis,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10000,
         statement_timeout: statementTimeoutMs,
         query_timeout: statementTimeoutMs + 2000
       });
     }
 
     global._postgresPool.on('error', (err) => {
-      console.error('Unexpected error on idle SQL pool client:', err);
+      if (isExpectedIdleDisconnect(err)) {
+        // Cloud SQL scale-to-zero / proxy idle disconnects are expected; pg.Pool automatically
+        // discards the stale idle client and creates a fresh connection on the next query.
+        console.warn('[pg-pool] Idle database connection closed by server/proxy; pool will reconnect on next query.');
+        return;
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? ` (code=${(err as { code: string }).code})`
+          : '';
+      console.error(`[pg-pool] SQL pool client error: ${message}${code}`);
     });
   }
   return global._postgresPool;

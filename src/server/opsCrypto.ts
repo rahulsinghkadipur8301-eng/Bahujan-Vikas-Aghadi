@@ -171,6 +171,34 @@ export function decryptMfaSecret(encoded: string): string {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
 }
 
+export function encryptMemberMobile(normalized10DigitMobile: string): string {
+  const clean = (normalized10DigitMobile || '').replace(/\D+/g, '').slice(-10);
+  const key = getMasterKeyMaterial();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(clean, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `mob1:${iv.toString('base64url')}:${tag.toString('base64url')}:${ciphertext.toString('base64url')}`;
+}
+
+export function decryptMemberMobile(encoded: string | null | undefined): string | null {
+  if (!encoded || typeof encoded !== 'string') return null;
+  const parts = encoded.split(':');
+  if (parts.length !== 4 || parts[0] !== 'mob1') return null;
+  try {
+    const key = getMasterKeyMaterial();
+    const iv = Buffer.from(parts[1], 'base64url');
+    const tag = Buffer.from(parts[2], 'base64url');
+    const ciphertext = Buffer.from(parts[3], 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+    return /^[6-9]\d{9}$/.test(plain) ? plain : null;
+  } catch {
+    return null;
+  }
+}
+
 export function generateSessionToken(): string {
   return `bva_ops_${crypto.randomBytes(32).toString('base64url')}`;
 }

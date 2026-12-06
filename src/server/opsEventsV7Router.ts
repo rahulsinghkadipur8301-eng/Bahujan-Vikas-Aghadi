@@ -20,7 +20,7 @@ import {
   normalizeMembershipCode
 } from '../utils/membershipRules.ts';
 import { buildPhotoRouteUrl } from './membershipSecurity.ts';
-import { generateEntityId } from './opsCrypto.ts';
+import { decryptMemberMobile, generateEntityId, maskMobileLast4 } from './opsCrypto.ts';
 import { hasPermission } from './opsRbac.ts';
 import {
   ExportMetadata,
@@ -354,6 +354,8 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
     deps.requireVerifiedStaff,
     deps.requirePermission('events:read'),
     async (req: OpsRequest, res) => {
+      const staff = req.staff!;
+      const canSeePii = hasPermission(staff.role, 'members:reveal_pii');
       const eventId = (req.params.eventId || '').trim();
       try {
         const evRows = await db.select().from(bvaEvents).where(eq(bvaEvents.eventId, eventId)).limit(1);
@@ -374,6 +376,8 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
               note: bvaEventAttendance.note,
               checkedInAt: bvaEventAttendance.checkedInAt,
               fullName: bvaMemberships.fullName,
+              mobileLast4: bvaMemberships.mobileLast4,
+              mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted,
               wardId: bvaMemberships.residentialWardId,
               locality: bvaMemberships.locality,
               recordStatus: bvaMemberships.recordStatus
@@ -474,6 +478,8 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
             id: a.id,
             membershipCode: a.membershipCode,
             fullName: a.fullName || 'Unknown Member',
+            mobileNumber: canSeePii ? decryptMemberMobile(a.mobileNumberEncrypted) : null,
+            mobileMasked: a.mobileLast4 ? maskMobileLast4(a.mobileLast4) : '—',
             wardId: a.wardId,
             locality: a.locality || '',
             recordStatus: a.recordStatus || 'unknown',
@@ -945,10 +951,13 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
           return res.status(404).json({ code: 'EVENT_NOT_FOUND', message: 'Event not found.' });
         }
 
+        const canSeePii = hasPermission(staff.role, 'members:reveal_pii');
         const attendanceRows = await db
           .select({
             membershipCode: bvaEventAttendance.membershipCode,
             fullName: bvaMemberships.fullName,
+            mobileLast4: bvaMemberships.mobileLast4,
+            mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted,
             wardId: bvaMemberships.residentialWardId,
             locality: bvaMemberships.locality,
             sessionKey: bvaEventAttendance.sessionKey,
@@ -974,12 +983,13 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
           recordCount: attendanceRows.length,
           purpose,
           privacyNotice:
-            'Contains minimal operational attendance identity fields only. Excludes DOB, mobile, residential address, gender, and mother tongue.'
+            'Authorized operational attendance export. Excludes DOB, residential address, gender, and mother tongue.'
         };
 
         const columns = [
           { key: 'membershipCode', label: 'Membership ID' },
           { key: 'fullName', label: 'Full Name' },
+          { key: 'mobileNumber', label: 'Mobile Number' },
           { key: 'wardId', label: 'Ward' },
           { key: 'locality', label: 'Locality' },
           { key: 'sessionKey', label: 'Session' },
@@ -989,17 +999,21 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
           { key: 'staffEmail', label: 'Check-In Staff' }
         ];
 
-        const exportRows = attendanceRows.map((a) => ({
-          membershipCode: a.membershipCode,
-          fullName: a.fullName || '',
-          wardId: a.wardId || '',
-          locality: a.locality || '',
-          sessionKey: a.sessionKey,
-          checkinMethod: a.checkinMethod,
-          attendanceStatus: a.attendanceStatus,
-          checkedInAtIst: formatIstTimestamp(a.checkedInAt),
-          staffEmail: a.staffEmail
-        }));
+        const exportRows = attendanceRows.map((a) => {
+          const decryptedMobile = canSeePii ? decryptMemberMobile(a.mobileNumberEncrypted) : null;
+          return {
+            membershipCode: a.membershipCode,
+            fullName: a.fullName || '',
+            mobileNumber: decryptedMobile || (a.mobileLast4 ? maskMobileLast4(a.mobileLast4) : ''),
+            wardId: a.wardId || '',
+            locality: a.locality || '',
+            sessionKey: a.sessionKey,
+            checkinMethod: a.checkinMethod,
+            attendanceStatus: a.attendanceStatus,
+            checkedInAtIst: formatIstTimestamp(a.checkedInAt),
+            staffEmail: a.staffEmail
+          };
+        });
 
         await db.insert(bvaExportAuditLogs).values({
           exportId,

@@ -70,6 +70,8 @@ interface EventDetailResponse {
     id: number;
     membershipCode: string;
     fullName: string;
+    mobileNumber?: string | null;
+    mobileMasked?: string | null;
     wardId: string | null;
     locality: string;
     recordStatus: string;
@@ -581,6 +583,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
                 <tr>
                   <th className="px-3 py-2">Membership ID</th>
                   <th className="px-3 py-2">Member Name</th>
+                  <th className="px-3 py-2">Mobile Number</th>
                   <th className="px-3 py-2">Locality / Ward</th>
                   <th className="px-3 py-2">Method</th>
                   <th className="px-3 py-2">Status</th>
@@ -592,11 +595,11 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {detailLoading ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">Loading attendance...</td>
+                    <td colSpan={9} className="px-4 py-8 text-center text-slate-500">Loading attendance...</td>
                   </tr>
                 ) : detail.attendance.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
                       No members checked in yet. Launch Live QR Check-In to scan attendees.
                     </td>
                   </tr>
@@ -605,6 +608,9 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
                     <tr key={a.id}>
                       <td className="px-3 py-2 font-mono font-bold text-[#073997]">{a.membershipCode}</td>
                       <td className="px-3 py-2 font-bold text-[#15243A]">{a.fullName}</td>
+                      <td className="px-3 py-2 font-mono font-semibold text-[#15243A] whitespace-nowrap tabular-nums">
+                        {a.mobileNumber || a.mobileMasked || '—'}
+                      </td>
                       <td className="px-3 py-2 text-slate-600">{a.locality} {a.wardId ? `(${a.wardId})` : ''}</td>
                       <td className="px-3 py-2 font-mono text-[11px]">{a.checkinMethod}</td>
                       <td className="px-3 py-2 font-bold">{a.attendanceStatus}</td>

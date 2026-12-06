@@ -67,50 +67,97 @@
 }
 
 /* ============================================================================
-   UNIFIED SITE-WIDE TYPOGRAPHY & SECTION RHYTHM SYSTEM
-   Every section title has the EXACT same scale; every summary has the EXACT same scale.
+   UNIFIED SITE-WIDE TYPOGRAPHY & AIRY RESPONSIVE SECTION RHYTHM SYSTEM
+   Fluid clamp() scale tuned for 320px–1440px + native Devanagari glyph clearance
    ============================================================================ */
 .bva-section {
   position: relative;
   width: 100%;
-  padding-top: clamp(1.75rem, 2.8vw, 2.75rem);
-  padding-bottom: clamp(1.75rem, 2.8vw, 2.75rem);
+  padding-top: clamp(2.5rem, 5vw, 3.35rem);
+  padding-bottom: clamp(2.5rem, 5vw, 3.35rem);
   overflow-x: clip;
 }
 
 .bva-section-eyebrow {
   font-family: var(--font-display);
-  font-size: 0.75rem;
+  font-size: clamp(0.7rem, 2.3vw, 0.775rem);
   font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0.2em;
+  line-height: 1.45;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #073997;
 }
 
+@media (min-width: 640px) {
+  .bva-section-eyebrow {
+    letter-spacing: 0.2em;
+  }
+}
+
 .bva-section-title {
   font-family: var(--font-display);
-  font-size: clamp(1.85rem, 3.1vw, 2.65rem);
+  font-size: clamp(1.5rem, 5.4vw, 2.55rem);
   font-weight: 800;
-  line-height: 1.16;
+  line-height: 1.22;
   letter-spacing: -0.02em;
   color: #0A1B42;
+  overflow-wrap: break-word;
 }
 
 .bva-section-summary {
   font-family: var(--font-sans);
-  font-size: 1rem;
+  font-size: clamp(0.9375rem, 2.6vw, 1.03125rem);
   font-weight: 400;
-  line-height: 1.7;
+  line-height: 1.68;
   color: #334155;
   max-width: 46rem;
 }
 
 .bva-body-text {
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  line-height: 1.65;
+  font-size: clamp(0.9375rem, 2.4vw, 1rem);
+  line-height: 1.66;
   color: #334155;
+}
+
+/* Native Devanagari (Marathi & Hindi) Typography Polish — preserves continuous shirorekha bar & matra clearance */
+html[lang="mr"] .bva-section-title,
+html[lang="hi"] .bva-section-title {
+  line-height: 1.32;
+  letter-spacing: 0;
+  font-family: var(--font-marathi);
+}
+
+html[lang="mr"] .bva-section-eyebrow,
+html[lang="hi"] .bva-section-eyebrow {
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-family: var(--font-marathi);
+}
+
+html[lang="mr"] .bva-section-summary,
+html[lang="hi"] .bva-section-summary,
+html[lang="mr"] .bva-body-text,
+html[lang="hi"] .bva-body-text {
+  line-height: 1.74;
+  font-family: var(--font-marathi);
+}
+
+/* Standardized Mobile Touch & Form Sizing Helpers */
+.bva-touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.bva-form-field {
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+@media (min-width: 640px) {
+  .bva-form-field {
+    font-size: 0.9375rem;
+  }
 }
 
 /* Clean Ornamental Section Divider */
@@ -655,5 +702,24 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Native App-Shell Polish when launched as an installed Standalone PWA */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  select,
+  [contenteditable="true"],
+  .selectable-text {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }

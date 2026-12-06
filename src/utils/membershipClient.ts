@@ -10,6 +10,15 @@ import type {
   LocationReferenceBundle,
   WardSuggestionResponse
 } from './wardSuggestionRules';
+import { apiUrl, resolveApiAssetUrl } from './apiBase';
+
+function normalizeRecordPhotoUrl<T extends { photoDataUrl?: string }>(record: T): T {
+  if (!record.photoDataUrl) return record;
+  return {
+    ...record,
+    photoDataUrl: resolveApiAssetUrl(record.photoDataUrl)
+  };
+}
 
 export interface BackendHealthStatus {
   available: boolean;
@@ -38,6 +47,12 @@ export interface MembershipPublicLookupSuccess {
   record: PublicMembershipCardRecord;
 }
 
+export interface MembershipMobileLookupSuccess {
+  ok: true;
+  status: number;
+  records: PublicMembershipCardRecord[];
+}
+
 export interface MembershipUnlockSuccess {
   ok: true;
   status: number;
@@ -59,7 +74,7 @@ export async function checkMembershipBackendHealth(
   signal?: AbortSignal
 ): Promise<BackendHealthStatus> {
   try {
-    const res = await fetch('/api/memberships/health', {
+    const res = await fetch(apiUrl('/api/memberships/health'), {
       method: 'GET',
       headers: { Accept: 'application/json' },
       cache: 'no-store',
@@ -102,7 +117,7 @@ export async function fetchVerifiedWards(
   signal?: AbortSignal
 ): Promise<VerifiedWardClientOption[]> {
   try {
-    const res = await fetch('/api/memberships/wards', {
+    const res = await fetch(apiUrl('/api/memberships/wards'), {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal
@@ -121,7 +136,7 @@ export async function fetchLocationReferenceBundle(
   signal?: AbortSignal
 ): Promise<LocationReferenceBundle | null> {
   try {
-    const res = await fetch('/api/memberships/locations', {
+    const res = await fetch(apiUrl('/api/memberships/locations'), {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal
@@ -149,7 +164,7 @@ export async function suggestResidentialWards(
   signal?: AbortSignal
 ): Promise<WardSuggestionResponse | null> {
   try {
-    const res = await fetch('/api/memberships/suggest-wards', {
+    const res = await fetch(apiUrl('/api/memberships/suggest-wards'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(payload),
@@ -178,7 +193,7 @@ export async function validatePublicReferralCodeClient(
 ): Promise<ClientReferralValidationResponse> {
   try {
     const res = await fetch(
-      `/api/memberships/referrals/validate?code=${encodeURIComponent(code.trim())}`,
+      apiUrl(`/api/memberships/referrals/validate?code=${encodeURIComponent(code.trim())}`),
       {
         method: 'GET',
         headers: { Accept: 'application/json' },
@@ -223,7 +238,7 @@ export async function createMembershipRecord(
       headers.Authorization = `Bearer ${options.firebaseIdToken}`;
     }
 
-    const res = await fetch('/api/memberships', {
+    const res = await fetch(apiUrl('/api/memberships'), {
       method: 'POST',
       headers,
       body: JSON.stringify(input),
@@ -252,7 +267,7 @@ export async function createMembershipRecord(
     return {
       ok: true,
       status: res.status,
-      record: payload.record,
+      record: normalizeRecordPhotoUrl(payload.record),
       personalAccessToken: payload.personalAccessToken || ''
     };
   } catch (err) {
@@ -279,7 +294,7 @@ export async function fetchMembershipRecordByCode(
   signal?: AbortSignal
 ): Promise<MembershipPublicLookupSuccess | MembershipApiError> {
   try {
-    const res = await fetch(`/api/memberships/${encodeURIComponent(code)}`, {
+    const res = await fetch(apiUrl(`/api/memberships/${encodeURIComponent(code)}`), {
       method: 'GET',
       headers: { Accept: 'application/json' },
       cache: 'no-store',
@@ -315,7 +330,68 @@ export async function fetchMembershipRecordByCode(
     return {
       ok: true,
       status: res.status,
-      record: payload.record
+      record: normalizeRecordPhotoUrl(payload.record)
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        status: 0,
+        code: 'ABORTED',
+        message: 'Lookup superseded.'
+      };
+    }
+    return {
+      ok: false,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Service Temporarily Unavailable'
+    };
+  }
+}
+
+export async function lookupMembershipRecordsByMobile(
+  mobileNumber: string,
+  signal?: AbortSignal
+): Promise<MembershipMobileLookupSuccess | MembershipApiError> {
+  try {
+    const res = await fetch(apiUrl('/api/memberships/lookup-mobile'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      cache: 'no-store',
+      body: JSON.stringify({ mobileNumber }),
+      signal
+    });
+    const payload = (await res.json().catch(() => null)) as {
+      records?: PublicMembershipCardRecord[];
+      code?: string;
+      message?: string;
+    } | null;
+
+    if (res.status === 404) {
+      return {
+        ok: false,
+        status: 404,
+        code: payload?.code || 'NOT_FOUND',
+        message: payload?.message || 'No saved membership card matches this mobile number.'
+      };
+    }
+    if (!res.ok || !Array.isArray(payload?.records) || payload.records.length === 0) {
+      return {
+        ok: false,
+        status: res.status,
+        code: payload?.code || 'LOOKUP_ERROR',
+        message: payload?.message || 'Service Temporarily Unavailable'
+      };
+    }
+
+    return {
+      ok: true,
+      status: res.status,
+      records: payload.records.map((r) => normalizeRecordPhotoUrl(r))
     };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
@@ -355,7 +431,7 @@ export async function unlockPersonalMembershipCard(params: {
       headers.Authorization = `Bearer ${params.firebaseIdToken}`;
     }
 
-    const res = await fetch(`/api/memberships/${encodeURIComponent(params.code)}/unlock`, {
+    const res = await fetch(apiUrl(`/api/memberships/${encodeURIComponent(params.code)}/unlock`), {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -384,7 +460,7 @@ export async function unlockPersonalMembershipCard(params: {
     return {
       ok: true,
       status: res.status,
-      record: payload.record,
+      record: normalizeRecordPhotoUrl(payload.record),
       personalAccessToken: payload.personalAccessToken || ''
     };
   } catch (err) {

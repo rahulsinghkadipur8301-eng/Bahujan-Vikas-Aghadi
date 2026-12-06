@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowUp, ExternalLink } from 'lucide-react';
 import { BvaEmblem } from './BvaEmblem';
+import { ExpandableDisclosure } from './common/ExpandableDisclosure';
 import { Lang, RouteId, t } from '../data/dossier/types';
 import { PARTY_IDENTITY } from '../data/dossier/partyAndHistory';
 
@@ -31,7 +32,7 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
   ];
 
   return (
-    <footer className="relative z-10 w-full bg-[#F4F2EC]/38 text-[#0A1B42] pt-16 pb-24 md:pb-12 border-t-2 border-[#0A1B42]/20 overflow-hidden">
+    <footer className="relative z-10 w-full bg-[#F4F2EC]/88 backdrop-blur-xs text-[#0A1B42] pt-12 sm:pt-16 pb-28 md:pb-12 border-t-2 border-[#0A1B42]/20 overflow-hidden">
       {/* Subtle architectural top signature #FFF033 / dark-blue hairline */}
       <div
         aria-hidden="true"
@@ -39,7 +40,7 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
       />
 
       <div className="bva-container relative z-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-10 border-b border-[#0A1B42]/12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 sm:gap-10 pb-10 border-b border-[#0A1B42]/12">
           {/* Column 1: Identity */}
           <div className="lg:col-span-5 space-y-4">
             <div className="flex items-center gap-3">
@@ -51,19 +52,19 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
                 <p className="text-[11px] font-black text-[#073997] tracking-widest uppercase font-display">
                   BAHUJAN VIKAS AAGHADI
                 </p>
-                <p className="text-[10px] font-semibold text-[#526075] tracking-wider uppercase">
+                <p className="text-[10.5px] font-semibold text-[#526075] tracking-wider uppercase">
                   VASAI · VIRAR · NALASOPARA · PALGHAR
                 </p>
               </div>
             </div>
 
-            <p className="text-sm text-[#475569] leading-relaxed max-w-md">
+            <p className="text-[14.5px] text-[#334155] leading-relaxed max-w-md font-marathi">
               {currentLang === 'en'
                 ? 'A local political party serving the people of Vasai, Virar, Nalasopara, and Palghar — focused on water supply, education, sports, and everyday civic services.'
                 : t(PARTY_IDENTITY.introParagraph, currentLang)}
             </p>
 
-            <div className="text-[11px] font-mono text-[#526075] space-y-1">
+            <div className="text-[12px] font-mono text-[#526075] space-y-1">
               <p>ECI Registration Date: 6 March 2007 · Symbol: Whistle (शिट्टी)</p>
               <p>Registered Unrecognised Political Party (distinct from VBA)</p>
             </div>
@@ -74,13 +75,13 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
             <h4 className="text-xs font-extrabold text-[#0A1B42] tracking-wider uppercase font-display">
               {currentLang === 'mr' ? 'मुख्य विभाग' : currentLang === 'hi' ? 'प्रमुख अनुभाग' : 'Key Sections'}
             </h4>
-            <ul className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs font-semibold text-[#334155]">
+            <ul className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-y-1.5 gap-x-4 text-[13px] font-semibold text-[#334155]">
               {navColumns.map((item) => (
                 <li key={item.route}>
                   <button
                     type="button"
                     onClick={() => onNavigate(item.route, item.subTab)}
-                    className="hover:text-[#073997] transition-colors cursor-pointer text-left py-2 min-h-[40px] flex items-center"
+                    className="w-full hover:text-[#073997] transition-colors cursor-pointer text-left py-2 min-h-[44px] flex items-center font-marathi"
                   >
                     {t(item.label, currentLang)}
                   </button>
@@ -89,40 +90,57 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
             </ul>
           </div>
 
-          {/* Column 3: Authoritative Public Portals */}
-          <div className="lg:col-span-3 space-y-3">
-            <h4 className="text-xs font-extrabold text-[#0A1B42] tracking-wider uppercase font-display">
-              {currentLang === 'mr' ? 'अधिकृत शासकीय संदर्भ' : currentLang === 'hi' ? 'आधिकारिक पोर्टल' : 'Official Portals'}
-            </h4>
-            <ul className="space-y-1 text-xs font-medium text-[#334155]">
-              {officialPortals.map((p) => (
-                <li key={p.url}>
-                  <a
-                    href={p.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 hover:text-[#073997] transition-colors py-1.5 min-h-[38px]"
-                  >
-                    <span>{p.label}</span>
-                    <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
-                  </a>
-                </li>
-              ))}
-            </ul>
+          {/* Column 3: Authoritative Public Portals (Collapsible on Mobile, Always Open on Tablet/Desktop) */}
+          <div className="lg:col-span-3">
+            <ExpandableDisclosure
+              mobileOnly
+              title={
+                currentLang === 'mr'
+                  ? 'अधिकृत शासकीय संदर्भ'
+                  : currentLang === 'hi'
+                  ? 'आधिकारिक सरकारी पोर्टल'
+                  : 'Official Government Portals'
+              }
+              badge={`${officialPortals.length}`}
+              className="md:border-0 md:bg-transparent md:shadow-none md:rounded-none"
+              contentClassName="px-4 py-2 md:p-0"
+              testId="footer-official-portals-disclosure"
+            >
+              <div className="space-y-2.5">
+                <h4 className="hidden md:block text-xs font-extrabold text-[#0A1B42] tracking-wider uppercase font-display">
+                  {currentLang === 'mr' ? 'अधिकृत शासकीय संदर्भ' : currentLang === 'hi' ? 'आधिकारिक पोर्टल' : 'Official Portals'}
+                </h4>
+                <ul className="space-y-1 text-[13px] font-medium text-[#334155]">
+                  {officialPortals.map((p) => (
+                    <li key={p.url}>
+                      <a
+                        href={p.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 hover:text-[#073997] transition-colors py-2 min-h-[44px]"
+                      >
+                        <span>{p.label}</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </ExpandableDisclosure>
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#526075]">
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#526075]">
           <p className="text-center sm:text-left">
             © {new Date().getFullYear()} Bahujan Vikas Aaghadi — Vasai–Virar–Palghar Public Portal
           </p>
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-[#FFF033] border border-[#0A1B42]/20 text-xs font-bold text-[#0A1B42] cursor-pointer transition-colors min-h-[44px]"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-[#FFF033] border border-[#0A1B42]/20 text-[13px] font-bold text-[#0A1B42] cursor-pointer transition-colors min-h-[46px]"
           >
             <span>{currentLang === 'mr' ? 'वर जा' : currentLang === 'hi' ? 'शीर्ष पर जाएँ' : 'Back to top'}</span>
-            <ArrowUp className="w-3.5 h-3.5" />
+            <ArrowUp className="w-4 h-4" />
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { db, isPostgresConfigured } from '../db/index.ts';
+import { db, getDatabaseRuntimeSummary, isPostgresConfigured } from '../db/index.ts';
 import { bvaQrVerifications } from '../db/schema.ts';
 import { getOrCreateUser } from '../db/users.ts';
 import { AuthRequest, optionalAuth } from '../middleware/auth.ts';
@@ -139,10 +139,13 @@ export function createMembershipApiRouter(options?: {
   router.get('/health', (req, res) => {
     const publicOrigin = getOrigin(req);
     const available = Boolean(store && !storeInitError && publicOrigin);
+    const dbSummary = getDatabaseRuntimeSummary();
     res.status(available ? 200 : 503).json({
       available,
       backendConfigured: Boolean(store && !storeInitError),
-      publicOriginConfigured: Boolean(publicOrigin)
+      publicOriginConfigured: Boolean(publicOrigin),
+      databaseProvider: usingPostgres ? dbSummary.provider : 'sqlite_fallback',
+      databaseTransport: usingPostgres ? dbSummary.transport : 'local_file'
     });
   });
 
@@ -371,6 +374,53 @@ export function createMembershipApiRouter(options?: {
         return res.status(503).json({
           code: 'SERVICE_UNAVAILABLE',
           message: 'Membership registration service is temporarily unavailable. Please try again.'
+        });
+      }
+    }
+  );
+
+  // Saved card lookup by registered 10-digit mobile number (POST JSON body so mobile never leaks in URLs/logs)
+  router.post(
+    '/lookup-mobile',
+    express.json({ limit: '4kb' }),
+    async (req, res) => {
+      const publicOrigin = getOrigin(req);
+      if (!store || storeInitError || !publicOrigin) {
+        return res.status(503).json({
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Membership lookup service is temporarily unavailable.'
+        });
+      }
+
+      const clientIp = getClientIp(req);
+      const rate = unlockLimiter.check(`mobile-lookup:${clientIp}`);
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        return res.status(429).json({
+          code: 'RATE_LIMITED',
+          message: 'Too many mobile lookup attempts. Please wait a few minutes and try again.'
+        });
+      }
+
+      const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+      const mobileNumber = typeof body.mobileNumber === 'string' ? body.mobileNumber : '';
+
+      try {
+        const result = await store.lookupMembershipsByMobile(mobileNumber, publicOrigin);
+        if (!result.ok) {
+          return res.status(result.status).json({
+            code: result.code,
+            message: result.message
+          });
+        }
+        return res.status(200).json({
+          records: result.records
+        });
+      } catch {
+        recordTelemetryError('POST /api/memberships/lookup-mobile', 503, 'SERVICE_UNAVAILABLE').catch(() => {});
+        return res.status(503).json({
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Membership lookup service is temporarily unavailable.'
         });
       }
     }

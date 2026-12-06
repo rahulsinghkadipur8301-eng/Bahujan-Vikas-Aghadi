@@ -24,6 +24,7 @@ interface MemberTableRow {
   membershipCode: string;
   fullName: string;
   photoUrl: string;
+  mobileNumber?: string | null;
   mobileMasked: string;
   dateOfBirth: string;
   age: number | null;
@@ -63,9 +64,9 @@ const ALL_TABLE_COLUMNS: Array<{ key: string; label: string; sortKey?: string; d
   { key: 'photo', label: 'Photo', defaultOn: true },
   { key: 'membershipCode', label: 'Membership ID', sortKey: 'membershipCode', defaultOn: true },
   { key: 'fullName', label: 'Full Name', sortKey: 'fullName', defaultOn: true },
+  { key: 'mobileMasked', label: 'Mobile Number', defaultOn: true },
   { key: 'ward', label: 'Ward', sortKey: 'wardNumber', defaultOn: true },
   { key: 'locality', label: 'Locality', sortKey: 'locality', defaultOn: true },
-  { key: 'mobileMasked', label: 'Mobile', defaultOn: false },
   { key: 'pinCode', label: 'PIN', defaultOn: false },
   { key: 'cardLanguage', label: 'Card Lang', defaultOn: false },
   { key: 'issuedAt', label: 'Registered (IST)', sortKey: 'issuedAt', defaultOn: true },
@@ -94,6 +95,8 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
 }) => {
   const tr = (en: string, mr: string) => (lang === 'mr' ? mr : en);
   const canExport = staff.permissions.includes('members:export');
+  const canSeePii = staff.permissions.includes('members:reveal_pii');
+  const canEditDetails = staff.permissions.includes('members:edit_details');
 
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -111,6 +114,16 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<QueryResponse | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+
+  // Quick legacy mobile backfill modal state
+  const [quickMobileRow, setQuickMobileRow] = useState<{
+    membershipCode: string;
+    fullName: string;
+    mobileMasked: string;
+  } | null>(null);
+  const [quickMobileInput, setQuickMobileInput] = useState('');
+  const [quickMobileBusy, setQuickMobileBusy] = useState(false);
+  const [quickMobileError, setQuickMobileError] = useState<string | null>(null);
 
   // Export dialog state
   const [exportOpen, setExportOpen] = useState(false);
@@ -167,10 +180,11 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
   const handleExport = async () => {
     setExporting(true);
     setExportMsg(null);
+    const canSeePii = staff.permissions.includes('members:reveal_pii');
     const exportCols = [
       'membershipCode',
       'fullName',
-      'mobileMasked',
+      canSeePii ? 'mobileNumber' : 'mobileMasked',
       'wardNumber',
       'wardName',
       'locality',
@@ -204,6 +218,34 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
     } else {
       setExportMsg(res.message || 'Export failed.');
     }
+  };
+
+  const handleSaveQuickMobile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickMobileRow) return;
+    const digits = quickMobileInput.replace(/\D+/g, '');
+    if (digits.length !== 10 || !/^[6-9]/.test(digits)) {
+      setQuickMobileError('Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    setQuickMobileBusy(true);
+    setQuickMobileError(null);
+    const res = await opsFetch(`/v7/members/${encodeURIComponent(quickMobileRow.membershipCode)}/edit`, {
+      method: 'PATCH',
+      token,
+      body: {
+        mobileNumber: digits,
+        reason: 'Updated full 10-digit mobile number for legacy membership record'
+      }
+    });
+    setQuickMobileBusy(false);
+    if (!res.ok) {
+      setQuickMobileError(res.message || 'Unable to save mobile number.');
+      return;
+    }
+    setQuickMobileRow(null);
+    setQuickMobileInput('');
+    void runQuery();
   };
 
   const activeFilterCount = countFilterConditions(appliedFilterTree);
@@ -293,24 +335,24 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
             setAppliedSearch(search.trim());
             setPage(1);
           }}
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-2.5"
         >
-          <div className="relative flex-1 min-w-[220px]">
+          <div className="relative flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tr(
-                'Search by Membership ID (BVA-...), Full Name, Locality, Town, PIN, or Mobile last 4...',
-                'सदस्यत्व क्रमांक, नाव, परिसर, पिन कोड किंवा मोबाईल शेवटचे ४ अंक शोधा...'
+                'Search by Membership ID (BVA-...), Mobile Number, Full Name, Locality, Town, or PIN...',
+                'सदस्यत्व क्रमांक, मोबाईल क्रमांक, नाव, परिसर किंवा पिन कोड शोधा...'
               )}
-              className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-300 text-xs bg-white"
+              className="w-full min-h-[44px] sm:min-h-[38px] pl-9 pr-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-xs bg-white"
             />
           </div>
           <button
             type="submit"
-            className="h-9 px-4 rounded-lg bg-[#073997] hover:bg-[#10285D] text-xs font-bold text-white cursor-pointer"
+            className="min-h-[44px] sm:min-h-[38px] px-4 rounded-xl sm:rounded-lg bg-[#073997] hover:bg-[#10285D] text-xs font-bold text-white cursor-pointer"
           >
             {tr('Search', 'शोधा')}
           </button>
@@ -322,7 +364,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                 setAppliedSearch('');
                 setPage(1);
               }}
-              className="h-9 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl sm:rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 cursor-pointer"
             >
               Reset
             </button>
@@ -333,7 +375,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
               setPageSize(Number(e.target.value));
               setPage(1);
             }}
-            className="h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 bg-white"
+            className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl sm:rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 bg-white"
           >
             <option value={15}>15 / page</option>
             <option value={25}>25 / page</option>
@@ -344,13 +386,13 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
 
         {/* Audited Export Bar */}
         {exportOpen && canExport && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center gap-2 text-xs">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex flex-wrap items-center gap-2.5 text-xs">
             <SlidersHorizontal className="w-4 h-4 text-[#073997]" />
             <span className="font-bold text-[#10285D]">Audited Operational Export:</span>
             <select
               value={exportFormat}
               onChange={(e) => setExportFormat(e.target.value as 'xlsx' | 'csv')}
-              className="h-8 px-2 rounded-md border border-slate-300 bg-white font-semibold"
+              className="min-h-[42px] sm:min-h-[34px] px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
             >
               <option value="xlsx">Excel Workbook (.xlsx)</option>
               <option value="csv">UTF-8 CSV (.csv)</option>
@@ -360,13 +402,13 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
               value={exportPurpose}
               onChange={(e) => setExportPurpose(e.target.value)}
               placeholder="Purpose (logged in export audit trail)..."
-              className="h-8 flex-1 min-w-[200px] px-2.5 rounded-md border border-slate-300 bg-white"
+              className="min-h-[42px] sm:min-h-[34px] flex-1 min-w-[200px] px-3 rounded-lg border border-slate-300 bg-white text-base sm:text-xs"
             />
             <button
               type="button"
               disabled={exporting}
               onClick={() => void handleExport()}
-              className="h-8 px-3.5 rounded-md bg-[#073997] text-white font-bold disabled:opacity-50 cursor-pointer"
+              className="min-h-[42px] sm:min-h-[34px] px-4 rounded-lg bg-[#073997] text-white font-bold disabled:opacity-50 cursor-pointer"
             >
               {exporting ? 'Generating...' : `Download ${exportFormat.toUpperCase()}`}
             </button>
@@ -403,15 +445,78 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
         />
       )}
 
-      {/* Spreadsheet-Style Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      {/* Responsive Records Directory: Touch Cards on Mobile (< md) + Full Spreadsheet Table on Tablet/Desktop (>= md) */}
+      <div className="bg-white border border-slate-200 rounded-2xl md:rounded-xl overflow-hidden">
         {error && !filterOpen && (
           <div className="p-4 text-xs font-semibold text-rose-700 bg-rose-50 border-b border-rose-200">
             {error}
           </div>
         )}
 
-        <div className="overflow-x-auto">
+        {/* MOBILE CARD LIST (< md) — Zero Horizontal Squeezing, Full Tap-to-Open Member Drawer */}
+        <div className="md:hidden divide-y divide-slate-100" data-testid="ops-mobile-member-cards">
+          {loading ? (
+            <div className="px-4 py-10 text-center text-sm text-slate-500">
+              Loading membership directory...
+            </div>
+          ) : !data || data.items.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-slate-500">
+              No membership records match your active search or filters.
+            </div>
+          ) : (
+            data.items.map((row) => (
+              <button
+                key={row.membershipCode}
+                type="button"
+                onClick={() => setSelectedCode(row.membershipCode)}
+                className="w-full p-4 text-left flex items-start gap-3.5 hover:bg-blue-50/40 active:bg-blue-50/70 transition-colors cursor-pointer"
+              >
+                <img
+                  src={row.photoUrl}
+                  alt={row.fullName}
+                  className="w-12 h-14 object-cover rounded-lg border border-slate-200 bg-slate-100 shrink-0"
+                  loading="lazy"
+                />
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-extrabold text-[#15243A] leading-snug truncate">
+                      {row.fullName}
+                    </p>
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded text-[10px] font-extrabold uppercase shrink-0 ${
+                        row.recordStatus === 'active'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : row.recordStatus === 'revoked'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200'
+                      }`}
+                    >
+                      {row.recordStatus}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
+                    <span className="font-mono font-extrabold text-[#073997]">
+                      {row.membershipCode}
+                    </span>
+                    <span className="font-bold text-slate-600 tabular-nums">
+                      {row.wardNumber !== null ? `Ward ${String(row.wardNumber).padStart(2, '0')}` : 'Ward —'}
+                    </span>
+                    <span className="font-mono font-semibold text-[#15243A] tabular-nums">
+                      {row.mobileNumber || row.mobileMasked}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 truncate">
+                    {row.locality}
+                    {row.pinCode ? ` · ${row.pinCode}` : ''}
+                  </p>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+
+        {/* DESKTOP & TABLET SPREADSHEET TABLE (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-xs border-collapse">
             <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wide text-slate-600">
               <tr>
@@ -474,6 +579,34 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                         {row.fullName}
                       </td>
                     )}
+                    {visibleColumns.includes('mobileMasked') && (
+                      <td
+                        data-testid={`ops-row-mobile-${row.membershipCode}`}
+                        className="px-3 py-2 font-mono font-semibold text-[#15243A] whitespace-nowrap tabular-nums"
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <span>{row.mobileNumber || row.mobileMasked}</span>
+                          {!row.mobileNumber && canSeePii && canEditDetails && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setQuickMobileRow({
+                                  membershipCode: row.membershipCode,
+                                  fullName: row.fullName,
+                                  mobileMasked: row.mobileMasked
+                                });
+                                setQuickMobileInput('');
+                                setQuickMobileError(null);
+                              }}
+                              className="px-1.5 py-0.5 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[10px] font-sans font-bold text-[#073997] cursor-pointer"
+                            >
+                              Set full
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                     {visibleColumns.includes('ward') && (
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums text-slate-700">
                         {row.wardNumber !== null ? `W${String(row.wardNumber).padStart(2, '0')}` : '—'}
@@ -482,11 +615,6 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                     {visibleColumns.includes('locality') && (
                       <td className="px-3 py-2 text-slate-700 max-w-[180px] truncate">
                         {row.locality}
-                      </td>
-                    )}
-                    {visibleColumns.includes('mobileMasked') && (
-                      <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
-                        {row.mobileMasked}
                       </td>
                     )}
                     {visibleColumns.includes('pinCode') && (
@@ -555,34 +683,90 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
 
         {/* Pagination Footer */}
         {data && (
-          <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2.5 text-xs">
             <span className="text-slate-600 tabular-nums">
               Page <strong>{data.page}</strong> of <strong>{data.totalPages}</strong> · Total{' '}
               <strong>{data.total.toLocaleString('en-IN')}</strong> records
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-[42px] sm:min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 font-bold cursor-pointer"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4" />
                 Prev
               </button>
               <button
                 type="button"
                 disabled={page >= data.totalPages}
                 onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-[42px] sm:min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 font-bold cursor-pointer"
               >
                 Next
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
       </div>
+
+      {/* Quick Legacy Mobile Number Modal */}
+      {quickMobileRow && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={(e) => void handleSaveQuickMobile(e)}
+            className="bg-white border border-slate-200 rounded-xl max-w-sm w-full p-5 space-y-3 text-xs shadow-xl"
+          >
+            <div>
+              <h3 className="text-sm font-extrabold text-[#10285D]">
+                Set Full 10-Digit Mobile Number
+              </h3>
+              <p className="text-slate-600 mt-1">
+                <strong>{quickMobileRow.fullName}</strong> ({quickMobileRow.membershipCode}) · Last 4 on record:{' '}
+                <span className="font-mono font-bold">{quickMobileRow.mobileMasked}</span>
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Older records created before encrypted mobile storage only retained a one-way hash and the last 4 digits. Saving the 10-digit number here stores it securely and displays it across all admin views.
+              </p>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-600 mb-1">10-Digit Mobile Number</label>
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                autoFocus
+                required
+                value={quickMobileInput}
+                onChange={(e) => setQuickMobileInput(e.target.value.replace(/\D+/g, '').slice(0, 10))}
+                placeholder="98XXXXXXXX"
+                className="w-full h-10 px-3 rounded-lg border border-slate-300 font-mono text-sm focus:border-[#073997] focus:outline-none"
+              />
+            </div>
+            {quickMobileError && (
+              <p className="text-rose-700 font-semibold">{quickMobileError}</p>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setQuickMobileRow(null)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={quickMobileBusy || quickMobileInput.length !== 10}
+                className="px-3.5 py-1.5 rounded-lg bg-[#073997] hover:bg-[#10285D] text-white font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {quickMobileBusy ? 'Saving...' : 'Save Mobile Number'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Member Profile Drawer — Preserves table search, filters & page on close! */}
       {selectedCode && (
