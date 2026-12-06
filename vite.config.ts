@@ -129,6 +129,20 @@ export default defineConfig(() => {
               },
             },
             {
+              urlPattern: /\/api\/memberships\/[^/]+\/photo(\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'bva-member-photos-cache',
+                expiration: {
+                  maxEntries: 30,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /\.(?:png|jpg|jpeg|webp|gif)$/i,
               handler: 'CacheFirst',
               options: {

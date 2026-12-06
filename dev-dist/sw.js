@@ -78,7 +78,7 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "0.kkcja46bmqg"
+    "revision": "0.a1u26m586eo"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
@@ -110,6 +110,15 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
       maxAgeSeconds: 86400
     }), new workbox.CacheableResponsePlugin({
       statuses: [200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/memberships\/[^/]+\/photo(\?.*)?$/i, new workbox.CacheFirst({
+    "cacheName": "bva-member-photos-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 30,
+      maxAgeSeconds: 2592000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
     })]
   }), 'GET');
   workbox.registerRoute(/\.(?:png|jpg|jpeg|webp|gif)$/i, new workbox.CacheFirst({

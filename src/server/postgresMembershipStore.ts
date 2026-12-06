@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import { db, closePostgresPool, isPostgresConfigured } from '../db/index.ts';
 import {
+  ensurePostgresSchemaReady,
+  hasMobileNumberEncryptedColumn
+} from '../db/ensureSchema.ts';
+import {
   bvaCardIssuances,
   bvaDuplicateCases,
   bvaMemberPhotos,
@@ -120,6 +124,7 @@ export async function validatePublicReferralCode(
     };
   }
 
+  await ensurePostgresSchemaReady();
   await ensureVerifiedWardsSeeded();
 
   const regRows = await db
@@ -367,6 +372,7 @@ export class PostgresMembershipStore implements MembershipRepository {
       .digest('hex');
 
     try {
+      await ensurePostgresSchemaReady();
       await ensureVerifiedWardsSeeded();
 
       // Fast-path idempotency lookup before starting write transaction
@@ -814,6 +820,7 @@ export class PostgresMembershipStore implements MembershipRepository {
     }
 
     try {
+      await ensurePostgresSchemaReady();
       // Strictly select ONLY deliberately public columns — never touch DOB, address, mobile, gender, or mother tongue
       const rows = await db
         .select({
@@ -877,43 +884,63 @@ export class PostgresMembershipStore implements MembershipRepository {
     const last4 = cleanMobile.slice(-4);
 
     try {
+      await ensurePostgresSchemaReady();
+      const canUseEncryptedMobile = hasMobileNumberEncryptedColumn();
       // Uses idx_bva_memberships_mobile_last4_status for fast candidate lookup,
       // then verifies every candidate in constant time against its salted scrypt hash.
-      const candidates = await db
-        .select({
-          membershipCode: bvaMemberships.membershipCode,
-          fullName: bvaMemberships.fullName,
-          stationTown: bvaMemberships.stationTown,
-          locality: bvaMemberships.locality,
-          cardLanguage: bvaMemberships.cardLanguage,
-          photoObjectKey: bvaMemberships.photoObjectKey,
-          issuedAt: bvaMemberships.issuedAt,
-          recordStatus: bvaMemberships.recordStatus,
-          qrStatus: bvaMemberships.qrStatus,
-          cardVersion: bvaMemberships.cardVersion,
-          ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
-          wardJurisdiction: bvaMemberships.wardJurisdiction,
-          residentialWardId: bvaMemberships.residentialWardId,
-          residentialWardNumber: bvaMemberships.residentialWardNumber,
-          primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource,
-          mobileNumberHash: bvaMemberships.mobileNumberHash,
-          mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted
-        })
-        .from(bvaMemberships)
-        .where(
-          and(
-            eq(bvaMemberships.mobileLast4, last4),
-            eq(bvaMemberships.recordStatus, 'active')
-          )
-        )
-        .orderBy(desc(bvaMemberships.issuedAt))
-        .limit(50);
+      const baseSelect = {
+        membershipCode: bvaMemberships.membershipCode,
+        fullName: bvaMemberships.fullName,
+        stationTown: bvaMemberships.stationTown,
+        locality: bvaMemberships.locality,
+        cardLanguage: bvaMemberships.cardLanguage,
+        photoObjectKey: bvaMemberships.photoObjectKey,
+        issuedAt: bvaMemberships.issuedAt,
+        recordStatus: bvaMemberships.recordStatus,
+        qrStatus: bvaMemberships.qrStatus,
+        cardVersion: bvaMemberships.cardVersion,
+        ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
+        wardJurisdiction: bvaMemberships.wardJurisdiction,
+        residentialWardId: bvaMemberships.residentialWardId,
+        residentialWardNumber: bvaMemberships.residentialWardNumber,
+        primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource,
+        mobileNumberHash: bvaMemberships.mobileNumberHash
+      };
+
+      const candidates = canUseEncryptedMobile
+        ? await db
+            .select({
+              ...baseSelect,
+              mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted
+            })
+            .from(bvaMemberships)
+            .where(
+              and(
+                eq(bvaMemberships.mobileLast4, last4),
+                eq(bvaMemberships.recordStatus, 'active')
+              )
+            )
+            .orderBy(desc(bvaMemberships.issuedAt))
+            .limit(50)
+        : (
+            await db
+              .select(baseSelect)
+              .from(bvaMemberships)
+              .where(
+                and(
+                  eq(bvaMemberships.mobileLast4, last4),
+                  eq(bvaMemberships.recordStatus, 'active')
+                )
+              )
+              .orderBy(desc(bvaMemberships.issuedAt))
+              .limit(50)
+          ).map((r) => ({ ...r, mobileNumberEncrypted: null as string | null }));
 
       const matches: PublicMembershipCardRecord[] = [];
       for (const row of candidates) {
         if (row.qrStatus === 'revoked') continue;
         if (await verifyMobileNumberHashAsync(cleanMobile, row.mobileNumberHash)) {
-          if (!row.mobileNumberEncrypted) {
+          if (canUseEncryptedMobile && !row.mobileNumberEncrypted) {
             try {
               await db
                 .update(bvaMemberships)
@@ -963,30 +990,44 @@ export class PostgresMembershipStore implements MembershipRepository {
     }
 
     try {
-      const rows = await db
-        .select({
-          membershipCode: bvaMemberships.membershipCode,
-          fullName: bvaMemberships.fullName,
-          stationTown: bvaMemberships.stationTown,
-          locality: bvaMemberships.locality,
-          pinCode: bvaMemberships.pinCode,
-          dateOfBirth: bvaMemberships.dateOfBirth,
-          address: bvaMemberships.address,
-          cardLanguage: bvaMemberships.cardLanguage,
-          photoObjectKey: bvaMemberships.photoObjectKey,
-          issuedAt: bvaMemberships.issuedAt,
-          recordStatus: bvaMemberships.recordStatus,
-          mobileNumberHash: bvaMemberships.mobileNumberHash,
-          mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted,
-          ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
-          wardJurisdiction: bvaMemberships.wardJurisdiction,
-          residentialWardId: bvaMemberships.residentialWardId,
-          residentialWardNumber: bvaMemberships.residentialWardNumber,
-          primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource
-        })
-        .from(bvaMemberships)
-        .where(eq(bvaMemberships.membershipCode, normalized))
-        .limit(1);
+      await ensurePostgresSchemaReady();
+      const canUseEncryptedMobile = hasMobileNumberEncryptedColumn();
+      const baseUnlockSelect = {
+        membershipCode: bvaMemberships.membershipCode,
+        fullName: bvaMemberships.fullName,
+        stationTown: bvaMemberships.stationTown,
+        locality: bvaMemberships.locality,
+        pinCode: bvaMemberships.pinCode,
+        dateOfBirth: bvaMemberships.dateOfBirth,
+        address: bvaMemberships.address,
+        cardLanguage: bvaMemberships.cardLanguage,
+        photoObjectKey: bvaMemberships.photoObjectKey,
+        issuedAt: bvaMemberships.issuedAt,
+        recordStatus: bvaMemberships.recordStatus,
+        mobileNumberHash: bvaMemberships.mobileNumberHash,
+        ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
+        wardJurisdiction: bvaMemberships.wardJurisdiction,
+        residentialWardId: bvaMemberships.residentialWardId,
+        residentialWardNumber: bvaMemberships.residentialWardNumber,
+        primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource
+      };
+
+      const rows = canUseEncryptedMobile
+        ? await db
+            .select({
+              ...baseUnlockSelect,
+              mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted
+            })
+            .from(bvaMemberships)
+            .where(eq(bvaMemberships.membershipCode, normalized))
+            .limit(1)
+        : (
+            await db
+              .select(baseUnlockSelect)
+              .from(bvaMemberships)
+              .where(eq(bvaMemberships.membershipCode, normalized))
+              .limit(1)
+          ).map((r) => ({ ...r, mobileNumberEncrypted: null as string | null }));
 
       const row = rows[0];
       if (!row || row.recordStatus !== 'active') {
@@ -1019,7 +1060,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         };
       }
 
-      if (verifiedByMobile && !row.mobileNumberEncrypted) {
+      if (canUseEncryptedMobile && verifiedByMobile && !row.mobileNumberEncrypted) {
         try {
           await db
             .update(bvaMemberships)
@@ -1072,6 +1113,7 @@ export class PostgresMembershipStore implements MembershipRepository {
     }
 
     try {
+      await ensurePostgresSchemaReady();
       const rows = await db
         .select({
           membershipCode: bvaMemberships.membershipCode,

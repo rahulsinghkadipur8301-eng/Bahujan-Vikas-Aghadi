@@ -17,6 +17,7 @@ import {
   Lock,
   MapPin,
   Maximize2,
+  Pin,
   QrCode,
   RotateCcw,
   ScanLine,
@@ -28,9 +29,11 @@ import {
   Tag,
   Unlock,
   Upload,
+  WifiOff,
   X
 } from 'lucide-react';
 import { Lang } from '../../data/dossier/types';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { ExpandableDisclosure } from '../common/ExpandableDisclosure';
 import {
   CardFocusField,
@@ -74,6 +77,7 @@ import {
   fetchLocationReferenceBundle,
   fetchMembershipRecordByCode,
   fetchVerifiedWards,
+  inlinePhotoForOfflineStorage,
   lookupMembershipRecordsByMobile,
   renderFittedPortraitDataUrl,
   suggestResidentialWards,
@@ -98,11 +102,17 @@ import {
 import { signInMemberWithGoogle } from '../../lib/firebase';
 import { MembershipCardPreview } from './MembershipCardPreview';
 import { BvaQrScannerPanel } from './BvaQrScannerPanel';
+import { PinnedMembershipCardBox } from './PinnedMembershipCardBox';
 import {
   OfflineCachedMembershipCard,
+  PinnedMembershipCard,
+  clearPinnedMembershipCard,
+  getOfflineSectionCopy,
   readOfflineCachedCards,
+  readPinnedMembershipCard,
   removeCardFromOfflineCache,
-  saveCardToOfflineCache
+  saveCardToOfflineCache,
+  savePinnedMembershipCard
 } from '../../utils/pwaRules';
 
 interface BvaMembershipSectionProps {
@@ -156,6 +166,8 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   currentLang
 }) => {
   const prefersReducedMotion = usePrefersReducedMotion();
+  const isOnline = useOnlineStatus();
+  const offlineCopy = getOfflineSectionCopy(currentLang);
 
   const [activeTab, setActiveTab] = useState<MembershipTab>('register');
   const [backendHealth, setBackendHealth] = useState<BackendHealthStatus | null>(null);
@@ -247,16 +259,39 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const [enlargedQrRecord, setEnlargedQrRecord] = useState<SavedMembershipCardRecord | null>(null);
   const [enlargedQrImageUrl, setEnlargedQrImageUrl] = useState<string>('');
 
-  // Privacy-safe offline cached public membership cards (works with zero network at rallies)
+  // Privacy-safe fixed/pinned saved card + offline cached public cards (visible even in Offline Mode)
+  const [pinnedCard, setPinnedCard] = useState<PinnedMembershipCard | null>(() =>
+    typeof window !== 'undefined' ? readPinnedMembershipCard(window.localStorage) : null
+  );
   const [offlineCachedCards, setOfflineCachedCards] = useState<OfflineCachedMembershipCard[]>(() =>
     typeof window !== 'undefined' ? readOfflineCachedCards(window.localStorage) : []
   );
 
+  const pinnedSectionRef = useRef<HTMLDivElement | null>(null);
   const resultPanelRef = useRef<HTMLDivElement | null>(null);
   const lookupResultRef = useRef<HTMLDivElement | null>(null);
   const unlockPanelRef = useRef<HTMLDivElement | null>(null);
   const tabRegisterRef = useRef<HTMLButtonElement | null>(null);
   const tabLookupRef = useRef<HTMLButtonElement | null>(null);
+
+  const handlePinCard = useCallback(
+    (record: SavedMembershipCardRecord, inlinePhotoDataUrl?: string | null) => {
+      if (typeof window === 'undefined') return;
+      const saved = savePinnedMembershipCard(window.localStorage, record, {
+        inlinePhotoDataUrl
+      });
+      setPinnedCard(saved);
+      const updatedCache = saveCardToOfflineCache(window.localStorage, saved);
+      setOfflineCachedCards(updatedCache);
+    },
+    []
+  );
+
+  const handleClearPinnedCard = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    clearPinnedMembershipCard(window.localStorage);
+    setPinnedCard(null);
+  }, []);
 
   const tr = useCallback(
     (en: string, mr: string, hi: string) =>
@@ -291,8 +326,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     }
   }, []);
 
-  // Check backend health & load normalized location hierarchy + verified wards on mount + prefill ?ref=
+  // Check backend health & load normalized location hierarchy + verified wards on mount & whenever connectivity returns
   useEffect(() => {
+    if (!isOnline) return;
     const controller = new AbortController();
     checkMembershipBackendHealth(controller.signal).then(setBackendHealth);
 
@@ -316,7 +352,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       }
     }
     return () => controller.abort();
-  }, [handleCheckReferralCode]);
+  }, [handleCheckReferralCode, isOnline]);
 
   // Contextual localities strictly filtered to the chosen Jurisdiction + Station/Town
   const contextualLocalities = useMemo(() => {
@@ -508,6 +544,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       setLookupStatus('finding');
 
       if (detected.kind === 'mobile') {
+        if (!navigator.onLine) {
+          setLookupErrorMessage(offlineCopy.membershipTitle);
+          setLookupStatus('error');
+          return;
+        }
         const res = await lookupMembershipRecordsByMobile(detected.normalized, controller.signal);
 
         if (reqSeq !== lookupSeqRef.current || (!res.ok && res.code === 'ABORTED')) {
@@ -518,7 +559,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           if (res.status === 404) {
             setLookupStatus('not-found');
           } else {
-            setLookupErrorMessage(res.message || '');
+            setLookupErrorMessage(
+              !navigator.onLine ? offlineCopy.membershipTitle : res.message || ''
+            );
             setLookupStatus('error');
           }
           return;
@@ -556,9 +599,13 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             setLookupStatus('not-found');
           }
         } else {
-          // Graceful offline fallback: if this card is already cached on the device, open it offline!
+          // Graceful offline fallback: check fixed pinned card or offline cache first
+          const pinnedMatch =
+            typeof window !== 'undefined' ? readPinnedMembershipCard(window.localStorage) : null;
           const cachedMatch =
-            typeof window !== 'undefined'
+            pinnedMatch && normalizeMembershipCode(pinnedMatch.membershipCode) === normalized
+              ? pinnedMatch
+              : typeof window !== 'undefined'
               ? readOfflineCachedCards(window.localStorage).find(
                   (c) => normalizeMembershipCode(c.membershipCode) === normalized
                 )
@@ -573,7 +620,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             setScannerExpanded(false);
             return;
           }
-          setLookupErrorMessage(res.message || '');
+          setLookupErrorMessage(
+            !navigator.onLine ? offlineCopy.membershipTitle : res.message || ''
+          );
           setLookupStatus('error');
         }
         return;
@@ -594,7 +643,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         setScannerExpanded(false);
       }
     },
-    []
+    [offlineCopy.membershipTitle]
   );
 
   // Auto-open My BVA Membership Card tab and load matching record when arriving via QR URL
@@ -621,19 +670,48 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     }
   }, [executeLookup, prefersReducedMotion]);
 
-  // Automatically cache active public membership card face on this device for offline QR access
+  // Automatically cache active public membership card face (with offline inline photo) and auto-pin first newly issued card
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const activeCard = savedRecord || lookupRecord;
     if (!activeCard || activeCard.recordStatus !== 'active') return;
     const updated = saveCardToOfflineCache(window.localStorage, activeCard);
     setOfflineCachedCards(updated);
+
+    let cancelled = false;
+    void inlinePhotoForOfflineStorage(activeCard.photoDataUrl).then((inlinePhoto) => {
+      if (cancelled) return;
+      const existingPinned = readPinnedMembershipCard(window.localStorage);
+      if (existingPinned && existingPinned.membershipCode === activeCard.membershipCode && inlinePhoto) {
+        const refreshed = savePinnedMembershipCard(window.localStorage, activeCard, {
+          inlinePhotoDataUrl: inlinePhoto
+        });
+        setPinnedCard(refreshed);
+      } else if (!existingPinned && savedRecord && savedRecord.membershipCode === activeCard.membershipCode) {
+        const autoPinned = savePinnedMembershipCard(window.localStorage, activeCard, {
+          inlinePhotoDataUrl: inlinePhoto
+        });
+        setPinnedCard(autoPinned);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [savedRecord, lookupRecord]);
 
   // Support 1-tap "View Saved Card" shortcut from the OfflineIndicator bar
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onOpenSavedCard = () => {
+      const pinned = readPinnedMembershipCard(window.localStorage);
+      if (pinned) {
+        setPinnedCard(pinned);
+        pinnedSectionRef.current?.scrollIntoView({
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          block: 'start'
+        });
+        return;
+      }
       const cards = readOfflineCachedCards(window.localStorage);
       setOfflineCachedCards(cards);
       setActiveTab('lookup');
@@ -650,7 +728,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     };
     window.addEventListener('bva:open-saved-card', onOpenSavedCard);
     return () => window.removeEventListener('bva:open-saved-card', onOpenSavedCard);
-  }, []);
+  }, [prefersReducedMotion]);
 
   // Visual Viewport API: auto-collapse mobile sticky preview while virtual keyboard is open,
   // and restore smoothly without scroll jumps when keyboard closes
@@ -772,6 +850,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           'कार्ड बनाने से पहले कृपया सभी आवश्यक फ़ील्ड और सहमति विकल्प पूरे करें।'
         )
       );
+      return;
+    }
+
+    if (!isOnline) {
+      setRecordState('error');
+      setSubmitErrorMsg(offlineCopy.membershipTitle);
       return;
     }
 
@@ -1398,6 +1482,55 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </button>
         </div>
 
+        {/* 1-Tap Fix as My Saved Card (Offline Wallet Pin) */}
+        <button
+          type="button"
+          data-testid="pin-as-saved-card-btn"
+          disabled={pinnedCard?.membershipCode === record.membershipCode}
+          onClick={() => {
+            void inlinePhotoForOfflineStorage(record.photoDataUrl).then((inlinePhoto) => {
+              handlePinCard(record, inlinePhoto);
+              setActionFeedback({
+                type: 'success',
+                text: tr(
+                  'Card fixed in "My Saved Card" — it will stay visible even in Offline Mode.',
+                  'ओळखपत्र "माझे जतन ओळखपत्र" मध्ये कायम जतन झाले — ऑफलाइन मोडमध्येही दिसेल.',
+                  'कार्ड "मेरा सहेजा गया कार्ड" में सहेजा गया — यह ऑफ़लाइन मोड में भी दिखेगा।'
+                )
+              });
+            });
+          }}
+          className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl border text-xs font-bold transition-colors whitespace-nowrap ${
+            pinnedCard?.membershipCode === record.membershipCode
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 cursor-default'
+              : 'border-[#073997]/30 bg-[#FEFCE8] hover:bg-[#FFF033]/70 text-[#0A1B42] cursor-pointer'
+          }`}
+        >
+          {pinnedCard?.membershipCode === record.membershipCode ? (
+            <>
+              <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>
+                {tr(
+                  'Fixed in My Saved Card (Offline Ready)',
+                  'माझे जतन ओळखपत्र म्हणून कायम जतन',
+                  'मेरा सहेजा गया कार्ड में सहेजा गया (ऑफ़लाइन तैयार)'
+                )}
+              </span>
+            </>
+          ) : (
+            <>
+              <Pin className="w-4 h-4 text-[#073997] shrink-0" />
+              <span>
+                {tr(
+                  'Fix This Card in My Saved Card (Offline)',
+                  'हे कार्ड "माझे जतन ओळखपत्र" मध्ये कायम ठेवा',
+                  'इस कार्ड को "मेरा सहेजा गया कार्ड" में सहेजें (ऑफ़लाइन)'
+                )}
+              </span>
+            </>
+          )}
+        </button>
+
         {actionFeedback && (
           <p
             role="status"
@@ -1576,29 +1709,59 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </div>
         </header>
 
-        {backendHealth && !backendHealth.available && (
+        {/* ALWAYS-VISIBLE FIXED SAVED CARD SECTION (Enter number once -> Card stays fixed here, even in Offline Mode) */}
+        <PinnedMembershipCardBox
+          currentLang={currentLang}
+          isOnline={isOnline}
+          prefersReducedMotion={prefersReducedMotion}
+          pinnedCard={pinnedCard}
+          onPinCard={handlePinCard}
+          onClearPinnedCard={handleClearPinnedCard}
+          onEnlargeQr={(rec) => setEnlargedQrRecord(rec)}
+          onCopyCode={(code) => void handleCopyNumber(code)}
+          sectionRef={pinnedSectionRef}
+        />
+
+        {!isOnline ? (
           <div
-            role="alert"
-            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 flex items-start gap-2.5"
+            role="status"
+            data-testid="membership-offline-banner"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-sm text-amber-950 flex items-start gap-3"
           >
-            <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <WifiOff className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="font-bold">
-                {tr(
-                  'Service Temporarily Unavailable',
-                  'सेवा तात्पुरती अनुपलब्ध आहे',
-                  'सेवा अस्थायी रूप से अनुपलब्ध है'
-                )}
-              </p>
-              <p className="text-xs text-amber-900 mt-0.5">
-                {tr(
-                  'You can still preview your local draft card layout below. Live issuance will resume shortly.',
-                  'तुम्ही खाली मसुदा पूर्वावलोकन पाहू शकता. थेट ओळखपत्र जारी सुविधा लवकरच पुन्हा सुरू होईल.',
-                  'आप नीचे स्थानीय ड्राफ्ट पूर्वावलोकन देख सकते हैं। लाइव कार्ड जारी सेवा शीघ्र ही पुनः उपलब्ध होगी।'
-                )}
+              <p className="font-extrabold font-marathi">{offlineCopy.membershipTitle}</p>
+              <p className="text-xs text-amber-900 mt-0.5 font-marathi leading-relaxed">
+                {offlineCopy.membershipSubtitle}
               </p>
             </div>
           </div>
+        ) : (
+          backendHealth &&
+          !backendHealth.available && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">
+                  {tr(
+                    'Service Temporarily Unavailable',
+                    'सेवा तात्पुरती अनुपलब्ध आहे',
+                    'सेवा अस्थायी रूप से अनुपलब्ध है'
+                  )}
+                </p>
+                <p className="text-xs text-amber-900 mt-0.5">
+                  {tr(
+                    'You can still preview your local draft card layout below. Live issuance will resume shortly.',
+                    'तुम्ही खाली मसुदा पूर्वावलोकन पाहू शकता. थेट ओळखपत्र जारी सुविधा लवकरच पुन्हा सुरू होईल.',
+                    'आप नीचे स्थानीय ड्राफ्ट पूर्वावलोकन देख सकते हैं। लाइव कार्ड जारी सेवा शीघ्र ही पुनः उपलब्ध होगी।'
+                  )}
+                </p>
+              </div>
+            </div>
+          )
         )}
 
         {/* TAB 1: REGISTRATION + LIVE ANIMATED PREVIEW (55% Form / 45% Preview on Desktop) */}
@@ -3073,16 +3236,23 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       type="submit"
                       data-testid="generate-membership-card-btn"
                       disabled={
+                        !isOnline ||
                         recordState === 'saving' ||
                         Boolean(backendHealth && !backendHealth.available)
                       }
                       className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[52px] rounded-xl bg-[#073997] hover:bg-[#0A1B42] disabled:opacity-60 text-white text-sm sm:text-base font-extrabold font-marathi transition-colors cursor-pointer shadow-sm"
                     >
-                      {recordState === 'saving' && (
-                        <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                      {!isOnline ? (
+                        <WifiOff className="w-5 h-5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        recordState === 'saving' && (
+                          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                        )
                       )}
                       <span>
-                        {recordState === 'saving'
+                        {!isOnline
+                          ? offlineCopy.membershipCtaDisabled
+                          : recordState === 'saving'
                           ? tr(
                               'Saving Membership Record…',
                               'सदस्यत्व नोंद जतन होत आहे…',
@@ -3249,6 +3419,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
               {scannerExpanded && (
                 <BvaQrScannerPanel
                   currentLang={currentLang}
+                  isOnline={isOnline}
                   prefersReducedMotion={prefersReducedMotion}
                   lookupStatus={
                     lookupStatus === 'revoked' || lookupStatus === 'inactive'
@@ -3525,22 +3696,30 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 )}
                 {lookupStatus === 'error' && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    {!isOnline ? (
+                      <WifiOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
                     <div>
-                      <p className="text-sm font-extrabold">
-                        {tr(
-                          'Service Temporarily Unavailable',
-                          'सेवा तात्पुरती अनुपलब्ध आहे',
-                          'सेवा अस्थायी रूप से अनुपलब्ध है'
-                        )}
+                      <p className="text-sm font-extrabold font-marathi">
+                        {!isOnline
+                          ? offlineCopy.membershipTitle
+                          : tr(
+                              'Service Temporarily Unavailable',
+                              'सेवा तात्पुरती अनुपलब्ध आहे',
+                              'सेवा अस्थायी रूप से अनुपलब्ध है'
+                            )}
                       </p>
-                      <p className="text-xs text-amber-800">
-                        {lookupErrorMessage ||
-                          tr(
-                            'We could not retrieve the membership record right now. Please try again in a moment.',
-                            'सध्या सदस्यत्व नोंद मिळवता आली नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',
-                            'अभी सदस्यता अभिलेख प्राप्त नहीं हो सका। कृपया थोड़ी देर बाद पुनः प्रयास करें।'
-                          )}
+                      <p className="text-xs text-amber-800 font-marathi">
+                        {!isOnline
+                          ? offlineCopy.membershipSubtitle
+                          : lookupErrorMessage ||
+                            tr(
+                              'We could not retrieve the membership record right now. Please try again in a moment.',
+                              'सध्या सदस्यत्व नोंद मिळवता आली नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',
+                              'अभी सदस्यता अभिलेख प्राप्त नहीं हो सका। कृपया थोड़ी देर बाद पुनः प्रयास करें।'
+                            )}
                       </p>
                     </div>
                   </div>

@@ -8,9 +8,12 @@ import {
   ImageUp,
   Loader2,
   RefreshCw,
-  ScanLine
+  ScanLine,
+  WifiOff
 } from 'lucide-react';
 import { Lang } from '../../data/dossier/types';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { getOfflineSectionCopy } from '../../utils/pwaRules';
 import {
   extractMembershipCodeFromQrPayload,
   scanQrFromDrawableSource,
@@ -19,6 +22,7 @@ import {
 
 interface BvaQrScannerPanelProps {
   currentLang: Lang;
+  isOnline?: boolean;
   prefersReducedMotion?: boolean;
   onCodeDetected: (membershipCode: string) => void;
   onFocusManualEntry?: () => void;
@@ -46,10 +50,14 @@ declare global {
 
 export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
   currentLang,
+  isOnline: isOnlineProp,
   prefersReducedMotion = false,
   onCodeDetected,
   lookupStatus = 'idle'
 }) => {
+  const hookOnline = useOnlineStatus();
+  const isOnline = isOnlineProp ?? hookOnline;
+  const offlineCopy = getOfflineSectionCopy(currentLang);
   const [cameraState, setCameraState] = useState<CameraState>('idle');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchSupported, setTorchSupported] = useState<boolean>(false);
@@ -109,6 +117,13 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
       stopCameraStream();
     };
   }, [stopCameraStream]);
+
+  // Stop live camera cleanly if connectivity drops
+  useEffect(() => {
+    if (!isOnline) {
+      stopCameraStream();
+    }
+  }, [isOnline, stopCameraStream]);
 
   useEffect(() => {
     return () => {
@@ -403,7 +418,21 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
         className="sr-only"
       />
 
-      {cameraState === 'active' ? (
+      {!isOnline ? (
+        <div
+          role="status"
+          data-testid="scanner-offline-notice"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-4 flex items-start gap-3 text-amber-950"
+        >
+          <WifiOff className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="text-sm font-extrabold font-marathi">{offlineCopy.scanningTitle}</p>
+            <p className="text-xs text-amber-900 leading-relaxed font-marathi">
+              {offlineCopy.scanningSubtitle}
+            </p>
+          </div>
+        </div>
+      ) : cameraState === 'active' ? (
         <div className="space-y-3">
           <div className="relative w-full max-w-[440px] mx-auto aspect-[4/3] rounded-2xl overflow-hidden bg-[#061333] border-2 border-[#073997] shadow-lg">
             <video

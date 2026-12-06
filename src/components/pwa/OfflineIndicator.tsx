@@ -2,7 +2,7 @@ import React from 'react';
 import { IdCard, WifiOff } from 'lucide-react';
 import { Lang } from '../../data/dossier/types';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
-import { getOfflineBadgeLabel, readOfflineCachedCards } from '../../utils/pwaRules';
+import { getOfflineBadgeLabel, resolveOfflineSavedCard } from '../../utils/pwaRules';
 
 interface OfflineIndicatorProps {
   currentLang: Lang;
@@ -22,8 +22,8 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
   if (isOnline) return null;
 
   const copy = getOfflineBadgeLabel(currentLang);
-  const cachedCards =
-    typeof window !== 'undefined' ? readOfflineCachedCards(window.localStorage) : [];
+  const savedCard =
+    typeof window !== 'undefined' ? resolveOfflineSavedCard(window.localStorage) : null;
 
   return (
     <div
@@ -44,7 +44,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
         </div>
       </div>
 
-      {cachedCards.length > 0 && onOpenSavedCard && (
+      {savedCard && onOpenSavedCard && (
         <button
           type="button"
           onClick={onOpenSavedCard}

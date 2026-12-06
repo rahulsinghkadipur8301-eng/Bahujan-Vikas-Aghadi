@@ -14,6 +14,7 @@ import {
   ScanLine,
   Volume2,
   VolumeX,
+  WifiOff,
   XCircle
 } from 'lucide-react';
 import {
@@ -589,6 +590,12 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
     };
   }, [stopCamera, clearFeedbackAutoReset]);
 
+  useEffect(() => {
+    if (!isOnline) {
+      stopCamera();
+    }
+  }, [isOnline, stopCamera]);
+
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualCode.trim()) return;
@@ -781,19 +788,29 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
           </div>
         )}
 
-        {feedback.kind === 'idle' && (
+        {feedback.kind === 'idle' && !isOnline && (
+          <div
+            role="status"
+            data-testid="event-scanner-offline-notice"
+            className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-3 flex items-start gap-2.5 text-amber-950"
+          >
+            <WifiOff className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="text-xs font-extrabold">Connect to internet for scanning</p>
+              <p className="text-[11px] text-amber-900 mt-0.5">
+                Event QR scanning and live attendance check-in require mobile data or Wi-Fi.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {feedback.kind === 'idle' && isOnline && (
           <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-slate-600">
             <span className="font-semibold">
               {cameraActive
                 ? 'Ready — hold a BVA Membership QR inside the gold frame'
                 : 'Tap Start Scanning below to open the rear camera'}
             </span>
-            <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                cameraActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'
-              }`}
-              aria-hidden="true"
-            />
           </div>
         )}
       </div>
@@ -854,7 +871,9 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
               >
                 <ScanLine className="w-5 h-5" aria-hidden="true" />
                 <span>
-                  {startingCamera
+                  {!isOnline
+                    ? 'Connect to Internet for Scanning'
+                    : startingCamera
                     ? 'Starting Camera…'
                     : cameraMessage
                     ? 'Retry Camera'

@@ -594,3 +594,53 @@ export async function renderFittedPortraitDataUrl(
   }
   return dataUrl;
 }
+
+/**
+ * Converts a membership card portrait URL (e.g. /api/memberships/BVA-XXXXX/photo) into a compact
+ * offline-safe JPEG data URL (~25–45 KB) so a pinned/saved card displays its photo cleanly in
+ * complete offline / Airplane mode with zero network requests.
+ */
+export async function inlinePhotoForOfflineStorage(photoUrl: string): Promise<string | null> {
+  if (!photoUrl || typeof window === 'undefined') return null;
+  if (photoUrl.startsWith('data:image/')) {
+    return photoUrl.length <= 240_000 ? photoUrl : null;
+  }
+
+  try {
+    const res = await fetch(photoUrl, { credentials: 'same-origin' });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob.type.startsWith('image/')) return null;
+
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objectUrl;
+      });
+      const maxW = 320;
+      const maxH = 360;
+      const scale = Math.min(1, maxW / Math.max(1, img.naturalWidth), maxH / Math.max(1, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL('image/jpeg', 0.82);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return null;
+  }
+}
+

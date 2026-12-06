@@ -2,10 +2,13 @@ import express from 'express';
 import { sql } from 'drizzle-orm';
 import {
   db,
-  ensurePostgresCompatColumns,
   getDatabaseRuntimeSummary,
   isPostgresConfigured
 } from '../db/index.ts';
+import {
+  ensurePostgresSchemaReady,
+  getSchemaCompatStatus
+} from '../db/ensureSchema.ts';
 import { createMembershipApiRouter, resolvePublicOrigin } from './membershipApiRouter.ts';
 import { createOpsApiRouter } from './opsRouter.ts';
 import { createEventPortalRouter } from './eventPortalRouter.ts';
@@ -50,10 +53,10 @@ export function createVercelApiApp(options?: {
   } else {
     app.use('/api', createStrictCorsMiddleware(env));
 
-    // Tag direct Vercel backend responses & auto-ensure compatible Postgres columns once per cold start
+    // Tag direct Vercel backend responses & auto-ensure PostgreSQL schema/columns once per cold start
     app.use('/api', (_req, res, next) => {
       res.setHeader('X-BVA-Backend-Route', 'vercel-direct-postgres');
-      void ensurePostgresCompatColumns().finally(() => next());
+      void ensurePostgresSchemaReady().finally(() => next());
     });
 
     app.get('/api/health', async (req, res) => {
@@ -61,10 +64,14 @@ export function createVercelApiApp(options?: {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       const summary = getDatabaseRuntimeSummary();
       let dbConnected = false;
+      let schemaReady = getSchemaCompatStatus().ready;
       if (isPostgresConfigured()) {
         try {
           await db.execute(sql`SELECT 1`);
           dbConnected = true;
+          if (!schemaReady) {
+            schemaReady = await ensurePostgresSchemaReady();
+          }
         } catch {
           dbConnected = false;
         }
@@ -77,6 +84,7 @@ export function createVercelApiApp(options?: {
         database: {
           connected: dbConnected,
           configured: summary.configured,
+          schemaReady,
           provider: summary.provider,
           transport: summary.transport
         },

@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_OFFLINE_CACHED_CARDS,
+  clearPinnedMembershipCard,
   detectPwaPlatform,
+  getOfflineSectionCopy,
   readOfflineCachedCards,
+  readPinnedMembershipCard,
   removeCardFromOfflineCache,
   resolveInstallMode,
+  resolveOfflineSavedCard,
   sanitizeCardForOfflineCache,
   saveCardToOfflineCache,
+  savePinnedMembershipCard,
   validatePwaManifestSpec,
   type StorageLike
 } from './pwaRules';
@@ -179,3 +184,51 @@ test('validatePwaManifestSpec validates compliant BVA manifest and catches short
   assert.ok(invalidResult.issues.some((i) => i.includes('short_name')));
   assert.ok(invalidResult.issues.some((i) => i.includes('maskable')));
 });
+
+test('pinned membership card persists stripped public face with inline offline photo and resolves first offline', () => {
+  const storage = createMemoryStorage();
+  const personal = makePersonalCard('BVA-1P22N');
+
+  assert.equal(readPinnedMembershipCard(storage), null);
+  assert.equal(resolveOfflineSavedCard(storage), null);
+
+  // Cache another card first
+  saveCardToOfflineCache(storage, makePersonalCard('BVA-77777'), '2026-12-06T09:00:00.000Z');
+  assert.equal(resolveOfflineSavedCard(storage)?.membershipCode, 'BVA-77777');
+
+  // Pinning a card overrides offline resolution priority and keeps inline data URL photo
+  const pinned = savePinnedMembershipCard(storage, personal, {
+    pinnedAtIso: '2026-12-06T12:30:00.000Z',
+    inlinePhotoDataUrl: 'data:image/jpeg;base64,OFFLINE_INLINE_DATA'
+  });
+
+  assert.equal(pinned.membershipCode, 'BVA-1P22N');
+  assert.equal(pinned.accessLevel, 'public');
+  assert.equal(pinned.photoDataUrl, 'data:image/jpeg;base64,OFFLINE_INLINE_DATA');
+  assert.equal('dateOfBirth' in pinned, false);
+  assert.equal('address' in pinned, false);
+
+  const reloaded = readPinnedMembershipCard(storage);
+  assert.equal(reloaded?.membershipCode, 'BVA-1P22N');
+  assert.equal(reloaded?.pinnedAt, '2026-12-06T12:30:00.000Z');
+  assert.equal(resolveOfflineSavedCard(storage)?.membershipCode, 'BVA-1P22N');
+
+  clearPinnedMembershipCard(storage);
+  assert.equal(readPinnedMembershipCard(storage), null);
+  assert.equal(resolveOfflineSavedCard(storage)?.membershipCode, 'BVA-77777');
+});
+
+test('getOfflineSectionCopy provides clear Connect to internet messaging for membership and scanning across all languages', () => {
+  const en = getOfflineSectionCopy('en');
+  assert.equal(en.membershipTitle, 'Connect to internet for membership');
+  assert.equal(en.scanningTitle, 'Connect to internet for scanning');
+
+  const mr = getOfflineSectionCopy('mr');
+  assert.ok(mr.membershipTitle.includes('इंटरनेट'));
+  assert.ok(mr.scanningTitle.includes('इंटरनेट'));
+
+  const hi = getOfflineSectionCopy('hi');
+  assert.ok(hi.membershipTitle.includes('इंटरनेट'));
+  assert.ok(hi.scanningTitle.includes('इंटरनेट'));
+});
+

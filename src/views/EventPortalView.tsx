@@ -244,10 +244,11 @@ export const EventPortalView: React.FC<EventPortalViewProps> = ({
         {!isOnline && (
           <div
             role="status"
+            data-testid="event-portal-offline-banner"
             className="bg-amber-400 text-[#0A1B42] px-4 py-2 text-xs font-extrabold flex items-center justify-center gap-2"
           >
             <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Offline — Check-ins require internet connection to save</span>
+            <span>Connect to internet for scanning — check-ins require an active connection</span>
           </div>
         )}
       </header>

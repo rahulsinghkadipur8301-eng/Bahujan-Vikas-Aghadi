@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { sql } from 'drizzle-orm';
 import { createServer as createViteServer } from 'vite';
 import { closePostgresPool, db, getDatabaseRuntimeSummary, isPostgresConfigured } from './src/db/index.ts';
+import { ensurePostgresSchemaReady, getSchemaCompatStatus } from './src/db/ensureSchema.ts';
 import { MembershipStore } from './src/server/membershipStore.ts';
 import { createMembershipApiRouter, resolvePublicOrigin } from './src/server/membershipApiRouter.ts';
 import { createOpsApiRouter } from './src/server/opsRouter.ts';
@@ -52,10 +53,14 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const summary = getDatabaseRuntimeSummary();
     let dbConnected = false;
+    let schemaReady = getSchemaCompatStatus().ready;
     if (isPostgresConfigured()) {
       try {
         await db.execute(sql`SELECT 1`);
         dbConnected = true;
+        if (!schemaReady) {
+          schemaReady = await ensurePostgresSchemaReady();
+        }
       } catch {
         dbConnected = false;
       }
@@ -69,6 +74,7 @@ async function startServer() {
       database: {
         connected: dbConnected,
         configured: summary.configured,
+        schemaReady,
         provider: summary.provider,
         transport: summary.transport
       },
@@ -82,6 +88,13 @@ async function startServer() {
 
   app.use('/api', createStrictCorsMiddleware());
   app.use('/api', createProxySecretMiddleware());
+  app.use('/api', (_req, _res, next) => {
+    if (isPostgresConfigured()) {
+      void ensurePostgresSchemaReady().finally(() => next());
+    } else {
+      next();
+    }
+  });
 
   app.get('/api/health', (req, res) => {
     void handleSystemHealth(req, res);
