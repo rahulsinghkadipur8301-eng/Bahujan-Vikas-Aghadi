@@ -11,6 +11,7 @@ import {
   ChevronUp,
   Copy,
   Download,
+  Droplets,
   Image as ImageIcon,
   Link2,
   Loader2,
@@ -36,6 +37,8 @@ import { Lang } from '../../data/dossier/types';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { ExpandableDisclosure } from '../common/ExpandableDisclosure';
 import {
+  BLOOD_GROUP_OPTIONS,
+  BloodGroupCode,
   CardFocusField,
   CardLanguage,
   CardSide,
@@ -126,6 +129,7 @@ const EMPTY_DRAFT = (lang: CardLanguage): MembershipDraftInput => ({
   fullName: '',
   mobileNumber: '',
   dateOfBirth: '',
+  bloodGroup: '',
   stationTown: '',
   localityId: null,
   locality: '',
@@ -731,8 +735,16 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         setScannerExpanded(false);
       }
     };
+    const onOpenRegister = () => {
+      setActiveTab('register');
+      setScannerExpanded(false);
+    };
     window.addEventListener('bva:open-saved-card', onOpenSavedCard);
-    return () => window.removeEventListener('bva:open-saved-card', onOpenSavedCard);
+    window.addEventListener('bva:open-register', onOpenRegister);
+    return () => {
+      window.removeEventListener('bva:open-saved-card', onOpenSavedCard);
+      window.removeEventListener('bva:open-register', onOpenRegister);
+    };
   }, [prefersReducedMotion]);
 
   // Visual Viewport API: auto-collapse mobile sticky preview while virtual keyboard is open,
@@ -1975,9 +1987,19 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           </dd>
                         </div>
                       )}
+                      {savedRecord.bloodGroup && (
+                        <div className="py-2.5 flex items-baseline justify-between gap-4">
+                          <dt className="text-xs font-semibold text-slate-500">
+                            {tr('Blood Group (Front)', 'रक्तगट (समोरील)', 'रक्त समूह (सामने)')}
+                          </dt>
+                          <dd className="font-mono text-xs sm:text-sm font-extrabold text-rose-700 text-right">
+                            {savedRecord.bloodGroup}
+                          </dd>
+                        </div>
+                      )}
                       <div className="py-2.5 flex items-baseline justify-between gap-4">
                         <dt className="text-xs font-semibold text-slate-500">
-                          {tr('Issue Date', 'जारी तारीख', 'जारी तिथि')}
+                          {tr('Issue Date (Database Record)', 'जारी तारीख (नोंद)', 'जारी तिथि (अभिलेख)')}
                         </dt>
                         <dd className="font-semibold text-[#0A1B42] text-right tabular-nums">
                           {registrationCardModel.issueDateFormatted}
@@ -2314,6 +2336,75 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           </p>
                         )}
                       </div>
+                    </div>
+
+                    {/* Blood Group Selector (Required · Displayed prominently on Front of Card) */}
+                    <div className="rounded-2xl border border-slate-200/90 bg-[#FAF9F5] p-3.5 sm:p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Droplets className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+                          <label className="text-sm font-bold text-[#0A1B42]">
+                            {tr(
+                              'Blood Group (Required · Shown on Card Front)',
+                              'रक्तगट (आवश्यक · ओळखपत्राच्या समोर दिसेल)',
+                              'रक्त समूह (आवश्यक · कार्ड के सामने दिखेगा)'
+                            )}
+                          </label>
+                        </div>
+                        {draft.bloodGroup && (
+                          <span className="text-xs font-mono font-extrabold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+                            {draft.bloodGroup}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        role="group"
+                        data-testid="membership-bloodgroup-group"
+                        aria-label={tr('Select Blood Group', 'रक्तगट निवडा', 'रक्त समूह चुनें')}
+                        className="grid grid-cols-4 sm:grid-cols-8 gap-2"
+                      >
+                        {BLOOD_GROUP_OPTIONS.map((bg: BloodGroupCode) => {
+                          const active = draft.bloodGroup === bg;
+                          const slug = bg.toLowerCase().replace('+', 'pos').replace('-', 'neg');
+                          return (
+                            <button
+                              key={bg}
+                              type="button"
+                              data-testid={`blood-group-btn-${slug}`}
+                              aria-pressed={active}
+                              onFocus={() => handleFieldFocus('bloodGroup')}
+                              onBlur={handleFieldBlur}
+                              onClick={() => {
+                                handleFieldFocus('bloodGroup');
+                                updateDraftField('bloodGroup', bg);
+                              }}
+                              className={`px-2 py-2.5 min-h-[44px] rounded-xl border text-xs sm:text-sm font-extrabold tracking-wide transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#073997] border-[#073997] text-white shadow-xs'
+                                  : 'bg-white border-slate-300 text-[#0A1B42] hover:border-[#073997]/50 hover:bg-blue-50/40'
+                              }`}
+                            >
+                              {bg}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-snug">
+                        {tr(
+                          'Printed on the front of your membership card for quick emergency reference.',
+                          'तातडीच्या मदतीसाठी तुमच्या सदस्य ओळखपत्राच्या समोरच्या बाजूवर छापला जातो.',
+                          'आपातकालीन सहायता के लिए आपके सदस्य पहचान पत्र के सामने छपता है।'
+                        )}
+                      </p>
+                      {fieldErrors.bloodGroup && (
+                        <p
+                          id="bva-bloodgroup-error"
+                          role="alert"
+                          className="text-xs font-semibold text-rose-700"
+                        >
+                          {fieldErrors.bloodGroup}
+                        </p>
+                      )}
                     </div>
 
                     {/* SECTION B: RESIDENTIAL LOCATION & COMPULSORY MUNICIPAL WARD */}

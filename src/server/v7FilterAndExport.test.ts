@@ -6,6 +6,7 @@ import {
   FilterGroup,
   FilterableMemberSnapshot,
   applyComplementarySuppression,
+  compileOperationalFilterToSql,
   computeSuppressedDemographicReport,
   evaluateFilterTreeOnSnapshot,
   validateFilterTree
@@ -36,6 +37,7 @@ function sampleRecords(): FilterableMemberSnapshot[] {
       primaryEnrollmentSource: 'DIRECT',
       issuedAt: '2026-05-10T06:00:00.000Z',
       dateOfBirth: '1995-03-15',
+      bloodGroup: 'O+',
       gender: 'male',
       motherTongue: 'marathi'
     });
@@ -57,6 +59,7 @@ function sampleRecords(): FilterableMemberSnapshot[] {
       primaryEnrollmentSource: 'MEMBER_REFERRAL',
       issuedAt: '2026-05-12T10:00:00.000Z',
       dateOfBirth: '1985-08-20',
+      bloodGroup: 'B+',
       gender: 'female',
       motherTongue: 'hindi'
     });
@@ -78,6 +81,7 @@ function sampleRecords(): FilterableMemberSnapshot[] {
       primaryEnrollmentSource: 'DIRECT',
       issuedAt: '2026-05-14T11:00:00.000Z',
       dateOfBirth: '2004-01-10',
+      bloodGroup: null,
       gender: 'non_binary',
       motherTongue: 'gujarati'
     });
@@ -138,6 +142,38 @@ test('Nested AND/OR filter tree evaluates accurately on member snapshots', () =>
   const records = sampleRecords();
   const matched = records.filter((r) => evaluateFilterTreeOnSnapshot(tree, r, new Date('2026-06-01T00:00:00Z')));
   assert.equal(matched.length, 8); // 6 Nallasopara MEMBER_REFERRAL + 2 Bolinj
+});
+
+test('Operational Blood Group filter validates, evaluates snapshots, and compiles cleanly to parameterized SQL', () => {
+  const eqTree: FilterGroup = {
+    type: 'group',
+    combinator: 'AND',
+    children: [{ type: 'condition', field: 'bloodGroup', operator: 'eq', value: 'O+' }]
+  };
+  const emptyTree: FilterGroup = {
+    type: 'group',
+    combinator: 'AND',
+    children: [{ type: 'condition', field: 'bloodGroup', operator: 'is_empty' }]
+  };
+  const inTree: FilterGroup = {
+    type: 'group',
+    combinator: 'AND',
+    children: [{ type: 'condition', field: 'bloodGroup', operator: 'in', value: ['O+', 'B+'] }]
+  };
+
+  assert.equal(validateFilterTree(eqTree, 'operational').valid, true);
+  assert.equal(validateFilterTree(emptyTree, 'operational').valid, true);
+  assert.equal(validateFilterTree(inTree, 'operational').valid, true);
+
+  const records = sampleRecords();
+  assert.equal(records.filter((r) => evaluateFilterTreeOnSnapshot(eqTree, r)).length, 8);
+  assert.equal(records.filter((r) => evaluateFilterTreeOnSnapshot(emptyTree, r)).length, 2);
+  assert.equal(records.filter((r) => evaluateFilterTreeOnSnapshot(inTree, r)).length, 14);
+
+  const compiledEq = compileOperationalFilterToSql(eqTree);
+  assert.ok(compiledEq, 'Expected parameterized SQL for bloodGroup eq filter');
+  const compiledEmpty = compileOperationalFilterToSql(emptyTree);
+  assert.ok(compiledEmpty, 'Expected parameterized SQL for bloodGroup is_empty filter');
 });
 
 test('Complementary suppression hides both <5 primary cells and next-smallest cell so hidden counts cannot be subtracted', () => {

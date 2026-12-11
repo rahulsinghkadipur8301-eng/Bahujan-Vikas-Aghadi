@@ -24,12 +24,15 @@ import {
   evaluateThreeCharCapacity,
   extractCardCodeFromLocation,
   extractReferralCodeFromLocation,
+  BLOOD_GROUP_OPTIONS,
   formatCardDate,
+  formatBloodGroupDisplay,
   formatWardCardDisplay,
   isAcceptablePublicOrigin,
   isValidIndianMobileFormat,
   isValidMembershipCode,
   isValidReferralCodeFormat,
+  normalizeBloodGroupCode,
   normalizeMembershipCode,
   normalizeReferralCode,
   parseIsoCalendarDate,
@@ -244,6 +247,7 @@ test('validation enforces compulsory Station/Town, compulsory Municipal Ward, co
   assert.equal(missingLocationRes.valid, false);
   assert.ok(missingLocationRes.errors.stationTown);
   assert.ok(missingLocationRes.errors.residentialWard);
+  assert.ok(missingLocationRes.errors.bloodGroup);
   assert.ok(missingLocationRes.errors.consentPublicCard);
 
   const validRes = validateMembershipDraft(
@@ -251,6 +255,7 @@ test('validation enforces compulsory Station/Town, compulsory Municipal Ward, co
       fullName: 'राजेश देशमुख',
       mobileNumber: '9820123456',
       dateOfBirth: '1992-05-12',
+      bloodGroup: 'O+',
       stationTown: 'VIRAR',
       locality: 'Global City',
       pinCode: '401303',
@@ -265,6 +270,69 @@ test('validation enforces compulsory Station/Town, compulsory Municipal Ward, co
     'mr'
   );
   assert.equal(validRes.valid, true);
+});
+
+test('blood group normalization, multilingual card labels, front-face mapping, and preserved database issueDate work accurately', () => {
+  assert.equal(BLOOD_GROUP_OPTIONS.length, 8);
+  assert.equal(normalizeBloodGroupCode('o+'), 'O+');
+  assert.equal(normalizeBloodGroupCode('  ab -  '), 'AB-');
+  assert.equal(normalizeBloodGroupCode('B positive'), 'B+');
+  assert.equal(normalizeBloodGroupCode('B+ve'), 'B+');
+  assert.equal(normalizeBloodGroupCode('A negative'), 'A-');
+  assert.equal(normalizeBloodGroupCode('X+'), null);
+  assert.equal(normalizeBloodGroupCode('O+; DROP TABLE'), null);
+  assert.equal(normalizeBloodGroupCode(''), null);
+  assert.equal(formatBloodGroupDisplay('ab+'), 'AB+');
+  assert.equal(formatBloodGroupDisplay(null), '');
+
+  const modelEn = buildMembershipCardModel({
+    draft: {},
+    savedRecord: {
+      membershipCode: 'BVA-7K9M2',
+      fullName: 'Santosh Patil',
+      stationTown: 'VIRAR',
+      locality: 'Global City, Virar West',
+      wardJurisdiction: 'VVCMC',
+      residentialWardNumber: 3,
+      bloodGroup: 'O+',
+      cardLanguage: 'en',
+      photoDataUrl: '/api/memberships/photos/00000000-0000-4000-8000-000000000001',
+      issuedAt: '2026-04-10T10:00:00.000Z',
+      qrUrl: 'https://bva.example.org/?card=BVA-7K9M2#bva-membership',
+      recordStatus: 'active',
+      accessLevel: 'public',
+      hasLinkedGoogleAccount: false
+    },
+    displayLanguage: 'en'
+  });
+  assert.equal(modelEn.labels.bloodGroup, 'Blood Group');
+  assert.equal(modelEn.bloodGroup, 'O+');
+  assert.ok(modelEn.issueDateFormatted.includes('2026'));
+
+  const modelMr = buildMembershipCardModel({
+    draft: { bloodGroup: 'AB-' },
+    savedRecord: null,
+    displayLanguage: 'mr'
+  });
+  assert.equal(modelMr.labels.bloodGroup, 'रक्तगट');
+  assert.equal(modelMr.bloodGroup, 'AB-');
+
+  const modelHi = buildMembershipCardModel({
+    draft: { bloodGroup: 'B+' },
+    savedRecord: null,
+    displayLanguage: 'hi'
+  });
+  assert.equal(modelHi.labels.bloodGroup, 'रक्त समूह');
+  assert.equal(modelHi.bloodGroup, 'B+');
+
+  // Focusing bloodGroup from back flips card preview to front face
+  const flipToFront = resolveAutoCardSide({
+    focusField: 'bloodGroup',
+    previousGroup: 'back',
+    currentSide: 'back',
+    manualOverride: false
+  });
+  assert.equal(flipToFront.nextSide, 'front');
 });
 
 test('public QR URL builder and referral URL parser round-trip both 5-char and legacy codes', () => {

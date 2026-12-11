@@ -607,8 +607,17 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
           </div>
         </div>
 
-        {/* Date of Issue (server-issued only; blank in draft) */}
-        <div data-testid="card-front-issuedate" style={{ padding: '2px 7px' }}>
+        {/* Blood Group (front face slot; Issue Date remains stored in database & admin panel) */}
+        <div
+          data-testid="card-front-bloodgroup"
+          style={{
+            borderRadius: 9,
+            padding: '2px 7px',
+            backgroundColor:
+              focusedField === 'bloodGroup' ? 'rgba(242, 202, 82, 0.14)' : 'transparent',
+            transition: 'background-color 180ms ease'
+          }}
+        >
           <div
             style={{
               color: 'rgba(191, 219, 254, 0.9)',
@@ -622,21 +631,21 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               ...labelFadeStyle
             }}
           >
-            {model.labels.issueDate}
+            {model.labels.bloodGroup}
           </div>
           <div
             style={{
               color: '#FFFFFF',
-              fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 21,
-              fontWeight: 700,
+              fontFamily: "'Outfit', 'Inter', sans-serif",
+              fontSize: 22,
+              fontWeight: 800,
               lineHeight: 1.2,
               marginTop: 2,
-              minHeight: 25,
-              letterSpacing: 0
+              minHeight: 26,
+              letterSpacing: '0.02em'
             }}
           >
-            {model.issueDateFormatted}
+            {model.bloodGroup}
           </div>
         </div>
       </div>

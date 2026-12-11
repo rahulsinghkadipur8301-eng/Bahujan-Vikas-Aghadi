@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   AGE_BAND_LABELS,
+  BLOOD_GROUP_OPTIONS,
   GENDER_OPTIONS,
   MOTHER_TONGUE_OPTIONS
 } from '../../utils/membershipRules';
@@ -101,6 +102,18 @@ const OPERATIONAL_FIELD_DEFS: FieldOptionDef[] = [
       { value: 'contains', label: 'contains' },
       { value: 'is_empty', label: 'is empty' }
     ]
+  },
+  {
+    key: 'bloodGroup',
+    label: 'Blood Group',
+    kind: 'select',
+    operators: [
+      { value: 'eq', label: 'is' },
+      { value: 'neq', label: 'is not' },
+      { value: 'is_empty', label: 'not set' },
+      { value: 'is_not_empty', label: 'is set' }
+    ],
+    options: BLOOD_GROUP_OPTIONS.map((bg) => ({ value: bg, label: bg }))
   },
   {
     key: 'recordStatus',

@@ -29,6 +29,7 @@ const REQUIRED_MEMBERSHIP_COLUMNS = [
   'qr_status',
   'card_version',
   'card_status',
+  'blood_group',
   'gender',
   'mother_tongue'
 ] as const;
@@ -234,6 +235,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     mobile_last4 TEXT NOT NULL,
     mobile_number_encrypted TEXT,
     date_of_birth TEXT NOT NULL,
+    blood_group TEXT,
     station_town TEXT NOT NULL DEFAULT '',
     locality_id TEXT,
     locality TEXT NOT NULL,
@@ -294,6 +296,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     ADD COLUMN IF NOT EXISTS referral_code_used TEXT,
     ADD COLUMN IF NOT EXISTS qr_token_version INTEGER NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS qr_status TEXT NOT NULL DEFAULT 'active',
+    ADD COLUMN IF NOT EXISTS blood_group TEXT,
     ADD COLUMN IF NOT EXISTS gender TEXT,
     ADD COLUMN IF NOT EXISTS gender_self_describe TEXT,
     ADD COLUMN IF NOT EXISTS mother_tongue TEXT,
@@ -304,6 +307,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     ADD COLUMN IF NOT EXISTS record_version INTEGER NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS correction_status TEXT NOT NULL DEFAULT 'none',
     ADD COLUMN IF NOT EXISTS last_edited_by_staff_email TEXT`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_memberships_blood_group ON bva_memberships (blood_group)`,
 
   // Migrate any values if legacy typo column `mobile_encrypted` exists on an existing database
   `DO $$

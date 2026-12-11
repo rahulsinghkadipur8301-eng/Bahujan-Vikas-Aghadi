@@ -10,6 +10,7 @@ import {
   buildPublicMembershipQrUrl,
   isValidIndianMobileFormat,
   isValidMembershipCode,
+  normalizeBloodGroupCode,
   normalizeMembershipCode,
   normalizeMobileDigits,
   sanitizeCardText,
@@ -49,6 +50,7 @@ interface StoredMembershipRow {
   mobile_last4: string;
   mobile_number_encrypted?: string | null;
   date_of_birth: string;
+  blood_group?: string | null;
   station_town: string;
   locality: string;
   ward_jurisdiction: string;
@@ -70,6 +72,7 @@ function toPublicRecord(
     StoredMembershipRow,
     | 'membership_code'
     | 'full_name'
+    | 'blood_group'
     | 'station_town'
     | 'locality'
     | 'ward_jurisdiction'
@@ -84,6 +87,7 @@ function toPublicRecord(
   return {
     membershipCode: row.membership_code,
     fullName: row.full_name,
+    bloodGroup: normalizeBloodGroupCode(row.blood_group),
     stationTown: row.station_town || row.locality,
     locality: row.locality,
     wardJurisdiction: row.ward_jurisdiction || 'VVCMC',
@@ -105,6 +109,7 @@ function toPersonalRecord(
   return {
     membershipCode: row.membership_code,
     fullName: row.full_name,
+    bloodGroup: normalizeBloodGroupCode(row.blood_group),
     stationTown: row.station_town || row.locality,
     locality: row.locality,
     wardJurisdiction: row.ward_jurisdiction || 'VVCMC',
@@ -162,6 +167,7 @@ export class MembershipStore implements MembershipRepository {
         mobile_last4 TEXT NOT NULL,
         mobile_number_encrypted TEXT,
         date_of_birth TEXT NOT NULL,
+        blood_group TEXT,
         station_town TEXT NOT NULL DEFAULT '',
         locality TEXT NOT NULL,
         ward_jurisdiction TEXT NOT NULL DEFAULT 'VVCMC',
@@ -188,6 +194,9 @@ export class MembershipStore implements MembershipRepository {
       .all();
     if (!cols.some((c) => c.name === 'mobile_number_encrypted')) {
       this.db.exec(`ALTER TABLE bva_memberships_v3 ADD COLUMN mobile_number_encrypted TEXT`);
+    }
+    if (!cols.some((c) => c.name === 'blood_group')) {
+      this.db.exec(`ALTER TABLE bva_memberships_v3 ADD COLUMN blood_group TEXT`);
     }
   }
 
@@ -236,6 +245,7 @@ export class MembershipStore implements MembershipRepository {
     const mobileLast4 = cleanMobile.slice(-4);
     const mobileEncrypted = encryptMemberMobile(cleanMobile);
     const cleanDob = params.input.dateOfBirth.trim();
+    const cleanBloodGroup = normalizeBloodGroupCode(params.input.bloodGroup);
     const cleanStationTown = sanitizeCardText(params.input.stationTown || '').toUpperCase();
     const cleanLocality = sanitizeCardText(params.input.locality);
     const cleanJurisdiction = sanitizeCardText(params.input.wardJurisdiction || 'VVCMC') || 'VVCMC';
@@ -258,7 +268,7 @@ export class MembershipStore implements MembershipRepository {
 
     const findByIdemStmt = this.db.prepare<[string], StoredMembershipRow>(
       `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
-              date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+              date_of_birth, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
               address, card_language, photo_object_key,
               record_status, owner_firebase_uid, issued_at
        FROM bva_memberships_v3
@@ -274,11 +284,11 @@ export class MembershipStore implements MembershipRepository {
     const insertMemberStmt = this.db.prepare(
       `INSERT INTO bva_memberships_v3 (
         membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4, mobile_number_encrypted,
-        date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+        date_of_birth, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
         address, card_language, photo_object_key,
         record_status, consent_voluntary, consent_public_card, owner_firebase_uid,
         created_ip_hash, issued_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`
     );
 
     const findActiveByLast4Stmt = this.db.prepare<
@@ -343,6 +353,7 @@ export class MembershipStore implements MembershipRepository {
             mobileLast4,
             mobileEncrypted,
             cleanDob,
+            cleanBloodGroup,
             cleanStationTown,
             cleanLocality,
             cleanJurisdiction,
@@ -358,6 +369,7 @@ export class MembershipStore implements MembershipRepository {
           const record: PersonalMembershipCardRecord = {
             membershipCode: candidateCode,
             fullName: cleanFullName,
+            bloodGroup: cleanBloodGroup,
             stationTown: cleanStationTown || cleanLocality,
             locality: cleanLocality,
             wardJurisdiction: cleanJurisdiction,
@@ -427,6 +439,7 @@ export class MembershipStore implements MembershipRepository {
           StoredMembershipRow,
           | 'membership_code'
           | 'full_name'
+          | 'blood_group'
           | 'station_town'
           | 'locality'
           | 'ward_jurisdiction'
@@ -437,7 +450,7 @@ export class MembershipStore implements MembershipRepository {
           | 'owner_firebase_uid'
         >
       >(
-        `SELECT membership_code, full_name, station_town, locality, ward_jurisdiction, residential_ward_number,
+        `SELECT membership_code, full_name, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
                 card_language, photo_object_key, issued_at, owner_firebase_uid
          FROM bva_memberships_v3
          WHERE membership_code = ? AND record_status = 'active'
@@ -478,6 +491,7 @@ export class MembershipStore implements MembershipRepository {
           StoredMembershipRow,
           | 'membership_code'
           | 'full_name'
+          | 'blood_group'
           | 'station_town'
           | 'locality'
           | 'ward_jurisdiction'
@@ -490,7 +504,7 @@ export class MembershipStore implements MembershipRepository {
           | 'mobile_number_encrypted'
         >
       >(
-        `SELECT membership_code, full_name, station_town, locality, ward_jurisdiction, residential_ward_number,
+        `SELECT membership_code, full_name, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
                 card_language, photo_object_key, issued_at, owner_firebase_uid, mobile_number_hash, mobile_number_encrypted
          FROM bva_memberships_v3
          WHERE mobile_last4 = ? AND record_status = 'active'
@@ -548,7 +562,7 @@ export class MembershipStore implements MembershipRepository {
       .prepare<[string], StoredMembershipRow>(
         `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
                 mobile_number_encrypted,
-                date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+                date_of_birth, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
                 address, card_language, photo_object_key,
                 record_status, owner_firebase_uid, issued_at
          FROM bva_memberships_v3
@@ -636,7 +650,7 @@ export class MembershipStore implements MembershipRepository {
     const row = this.db
       .prepare<[string], StoredMembershipRow>(
         `SELECT membership_code, idempotency_key, full_name, mobile_number_hash, mobile_last4,
-                date_of_birth, station_town, locality, ward_jurisdiction, residential_ward_number,
+                date_of_birth, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
                 address, card_language, photo_object_key,
                 record_status, owner_firebase_uid, issued_at
          FROM bva_memberships_v3

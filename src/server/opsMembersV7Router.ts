@@ -27,6 +27,7 @@ import {
   isValidIndianMobileFormat,
   isValidIndianPinCode,
   isValidMembershipCode,
+  normalizeBloodGroupCode,
   normalizeGenderCode,
   normalizeIndianPinCode,
   normalizeMembershipCode,
@@ -68,6 +69,7 @@ export const MEMBER_EXPORT_COLUMNS: Record<string, { label: string; requiresPii?
   mobileMasked: { label: 'Mobile (Masked)' },
   dateOfBirth: { label: 'Date of Birth', requiresPii: true },
   age: { label: 'Age' },
+  bloodGroup: { label: 'Blood Group' },
   gender: { label: 'Gender', requiresPii: true },
   motherTongue: { label: 'Mother Tongue', requiresPii: true },
   address: { label: 'Address', requiresPii: true },
@@ -158,6 +160,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
         const searchCond = or(
           ilike(bvaMemberships.membershipCode, pattern),
           ilike(bvaMemberships.fullName, pattern),
+          ilike(bvaMemberships.bloodGroup, pattern),
           ilike(bvaMemberships.locality, pattern),
           ilike(bvaMemberships.stationTown, pattern),
           ilike(bvaMemberships.pinCode, pattern),
@@ -175,6 +178,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
         issuedAt: bvaMemberships.issuedAt,
         fullName: bvaMemberships.fullName,
         membershipCode: bvaMemberships.membershipCode,
+        bloodGroup: bvaMemberships.bloodGroup,
         wardNumber: bvaMemberships.residentialWardNumber,
         locality: bvaMemberships.locality,
         recordStatus: bvaMemberships.recordStatus,
@@ -197,6 +201,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
               mobileLast4: bvaMemberships.mobileLast4,
               mobileNumberEncrypted: bvaMemberships.mobileNumberEncrypted,
               dateOfBirth: bvaMemberships.dateOfBirth,
+              bloodGroup: bvaMemberships.bloodGroup,
               gender: bvaMemberships.gender,
               genderSelfDescribe: bvaMemberships.genderSelfDescribe,
               motherTongue: bvaMemberships.motherTongue,
@@ -251,6 +256,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             mobileMasked: maskMobileLast4(r.mobileLast4),
             dateOfBirth: canSeePii ? r.dateOfBirth : maskDateOfBirth(r.dateOfBirth),
             age,
+            bloodGroup: r.bloodGroup || null,
             gender: canSeePii ? r.gender : null,
             genderDisplay: canSeePii
               ? formatGenderLabel(r.gender, r.genderSelfDescribe, 'en')
@@ -445,6 +451,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             mobileLast4: member.mobileLast4,
             dateOfBirth: canSeePii ? member.dateOfBirth : maskDateOfBirth(member.dateOfBirth),
             age: calculateAgeFromDob(member.dateOfBirth),
+            bloodGroup: member.bloodGroup || null,
             gender: canSeePii ? member.gender : null,
             genderSelfDescribe: canSeePii ? member.genderSelfDescribe : null,
             genderDisplay: canSeePii
@@ -672,6 +679,27 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             prevDiff.dateOfBirth = current.dateOfBirth;
             nextDiff.dateOfBirth = cleanDob;
             changedFields.push('dateOfBirth');
+            cardVisibleChanged = true;
+          }
+        }
+
+        // Blood Group (printed on FRONT of card)
+        if (body.bloodGroup !== undefined) {
+          const nextBloodGroup =
+            body.bloodGroup === '' || body.bloodGroup === null
+              ? null
+              : normalizeBloodGroupCode(body.bloodGroup);
+          if (body.bloodGroup !== '' && body.bloodGroup !== null && !nextBloodGroup) {
+            return res.status(400).json({
+              code: 'VALIDATION_ERROR',
+              message: 'Select a valid blood group (A+, A-, B+, B-, AB+, AB-, O+, O-).'
+            });
+          }
+          if (nextBloodGroup !== (current.bloodGroup || null)) {
+            updates.bloodGroup = nextBloodGroup;
+            prevDiff.bloodGroup = current.bloodGroup || null;
+            nextDiff.bloodGroup = nextBloodGroup;
+            changedFields.push('bloodGroup');
             cardVisibleChanged = true;
           }
         }
@@ -1187,6 +1215,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
         const searchCond = or(
           ilike(bvaMemberships.membershipCode, pattern),
           ilike(bvaMemberships.fullName, pattern),
+          ilike(bvaMemberships.bloodGroup, pattern),
           ilike(bvaMemberships.locality, pattern),
           ilike(bvaMemberships.stationTown, pattern),
           ilike(bvaMemberships.pinCode, pattern),
@@ -1237,6 +1266,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             mobileMasked: maskMobileLast4(r.mobileLast4),
             dateOfBirth: canSeePii ? r.dateOfBirth : maskDateOfBirth(r.dateOfBirth),
             age: calculateAgeFromDob(r.dateOfBirth) ?? '',
+            bloodGroup: r.bloodGroup || '',
             gender: canSeePii ? formatGenderLabel(r.gender, r.genderSelfDescribe, 'en') : '',
             motherTongue: canSeePii
               ? formatMotherTongueLabel(r.motherTongue, r.motherTongueOther, 'en')

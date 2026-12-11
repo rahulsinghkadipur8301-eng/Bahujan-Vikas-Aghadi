@@ -82,6 +82,7 @@ export function sanitizeCardForOfflineCache(
   return {
     membershipCode: record.membershipCode,
     fullName: record.fullName,
+    bloodGroup: record.bloodGroup ?? null,
     stationTown: record.stationTown,
     locality: record.locality,
     cardLanguage: record.cardLanguage,

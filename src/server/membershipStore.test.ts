@@ -133,6 +133,7 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-X
       fullName: 'संतोष पाटील',
       mobileNumber: '9820998877',
       dateOfBirth: '1989-11-04',
+      bloodGroup: 'O+' as const,
       stationTown: 'VIRAR',
       locality: 'Global City, Virar West',
       pinCode: '401303',
@@ -172,6 +173,8 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-X
     assert.equal(first.record.accessLevel, 'personal');
     assert.equal(first.record.stationTown, 'VIRAR');
     assert.equal(first.record.residentialWardNumber, 3);
+    assert.equal(first.record.bloodGroup, 'O+');
+    assert.ok(first.record.issuedAt && first.record.issuedAt.length > 0);
     assert.equal(first.record.dateOfBirth, '1989-11-04');
     assert.equal(first.record.address, baseInput.address);
     assert.equal(first.record.hasLinkedGoogleAccount, true);
@@ -225,6 +228,8 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-X
       assert.equal(pub.stationTown, 'VIRAR');
       assert.equal(pub.locality, 'Global City, Virar West');
       assert.equal(pub.residentialWardNumber, 3);
+      assert.equal(pub.bloodGroup, 'O+');
+      assert.ok(pub.issuedAt && pub.issuedAt.length > 0);
       assert.equal(pub.accessLevel, 'public');
       assert.equal(pub.recordStatus, 'active');
 
@@ -264,6 +269,8 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-X
     assert.equal(validMobileUnlock.ok, true);
     if (validMobileUnlock.ok) {
       assert.equal(validMobileUnlock.record.accessLevel, 'personal');
+      assert.equal(validMobileUnlock.record.bloodGroup, 'O+');
+      assert.ok(validMobileUnlock.record.issuedAt && validMobileUnlock.record.issuedAt.length > 0);
       assert.equal(validMobileUnlock.record.dateOfBirth, '1989-11-04');
       assert.equal(validMobileUnlock.record.address, baseInput.address);
     }
@@ -369,6 +376,7 @@ test('MembershipStore enforces strict one active registration per mobile number 
         fullName: 'Asha Patil',
         mobileNumber: '9820554321',
         dateOfBirth: '1988-05-12',
+        bloodGroup: 'B+',
         stationTown: 'VIRAR',
         locality: 'Virar West',
         residentialWardNumber: 12,
@@ -390,6 +398,7 @@ test('MembershipStore enforces strict one active registration per mobile number 
         fullName: 'Ramesh Patil',
         mobileNumber: '+91 98205 54321',
         dateOfBirth: '1985-09-20',
+        bloodGroup: 'A+',
         stationTown: 'VIRAR',
         locality: 'Virar West',
         residentialWardNumber: 12,
@@ -416,6 +425,7 @@ test('MembershipStore enforces strict one active registration per mobile number 
         fullName: 'Asha Patil',
         mobileNumber: '9820554321',
         dateOfBirth: '1988-05-12',
+        bloodGroup: 'B+',
         stationTown: 'VIRAR',
         locality: 'Virar West',
         residentialWardNumber: 12,
@@ -433,6 +443,7 @@ test('MembershipStore enforces strict one active registration per mobile number 
     if (idempotentRetry.ok && member1.ok) {
       assert.equal(idempotentRetry.created, false);
       assert.equal(idempotentRetry.record.membershipCode, member1.record.membershipCode);
+      assert.equal(idempotentRetry.record.bloodGroup, 'B+');
     }
 
     // Unrelated member sharing the same last 4 digits (4321) but different mobile prefix MUST succeed
@@ -441,6 +452,7 @@ test('MembershipStore enforces strict one active registration per mobile number 
         fullName: 'Sneha Joshi',
         mobileNumber: '9765004321',
         dateOfBirth: '1992-01-15',
+        bloodGroup: 'AB+',
         stationTown: 'VASAI',
         locality: 'Vasai West',
         residentialWardNumber: 15,
@@ -462,6 +474,8 @@ test('MembershipStore enforces strict one active registration per mobile number 
     if (ashaRes.ok) {
       assert.equal(ashaRes.records.length, 1);
       assert.equal(ashaRes.records[0].fullName, 'Asha Patil');
+      assert.equal(ashaRes.records[0].bloodGroup, 'B+');
+      assert.ok(ashaRes.records[0].issuedAt && ashaRes.records[0].issuedAt.length > 0);
       assert.equal(ashaRes.records[0].accessLevel, 'public');
       assert.equal('dateOfBirth' in ashaRes.records[0], false);
       assert.equal('address' in ashaRes.records[0], false);
@@ -501,6 +515,7 @@ test('legacy records without mobile_number_encrypted auto-backfill on verified l
         fullName: 'Legacy Lookup Member',
         mobileNumber: '9820771122',
         dateOfBirth: '1988-02-14',
+        bloodGroup: 'O-',
         stationTown: 'VIRAR',
         locality: 'Virar West',
         residentialWardNumber: 10,
@@ -522,6 +537,7 @@ test('legacy records without mobile_number_encrypted auto-backfill on verified l
         fullName: 'Legacy Unlock Member',
         mobileNumber: '9820773344',
         dateOfBirth: '1991-09-21',
+        bloodGroup: 'A-',
         stationTown: 'VASAI',
         locality: 'Vasai West',
         residentialWardNumber: 12,

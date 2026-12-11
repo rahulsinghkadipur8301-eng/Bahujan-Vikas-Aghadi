@@ -12,7 +12,7 @@ import {
   bvaQrVerifications,
   bvaWards
 } from '../db/schema.ts';
-import { getIstDateKey } from '../utils/membershipRules.ts';
+import { BLOOD_GROUP_OPTIONS, getIstDateKey } from '../utils/membershipRules.ts';
 import {
   DemographicDifferencingGuard,
   FilterGroup,
@@ -87,6 +87,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
         const [
           summaryRows,
           wardTotalsRows,
+          bloodGroupRows,
           allWards,
           dailyRows,
           cardIssuanceStats,
@@ -119,6 +120,14 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
             })
             .from(bvaMemberships)
             .groupBy(bvaMemberships.residentialWardId),
+          db
+            .select({
+              bloodGroup: bvaMemberships.bloodGroup,
+              total: sql<number>`COUNT(*)::int`,
+              active: sql<number>`COUNT(*) FILTER (WHERE ${bvaMemberships.recordStatus} = 'active')::int`
+            })
+            .from(bvaMemberships)
+            .groupBy(bvaMemberships.bloodGroup),
           db.select().from(bvaWards),
           db
             .select({
@@ -235,6 +244,40 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
           })
           .sort((a, b) => b.total - a.total);
 
+        const bgMap = new Map<string, { total: number; active: number }>();
+        let bgUnspecifiedTotal = 0;
+        let bgUnspecifiedActive = 0;
+        for (const r of bloodGroupRows) {
+          const key = (r.bloodGroup || '').trim().toUpperCase();
+          if (key) {
+            const cur = bgMap.get(key) || { total: 0, active: 0 };
+            cur.total += Number(r.total ?? 0);
+            cur.active += Number(r.active ?? 0);
+            bgMap.set(key, cur);
+          } else {
+            bgUnspecifiedTotal += Number(r.total ?? 0);
+            bgUnspecifiedActive += Number(r.active ?? 0);
+          }
+        }
+        const bloodGroupDistribution = [
+          ...BLOOD_GROUP_OPTIONS.map((bg) => ({
+            bloodGroup: bg,
+            label: bg,
+            total: bgMap.get(bg)?.total ?? 0,
+            active: bgMap.get(bg)?.active ?? 0
+          })),
+          ...(bgUnspecifiedTotal > 0
+            ? [
+                {
+                  bloodGroup: 'UNSPECIFIED',
+                  label: 'Not Set (Legacy)',
+                  total: bgUnspecifiedTotal,
+                  active: bgUnspecifiedActive
+                }
+              ]
+            : [])
+        ];
+
         const s = summaryRows[0];
         const cardIss = cardIssuanceStats[0];
 
@@ -276,7 +319,8 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
               { key: 'inactive', label: 'Inactive', count: Number(s?.totalInactive ?? 0) },
               { key: 'revoked', label: 'Revoked', count: Number(s?.totalRevoked ?? 0) }
             ],
-            wardComparison
+            wardComparison,
+            bloodGroupDistribution
           }
         });
       } catch (err) {
@@ -297,6 +341,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
             .select({
               membershipCode: bvaMemberships.membershipCode,
               fullName: bvaMemberships.fullName,
+              bloodGroup: bvaMemberships.bloodGroup,
               wardId: bvaMemberships.residentialWardId,
               locality: bvaMemberships.locality,
               stationTown: bvaMemberships.stationTown,
@@ -317,6 +362,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
             .select({
               membershipCode: bvaMemberships.membershipCode,
               fullName: bvaMemberships.fullName,
+              bloodGroup: bvaMemberships.bloodGroup,
               wardId: bvaMemberships.residentialWardId,
               locality: bvaMemberships.locality,
               stationTown: bvaMemberships.stationTown,
@@ -353,6 +399,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
     return members.map((m) => ({
       membershipCode: m.membershipCode,
       fullName: m.fullName,
+      bloodGroup: m.bloodGroup,
       wardId: m.wardId,
       wardNumber: m.wardId ? wardNumberMap.get(m.wardId) ?? null : null,
       locality: m.locality,

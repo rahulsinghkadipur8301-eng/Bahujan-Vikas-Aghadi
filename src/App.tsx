@@ -12,8 +12,11 @@ import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { AppErrorBoundary } from './components/common/AppErrorBoundary';
+import { MembershipEntranceModal } from './components/membership/MembershipEntranceModal';
+import { JoinJourneyBottomBanner } from './components/membership/JoinJourneyBottomBanner';
 import { HomeView } from './views/HomeView';
 import { Lang, RouteId } from './data/dossier/types';
+import { shouldShowEntranceMembershipModal } from './utils/membershipBannerRules';
 
 const BVA3DBackground = lazy(() =>
   import('./components/bva3d/BVA3DBackground').then((m) => ({ default: m.BVA3DBackground }))
@@ -114,6 +117,18 @@ export default function App() {
   // History stack storing exact previous page + sub-section anchor + scrollY for true sub-section Back restoration
   const [routeHistory, setRouteHistory] = useState<NavigationHistoryEntry[]>([]);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [entranceModalDismissed, setEntranceModalDismissed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return !shouldShowEntranceMembershipModal({
+      route: initialParsed.route,
+      search: window.location.search,
+      hash: window.location.hash,
+      dismissed: false
+    });
+  });
+
+  const isEntranceModalOpen =
+    !entranceModalDismissed && navState.route !== 'ops' && navState.route !== 'event';
 
   const lenisRef = useRef<Lenis | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -186,6 +201,17 @@ export default function App() {
       lenisRef.current = null;
     };
   }, [navState.route]);
+
+  // Pause Lenis smooth scrolling while the entrance modal is open so the background stays locked
+  useEffect(() => {
+    const lenis = lenisRef.current;
+    if (!lenis) return;
+    if (isEntranceModalOpen) {
+      lenis.stop();
+    } else {
+      lenis.start();
+    }
+  }, [isEntranceModalOpen]);
 
   const scrollTopImmediate = useCallback(() => {
     if (lenisRef.current) {
@@ -443,6 +469,31 @@ export default function App() {
       handleNavigate('elections', 'nagarsevaks');
     }
   }, [navState.route, scrollToElementById, handleNavigate]);
+
+  /**
+   * Direct redirect to the BVA Membership section (#bva-membership) with the registration tab active.
+   */
+  const handleJumpToMembership = useCallback(() => {
+    setEntranceModalDismissed(true);
+    if (navState.route !== 'home') {
+      pendingScrollSectionRef.current = 'bva-membership';
+      pendingScrollYRef.current = null;
+      setNavState({ route: 'home' });
+      window.history.pushState(null, '', '/#bva-membership');
+    } else {
+      window.history.replaceState(null, '', '/#bva-membership');
+      // Allow modal scroll-lock & Lenis resume to flush cleanly before scrolling
+      window.requestAnimationFrame(() => {
+        if (lenisRef.current) {
+          lenisRef.current.start();
+        }
+        scrollToElementById('bva-membership', false);
+      });
+    }
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('bva:open-register'));
+    }, 120);
+  }, [navState.route, scrollToElementById]);
 
   /**
    * Exact Sub-Section Back-Navigation:
@@ -715,7 +766,23 @@ export default function App() {
         </Suspense>
       </main>
 
+      <div className="bva-section-divider relative z-10" aria-hidden="true" />
+
+      {/* Bottom Website "Join the Journey" BVA Membership Banner */}
+      <JoinJourneyBottomBanner
+        currentLang={currentLang}
+        onJoinClick={handleJumpToMembership}
+      />
+
       <Footer currentLang={currentLang} onNavigate={handleNavigate} />
+
+      {/* Entrance "Join the Journey" BVA Membership Banner Popup */}
+      <MembershipEntranceModal
+        open={isEntranceModalOpen}
+        currentLang={currentLang}
+        onClose={() => setEntranceModalDismissed(true)}
+        onJoinClick={handleJumpToMembership}
+      />
 
       {/* iOS & Android Safe-Area Bottom Quick-Nav */}
       <MobileBottomNav
@@ -723,17 +790,7 @@ export default function App() {
         activeRoute={navState.route}
         activeHomeSection={activeHomeSection}
         onJumpHomeSection={handleJumpHomeSection}
-        onJumpMembership={() => {
-          if (navState.route !== 'home') {
-            pendingScrollSectionRef.current = 'bva-membership';
-            pendingScrollYRef.current = null;
-            setNavState({ route: 'home' });
-            window.history.pushState(null, '', '/#bva-membership');
-          } else {
-            window.history.replaceState(null, '', '/#bva-membership');
-            scrollToElementById('bva-membership');
-          }
-        }}
+        onJumpMembership={handleJumpToMembership}
         onNavigate={handleNavigate}
       />
 
@@ -741,6 +798,7 @@ export default function App() {
       <OfflineIndicator
         currentLang={currentLang}
         onOpenSavedCard={() => {
+          setEntranceModalDismissed(true);
           if (navState.route !== 'home') {
             pendingScrollSectionRef.current = 'bva-membership';
             pendingScrollYRef.current = null;

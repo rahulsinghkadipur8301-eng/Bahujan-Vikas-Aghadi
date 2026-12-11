@@ -27,6 +27,7 @@ import {
   isValidIndianMobileFormat,
   isValidMembershipCode,
   isValidReferralCodeFormat,
+  normalizeBloodGroupCode,
   normalizeGenderCode,
   normalizeIndianPinCode,
   normalizeMembershipCode,
@@ -222,6 +223,7 @@ function toPublicRecord(
   row: {
     membershipCode: string;
     fullName: string;
+    bloodGroup?: string | null;
     stationTown: string;
     locality: string;
     cardLanguage: string;
@@ -240,6 +242,7 @@ function toPublicRecord(
   return {
     membershipCode: row.membershipCode,
     fullName: row.fullName,
+    bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
     locality: row.locality,
     cardLanguage: normalizeCardLanguage(row.cardLanguage),
@@ -262,6 +265,7 @@ function toPersonalRecord(
   row: {
     membershipCode: string;
     fullName: string;
+    bloodGroup?: string | null;
     stationTown: string;
     locality: string;
     pinCode?: string | null;
@@ -282,6 +286,7 @@ function toPersonalRecord(
   return {
     membershipCode: row.membershipCode,
     fullName: row.fullName,
+    bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
     locality: row.locality,
     pinCode: row.pinCode || '',
@@ -361,6 +366,7 @@ export class PostgresMembershipStore implements MembershipRepository {
     const mobileLast4 = cleanMobile.slice(-4);
     const mobileEncrypted = encryptMemberMobile(cleanMobile);
     const cleanDob = params.input.dateOfBirth.trim();
+    const cleanBloodGroup = normalizeBloodGroupCode(params.input.bloodGroup);
     const cleanStationTown = sanitizeCardText(params.input.stationTown || '').toUpperCase();
     const cleanLocalityId = sanitizeCardText(params.input.localityId || '') || null;
     const cleanLocality = sanitizeCardText(params.input.locality);
@@ -395,6 +401,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         .select({
           membershipCode: bvaMemberships.membershipCode,
           fullName: bvaMemberships.fullName,
+          bloodGroup: bvaMemberships.bloodGroup,
           stationTown: bvaMemberships.stationTown,
           locality: bvaMemberships.locality,
           pinCode: bvaMemberships.pinCode,
@@ -671,6 +678,7 @@ export class PostgresMembershipStore implements MembershipRepository {
                 mobileLast4,
                 mobileNumberEncrypted: mobileEncrypted,
                 dateOfBirth: cleanDob,
+                bloodGroup: cleanBloodGroup,
                 stationTown: cleanStationTown,
                 localityId: cleanLocalityId,
                 locality: cleanLocality,
@@ -709,6 +717,7 @@ export class PostgresMembershipStore implements MembershipRepository {
               .returning({
                 membershipCode: bvaMemberships.membershipCode,
                 fullName: bvaMemberships.fullName,
+                bloodGroup: bvaMemberships.bloodGroup,
                 stationTown: bvaMemberships.stationTown,
                 locality: bvaMemberships.locality,
                 pinCode: bvaMemberships.pinCode,
@@ -774,6 +783,7 @@ export class PostgresMembershipStore implements MembershipRepository {
                 .select({
                   membershipCode: bvaMemberships.membershipCode,
                   fullName: bvaMemberships.fullName,
+                  bloodGroup: bvaMemberships.bloodGroup,
                   stationTown: bvaMemberships.stationTown,
                   locality: bvaMemberships.locality,
                   pinCode: bvaMemberships.pinCode,
@@ -841,6 +851,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         .select({
           membershipCode: bvaMemberships.membershipCode,
           fullName: bvaMemberships.fullName,
+          bloodGroup: bvaMemberships.bloodGroup,
           stationTown: bvaMemberships.stationTown,
           locality: bvaMemberships.locality,
           cardLanguage: bvaMemberships.cardLanguage,
@@ -906,6 +917,7 @@ export class PostgresMembershipStore implements MembershipRepository {
       const baseSelect = {
         membershipCode: bvaMemberships.membershipCode,
         fullName: bvaMemberships.fullName,
+        bloodGroup: bvaMemberships.bloodGroup,
         stationTown: bvaMemberships.stationTown,
         locality: bvaMemberships.locality,
         cardLanguage: bvaMemberships.cardLanguage,
@@ -1010,6 +1022,7 @@ export class PostgresMembershipStore implements MembershipRepository {
       const baseUnlockSelect = {
         membershipCode: bvaMemberships.membershipCode,
         fullName: bvaMemberships.fullName,
+        bloodGroup: bvaMemberships.bloodGroup,
         stationTown: bvaMemberships.stationTown,
         locality: bvaMemberships.locality,
         pinCode: bvaMemberships.pinCode,
@@ -1133,6 +1146,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         .select({
           membershipCode: bvaMemberships.membershipCode,
           fullName: bvaMemberships.fullName,
+          bloodGroup: bvaMemberships.bloodGroup,
           stationTown: bvaMemberships.stationTown,
           locality: bvaMemberships.locality,
           pinCode: bvaMemberships.pinCode,

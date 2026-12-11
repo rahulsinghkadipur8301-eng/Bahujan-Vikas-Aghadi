@@ -17,6 +17,7 @@ import { recordTelemetryError } from './opsRouter.ts';
 import { getLocationReferenceBundle, listVerifiedWards } from './wardSeed.ts';
 import {
   isAcceptablePublicOrigin,
+  normalizeBloodGroupCode,
   normalizeGenderCode,
   normalizeMembershipCode,
   normalizeMotherTongueCode
@@ -309,6 +310,10 @@ export function createMembershipApiRouter(options?: {
             fullName: typeof body.fullName === 'string' ? body.fullName : '',
             mobileNumber: typeof body.mobileNumber === 'string' ? body.mobileNumber : '',
             dateOfBirth: typeof body.dateOfBirth === 'string' ? body.dateOfBirth : '',
+            bloodGroup:
+              typeof body.bloodGroup === 'string' && body.bloodGroup.trim()
+                ? (normalizeBloodGroupCode(body.bloodGroup) ?? (body.bloodGroup.trim() as never))
+                : '',
             stationTown: typeof body.stationTown === 'string' ? body.stationTown : '',
             localityId: typeof body.localityId === 'string' ? body.localityId.trim() : null,
             locality: typeof body.locality === 'string' ? body.locality : '',

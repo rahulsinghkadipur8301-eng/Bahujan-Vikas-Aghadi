@@ -28,6 +28,7 @@ interface MemberTableRow {
   mobileMasked: string;
   dateOfBirth: string;
   age: number | null;
+  bloodGroup: string | null;
   gender: string;
   motherTongue: string;
   address: string;
@@ -65,6 +66,7 @@ const ALL_TABLE_COLUMNS: Array<{ key: string; label: string; sortKey?: string; d
   { key: 'membershipCode', label: 'Membership ID', sortKey: 'membershipCode', defaultOn: true },
   { key: 'fullName', label: 'Full Name', sortKey: 'fullName', defaultOn: true },
   { key: 'mobileMasked', label: 'Mobile Number', defaultOn: true },
+  { key: 'bloodGroup', label: 'Blood Group', sortKey: 'bloodGroup', defaultOn: true },
   { key: 'ward', label: 'Ward', sortKey: 'wardNumber', defaultOn: true },
   { key: 'locality', label: 'Locality', sortKey: 'locality', defaultOn: true },
   { key: 'pinCode', label: 'PIN', defaultOn: false },
@@ -185,6 +187,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
       'membershipCode',
       'fullName',
       canSeePii ? 'mobileNumber' : 'mobileMasked',
+      'bloodGroup',
       'wardNumber',
       'wardName',
       'locality',
@@ -344,8 +347,8 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tr(
-                'Search by Membership ID (BVA-...), Mobile Number, Full Name, Locality, Town, or PIN...',
-                'सदस्यत्व क्रमांक, मोबाईल क्रमांक, नाव, परिसर किंवा पिन कोड शोधा...'
+                'Search by Membership ID (BVA-...), Mobile Number, Full Name, Blood Group (e.g. O+), Locality, Town, or PIN...',
+                'सदस्यत्व क्रमांक, मोबाईल क्रमांक, नाव, रक्तगट (उदा. O+), परिसर किंवा पिन कोड शोधा...'
               )}
               className="w-full min-h-[44px] sm:min-h-[38px] pl-9 pr-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-xs bg-white"
             />
@@ -498,6 +501,11 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                     <span className="font-mono font-extrabold text-[#073997]">
                       {row.membershipCode}
                     </span>
+                    {row.bloodGroup && (
+                      <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 font-mono text-[10px] font-extrabold text-rose-700">
+                        {row.bloodGroup}
+                      </span>
+                    )}
                     <span className="font-bold text-slate-600 tabular-nums">
                       {row.wardNumber !== null ? `Ward ${String(row.wardNumber).padStart(2, '0')}` : 'Ward —'}
                     </span>
@@ -605,6 +613,20 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                             </button>
                           )}
                         </div>
+                      </td>
+                    )}
+                    {visibleColumns.includes('bloodGroup') && (
+                      <td
+                        data-testid={`ops-row-bloodgroup-${row.membershipCode}`}
+                        className="px-3 py-2 whitespace-nowrap"
+                      >
+                        {row.bloodGroup ? (
+                          <span className="inline-block px-2 py-0.5 rounded bg-rose-50 border border-rose-200 font-mono text-[11px] font-extrabold text-rose-700">
+                            {row.bloodGroup}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                     )}
                     {visibleColumns.includes('ward') && (

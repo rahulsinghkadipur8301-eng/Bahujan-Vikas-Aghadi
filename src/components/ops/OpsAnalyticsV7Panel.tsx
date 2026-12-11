@@ -54,6 +54,12 @@ interface RegistrationAnalyticsResponse {
       today: number;
       last30Days: number;
     }>;
+    bloodGroupDistribution?: Array<{
+      bloodGroup: string;
+      label: string;
+      total: number;
+      active: number;
+    }>;
   };
 }
 
@@ -442,6 +448,42 @@ export const OpsAnalyticsV7Panel: React.FC<OpsAnalyticsV7PanelProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Blood Group Distribution */}
+              {regData.charts.bloodGroupDistribution && regData.charts.bloodGroupDistribution.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold uppercase text-[#10285D]">
+                      {tr('Blood Group Distribution', 'रक्तगट निहाय सदस्य संख्या')}
+                    </h3>
+                    <span className="text-[11px] text-slate-500">
+                      {tr('Displayed on card front · searchable in Master Directory', 'ओळखपत्राच्या समोर छापलेला रक्तगट')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2.5">
+                    {regData.charts.bloodGroupDistribution.map((bg) => (
+                      <div
+                        key={bg.bloodGroup}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col justify-between"
+                      >
+                        <span
+                          className={`text-xs font-mono font-extrabold ${
+                            bg.bloodGroup === 'UNSPECIFIED' ? 'text-slate-500' : 'text-rose-700'
+                          }`}
+                        >
+                          {bg.label}
+                        </span>
+                        <span className="text-xl font-extrabold text-[#10285D] tabular-nums mt-1">
+                          {bg.total.toLocaleString('en-IN')}
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                          {bg.active.toLocaleString('en-IN')} active
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

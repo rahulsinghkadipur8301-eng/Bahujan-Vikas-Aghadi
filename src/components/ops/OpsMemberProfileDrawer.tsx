@@ -17,6 +17,8 @@ import {
   X
 } from 'lucide-react';
 import {
+  BLOOD_GROUP_OPTIONS,
+  BloodGroupCode,
   CardLanguage,
   CardSide,
   GENDER_OPTIONS,
@@ -50,6 +52,7 @@ interface MemberProfileResponse {
     mobileLast4: string;
     dateOfBirth: string;
     age: number | null;
+    bloodGroup: BloodGroupCode | null;
     gender: string | null;
     genderSelfDescribe: string | null;
     genderDisplay: string;
@@ -215,6 +218,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
   const [editForm, setEditForm] = useState({
     fullName: '',
     dateOfBirth: '',
+    bloodGroup: '',
     mobile: '',
     gender: '',
     genderSelfDescribe: '',
@@ -305,6 +309,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
     setEditForm({
       fullName: p.fullName,
       dateOfBirth: p.piiAuthorized ? p.dateOfBirth : '',
+      bloodGroup: p.bloodGroup || '',
       mobile: '',
       gender: p.gender || '',
       genderSelfDescribe: p.genderSelfDescribe || '',
@@ -358,6 +363,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
       expectedRecordVersion: profile.personal.recordVersion,
       reason: editForm.reason.trim(),
       fullName: editForm.fullName,
+      bloodGroup: editForm.bloodGroup || null,
       pinCode: editForm.pinCode,
       locality: editForm.locality,
       stationTown: editForm.stationTown,
@@ -449,6 +455,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
     const baseRecord = {
       membershipCode: p.membershipCode,
       fullName: p.fullName,
+      bloodGroup: p.bloodGroup || null,
       locality: p.locality,
       stationTown: p.stationTown || p.locality,
       residentialWardNumber: p.residentialWardNumber,
@@ -712,6 +719,18 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                         <p className="font-semibold text-slate-800 tabular-nums">
                           {profile.personal.dateOfBirth}
                           {profile.personal.age !== null ? ` (${profile.personal.age} yrs)` : ''}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-slate-400">Blood Group (Card Front)</p>
+                        <p data-testid="ops-profile-blood-group" className="mt-0.5">
+                          {profile.personal.bloodGroup ? (
+                            <span className="inline-block px-2 py-0.5 rounded bg-rose-50 border border-rose-200 font-mono text-xs font-extrabold text-rose-700">
+                              {profile.personal.bloodGroup}
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-slate-400">Not set</span>
+                          )}
                         </p>
                       </div>
                       <div>
@@ -1166,6 +1185,23 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                   onChange={(e) => setEditForm((f) => ({ ...f, dateOfBirth: e.target.value }))}
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-300"
                 />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">Blood Group (Shown on Card Front)</label>
+                <select
+                  data-testid="ops-edit-blood-group-select"
+                  value={editForm.bloodGroup}
+                  onChange={(e) => setEditForm((f) => ({ ...f, bloodGroup: e.target.value }))}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="">Not set</option>
+                  {BLOOD_GROUP_OPTIONS.map((bg) => (
+                    <option key={bg} value={bg}>
+                      {bg}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

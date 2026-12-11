@@ -6,7 +6,8 @@ import {
   GENDER_OPTIONS,
   MOTHER_TONGUE_OPTIONS,
   calculateAgeFromDob,
-  classifyAgeBand
+  classifyAgeBand,
+  normalizeBloodGroupCode
 } from '../utils/membershipRules.ts';
 import { SMALL_LOCALITY_PRIVACY_THRESHOLD } from './opsRbac.ts';
 
@@ -37,6 +38,7 @@ export type OperationalFieldKey =
   | 'primaryEnrollmentSource'
   | 'membershipCode'
   | 'fullName'
+  | 'bloodGroup'
   | 'issuedDate'
   | 'hasReferral'
   | 'eventAttendedId';
@@ -79,6 +81,7 @@ export const OPERATIONAL_FIELDS: ReadonlySet<string> = new Set<OperationalFieldK
   'primaryEnrollmentSource',
   'membershipCode',
   'fullName',
+  'bloodGroup',
   'issuedDate',
   'hasReferral',
   'eventAttendedId'
@@ -491,6 +494,23 @@ function compileOperationalCondition(cond: FilterCondition): SQL | undefined {
       if (op === 'neq') return not(ilike(bvaMemberships.fullName, escapeLikePattern(s)));
       return ilike(bvaMemberships.fullName, `%${escapeLikePattern(s)}%`);
     }
+    case 'bloodGroup': {
+      if (op === 'is_empty') return isNull(bvaMemberships.bloodGroup);
+      if (op === 'is_not_empty') return isNotNull(bvaMemberships.bloodGroup);
+      if (op === 'in' && Array.isArray(val)) {
+        const list = val.map((v) => normalizeBloodGroupCode(String(v))).filter((v): v is NonNullable<typeof v> => Boolean(v));
+        return list.length > 0 ? inArray(bvaMemberships.bloodGroup, list) : sql`FALSE`;
+      }
+      if (op === 'not_in' && Array.isArray(val)) {
+        const list = val.map((v) => normalizeBloodGroupCode(String(v))).filter((v): v is NonNullable<typeof v> => Boolean(v));
+        return list.length > 0
+          ? or(isNull(bvaMemberships.bloodGroup), notInArray(bvaMemberships.bloodGroup, list))
+          : undefined;
+      }
+      const norm = normalizeBloodGroupCode(String(val || '')) || String(val || '').trim().toUpperCase();
+      if (op === 'neq') return or(isNull(bvaMemberships.bloodGroup), ne(bvaMemberships.bloodGroup, norm));
+      return eq(bvaMemberships.bloodGroup, norm);
+    }
     case 'issuedDate': {
       if (op === 'between' && Array.isArray(val) && val.length === 2) {
         return and(
@@ -551,6 +571,7 @@ export function compileOperationalFilterToSql(tree: FilterGroup | null | undefin
 export interface FilterableMemberSnapshot {
   membershipCode: string;
   fullName: string;
+  bloodGroup?: string | null;
   wardId: string | null;
   wardNumber: number | null;
   locality: string;
@@ -656,7 +677,8 @@ function evaluateConditionOnSnapshot(
     cardLanguage: rec.cardLanguage,
     primaryEnrollmentSource: rec.primaryEnrollmentSource,
     membershipCode: rec.membershipCode,
-    fullName: rec.fullName
+    fullName: rec.fullName,
+    bloodGroup: rec.bloodGroup ?? null
   };
 
   const actual = rawFieldMap[cond.field];

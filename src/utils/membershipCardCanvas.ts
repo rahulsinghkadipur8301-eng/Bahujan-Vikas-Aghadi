@@ -473,17 +473,17 @@ export async function renderMembershipCardSideToCanvas(
       }
     }
 
-    // 4. Date of Issue
+    // 4. Blood Group (Issue Date remains persisted in database and Admin Panel)
     cursorY = 490;
     ctx.fillStyle = 'rgba(191, 219, 254, 0.88)';
     ctx.font = labelFont;
-    ctx.fillText(model.labels.issueDate, colX, cursorY);
+    ctx.fillText(model.labels.bloodGroup, colX, cursorY);
     cursorY += 24;
 
-    if (model.issueDateFormatted) {
+    if (model.bloodGroup) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 21px ${devFont}`;
-      ctx.fillText(model.issueDateFormatted, colX, cursorY);
+      ctx.font = `800 22px ${latinFont}`;
+      ctx.fillText(model.bloodGroup, colX, cursorY);
     }
 
     // Right Dedicated FRONT QR Panel (high-contrast white surround, static QR only when saved)

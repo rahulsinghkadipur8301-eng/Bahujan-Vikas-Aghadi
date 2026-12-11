@@ -17,6 +17,7 @@ import { OpsLang, StaffProfile, formatIsoDateTime, opsFetch } from './opsApi';
 interface LookedUpMember {
   membershipCode: string;
   fullName: string;
+  bloodGroup?: string | null;
   stationTown?: string;
   locality: string;
   pinCode?: string;
@@ -405,8 +406,13 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
                       {rec.recordStatus}
                     </span>
                   </div>
-                  <p className="font-mono text-xs font-bold text-[#073997] select-all">
-                    {rec.membershipCode}
+                  <p className="font-mono text-xs font-bold text-[#073997] select-all flex flex-wrap items-center gap-2">
+                    <span>{rec.membershipCode}</span>
+                    {rec.bloodGroup && (
+                      <span className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold">
+                        {tr('Blood Group', 'रक्तगट')}: {rec.bloodGroup}
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-slate-600">
                     {rec.stationTown ? `${rec.stationTown} · ` : ''}

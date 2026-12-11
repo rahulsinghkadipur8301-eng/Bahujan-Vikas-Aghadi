@@ -285,6 +285,7 @@ export const bvaMemberships = pgTable(
     mobileLast4: text('mobile_last4').notNull(),
     mobileNumberEncrypted: text('mobile_number_encrypted'),
     dateOfBirth: text('date_of_birth').notNull(),
+    bloodGroup: text('blood_group'), // A+ | A- | B+ | B- | AB+ | AB- | O+ | O- (Displayed on FRONT of card)
     stationTown: text('station_town').notNull().default(''), // Displayed on FRONT of card (e.g. VIRAR)
     localityId: text('locality_id'),
     locality: text('locality').notNull(),
@@ -341,6 +342,7 @@ export const bvaMemberships = pgTable(
     index('idx_bva_memberships_ref_rep').on(table.referrerRepresentativeId),
     index('idx_bva_memberships_ref_member').on(table.referrerMemberCode),
     index('idx_bva_memberships_ref_named').on(table.referrerNamedOwnerId),
+    index('idx_bva_memberships_blood_group').on(table.bloodGroup),
     index('idx_bva_memberships_gender').on(table.gender),
     index('idx_bva_memberships_mother_tongue').on(table.motherTongue),
     index('idx_bva_memberships_card_status').on(table.cardStatus),

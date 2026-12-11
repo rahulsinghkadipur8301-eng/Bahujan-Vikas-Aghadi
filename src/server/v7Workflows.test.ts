@@ -45,6 +45,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
     locality: 'Virar West',
     residentialWardNumber: 1,
     dateOfBirth: '1992-05-18',
+    bloodGroup: 'A+',
     mobileNumber: '9820123456',
     address: 'Flat 302, Shanti Nagar, Virar West, Palghar 401303',
     cardLanguage: 'mr',
@@ -65,6 +66,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
     locality: 'Virar West',
     residentialWardNumber: 1,
     dateOfBirth: '1992-05-18',
+    bloodGroup: 'A+',
     mobileNumber: '9820123456',
     address: 'Flat 302, Shanti Nagar, Virar West, Palghar 401303',
     cardLanguage: 'en',
@@ -76,7 +78,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
   assert.equal(invalidGender.valid, false);
   assert.ok(invalidGender.errors.gender);
 
-  // Card model strict privacy invariant: gender & motherTongue MUST NEVER exist on MembershipCardModel
+  // Card model strict privacy invariant: gender & motherTongue MUST NEVER exist on MembershipCardModel, while bloodGroup IS shown on front
   const cardModel = buildMembershipCardModel({
     displayLanguage: 'mr',
     savedRecord: {
@@ -87,6 +89,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
       locality: 'Virar West',
       residentialWardNumber: 1,
       wardJurisdiction: 'VVCMC',
+      bloodGroup: 'A+',
       cardLanguage: 'mr',
       photoDataUrl: '/api/memberships/photo/test',
       issuedAt: '2026-05-18T10:00:00.000Z',
@@ -94,6 +97,8 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
       recordStatus: 'active'
     }
   });
+  assert.equal(cardModel.bloodGroup, 'A+');
+  assert.ok(cardModel.issueDateFormatted.length > 0 && !cardModel.issueDateFormatted.includes('Invalid'));
   const cardJson = JSON.stringify(cardModel);
   assert.equal(cardJson.includes('motherTongue'), false);
   assert.equal(cardJson.includes('gender'), false);

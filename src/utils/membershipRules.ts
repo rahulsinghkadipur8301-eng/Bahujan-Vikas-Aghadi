@@ -3,6 +3,7 @@ export type CardSide = 'front' | 'back';
 export type CardFocusField =
   | 'photo'
   | 'fullName'
+  | 'bloodGroup'
   | 'stationTown'
   | 'locality'
   | 'ward'
@@ -129,6 +130,40 @@ export const FIELD_LIMITS = {
   maxPhotoBytes: 450 * 1024,
   maxUploadSourceBytes: 8 * 1024 * 1024
 } as const;
+
+export type BloodGroupCode = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
+
+export const BLOOD_GROUP_OPTIONS: readonly BloodGroupCode[] = [
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+  'O+',
+  'O-'
+] as const;
+
+const VALID_BLOOD_GROUP_SET = new Set<string>(BLOOD_GROUP_OPTIONS);
+
+export function normalizeBloodGroupCode(raw: unknown): BloodGroupCode | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .replace(/POSITIVE$/i, '+')
+    .replace(/NEGATIVE$/i, '-')
+    .replace(/\+?POS$/i, '+')
+    .replace(/-?NEG$/i, '-')
+    .replace(/([+-])VE$/i, '$1');
+  return VALID_BLOOD_GROUP_SET.has(cleaned) ? (cleaned as BloodGroupCode) : null;
+}
+
+export function formatBloodGroupDisplay(code: string | null | undefined): string {
+  const normalized = normalizeBloodGroupCode(code);
+  return normalized || '';
+}
 
 export type GenderCode = 'male' | 'female' | 'self_describe' | 'prefer_not_to_say';
 
@@ -315,6 +350,7 @@ export interface MembershipDraftInput {
   fullName: string;
   mobileNumber: string;
   dateOfBirth: string;
+  bloodGroup?: BloodGroupCode | '' | null;
   stationTown?: string;
   localityId?: string | null;
   locality: string;
@@ -345,6 +381,7 @@ export type MembershipRecordStatus = 'active' | 'cancelled' | 'revoked';
 export interface PublicMembershipCardRecord {
   membershipCode: string;
   fullName: string;
+  bloodGroup?: BloodGroupCode | null;
   stationTown: string;
   locality: string;
   cardLanguage: CardLanguage;
@@ -394,6 +431,7 @@ export interface MembershipCardLabels {
   stationTown: string;
   locality: string;
   wardNumber: string;
+  bloodGroup: string;
   issueDate: string;
   dateOfBirth: string;
   address: string;
@@ -412,6 +450,7 @@ export interface MembershipCardModel {
   labels: MembershipCardLabels;
   fullName: string;
   membershipCode: string;
+  bloodGroup: string;
   stationTown: string;
   locality: string;
   wardNumberDisplay: string;
@@ -428,6 +467,7 @@ export type ValidationFieldKey =
   | 'fullName'
   | 'mobileNumber'
   | 'dateOfBirth'
+  | 'bloodGroup'
   | 'stationTown'
   | 'locality'
   | 'pinCode'
@@ -456,6 +496,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       stationTown: 'Station / Town',
       locality: 'Locality',
       wardNumber: 'Ward No.',
+      bloodGroup: 'Blood Group',
       issueDate: 'Issue Date',
       dateOfBirth: 'Date of Birth',
       address: 'Address',
@@ -478,6 +519,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       stationTown: 'स्टेशन / शहर',
       locality: 'क्षेत्र / परिसर',
       wardNumber: 'वार्ड संख्या',
+      bloodGroup: 'रक्त समूह',
       issueDate: 'जारी करने की तिथि',
       dateOfBirth: 'जन्म तिथि',
       address: 'पता',
@@ -499,6 +541,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
     stationTown: 'स्थानक / शहर',
     locality: 'परिसर',
     wardNumber: 'प्रभाग क्र.',
+    bloodGroup: 'रक्तगट',
     issueDate: 'जारी करण्याची तारीख',
     dateOfBirth: 'जन्मतारीख',
     address: 'पत्ता',
@@ -926,13 +969,22 @@ export function validateMembershipDraft(
         'जन्मतारीख भविष्यातील असू शकत नाही.',
         'जन्म तिथि भविष्य की नहीं हो सकती।'
       );
-    } else if (parsedDob.year < 1905) {
+      } else if (parsedDob.year < 1905) {
       errors.dateOfBirth = msg(
         'Please check the birth year entered.',
         'कृपया प्रविष्ट केलेले जन्मवर्ष तपासा.',
         'कृपया दर्ज जन्म वर्ष जांचें।'
       );
     }
+  }
+
+  const normalizedBloodGroup = normalizeBloodGroupCode(input.bloodGroup);
+  if (!normalizedBloodGroup) {
+    errors.bloodGroup = msg(
+      'Select your blood group (shown on the front of your membership card).',
+      'कृपया तुमचा रक्तगट निवडा (ओळखपत्राच्या समोरच्या बाजूवर दिसेल).',
+      'कृपया अपना रक्त समूह चुनें (यह पहचान पत्र के सामने दिखेगा)।'
+    );
   }
 
   if (stationTown.length < FIELD_LIMITS.stationTownMin) {
@@ -1107,6 +1159,7 @@ export function buildMembershipCardModel(params: {
       labels,
       fullName: savedRecord.fullName,
       membershipCode: savedRecord.membershipCode,
+      bloodGroup: formatBloodGroupDisplay(savedRecord.bloodGroup),
       stationTown: stationOrLocality,
       locality: savedRecord.locality,
       wardNumberDisplay: formatWardCardDisplay(
@@ -1139,6 +1192,7 @@ export function buildMembershipCardModel(params: {
     labels,
     fullName: sanitizeCardText(draft?.fullName || ''),
     membershipCode: '',
+    bloodGroup: formatBloodGroupDisplay(draft?.bloodGroup),
     stationTown: draftStation || draftLocality,
     locality: draftLocality,
     wardNumberDisplay: formatWardCardDisplay(
