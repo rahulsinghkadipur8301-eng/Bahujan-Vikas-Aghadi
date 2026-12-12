@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -92,8 +94,19 @@ test('skips entrance modal on direct membership card, membership anchor, or auto
   );
 });
 
-test('banner asset path and hotspot bounds are valid percentages within artwork dimensions', () => {
-  assert.ok(JOIN_JOURNEY_BANNER_IMAGE_SRC.startsWith('/assets/aistudio/'));
+test('banner asset path is git-tracked for Vercel, exists in public/, and hotspot bounds stay within artwork dimensions', () => {
+  assert.equal(JOIN_JOURNEY_BANNER_IMAGE_SRC, '/join_bva_membership_banner.png');
+  assert.equal(
+    JOIN_JOURNEY_BANNER_IMAGE_SRC.startsWith('/assets/aistudio/'),
+    false,
+    'Banner image must NOT live in gitignored public/assets/aistudio/'
+  );
+  const publicFilePath = path.resolve(
+    process.cwd(),
+    'public',
+    JOIN_JOURNEY_BANNER_IMAGE_SRC.replace(/^\//, '')
+  );
+  assert.equal(fs.existsSync(publicFilePath), true, `Expected banner image at ${publicFilePath}`);
   assert.equal(JOIN_JOURNEY_BANNER_DIMENSIONS.width, 1863);
   assert.equal(JOIN_JOURNEY_BANNER_DIMENSIONS.height, 844);
   assert.ok(JOIN_JOURNEY_BUTTON_HOTSPOT.leftPct > 50 && JOIN_JOURNEY_BUTTON_HOTSPOT.leftPct < 60);

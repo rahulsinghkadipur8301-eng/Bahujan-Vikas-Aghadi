@@ -1,7 +1,6 @@
 import type { RouteId } from '../data/dossier/types';
 
-export const JOIN_JOURNEY_BANNER_IMAGE_SRC =
-  '/assets/aistudio/Join_the_Journey_BVA_Membership_Banner_60340d5a.png';
+export const JOIN_JOURNEY_BANNER_IMAGE_SRC = '/join_bva_membership_banner.png';
 
 export const JOIN_JOURNEY_BANNER_DIMENSIONS = {
   width: 1863,

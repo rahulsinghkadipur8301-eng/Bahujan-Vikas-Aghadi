@@ -63,7 +63,7 @@ export const JoinJourneyBannerArtwork: React.FC<JoinJourneyBannerArtworkProps> =
             className="w-full h-full object-cover block select-none"
           />
 
-          {/* Precision interactive overlay aligned directly onto the yellow "Join BVA" button in the artwork */}
+          {/* Precision interactive overlay aligned directly onto the yellow "Join BVA" button in the artwork with motion glow */}
           <button
             type="button"
             data-testid={`join-journey-cta-${contextLabel}`}
@@ -75,8 +75,20 @@ export const JoinJourneyBannerArtwork: React.FC<JoinJourneyBannerArtworkProps> =
               width: `${JOIN_JOURNEY_BUTTON_HOTSPOT.widthPct}%`,
               height: `${JOIN_JOURNEY_BUTTON_HOTSPOT.heightPct}%`
             }}
-            className="absolute rounded-[12%] cursor-pointer bg-transparent hover:bg-[#FFF033]/20 active:bg-[#0A1B42]/10 ring-2 ring-transparent hover:ring-[#0A1B42]/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0A1B42] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF3DE] transition-all duration-150"
+            className="bva-join-glow-btn group absolute rounded-[14%] cursor-pointer bg-transparent hover:bg-[#FFF033]/15 active:bg-[#0A1B42]/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0A1B42] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF3DE] transition-colors duration-150"
           >
+            {/* Expanding golden halo ring */}
+            <span
+              aria-hidden="true"
+              className="bva-join-glow-ring absolute inset-0 rounded-[inherit]"
+            />
+            {/* Clipped sweeping light beam across the Join BVA button */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 overflow-hidden rounded-[inherit] pointer-events-none"
+            >
+              <span className="bva-join-glow-shimmer absolute inset-y-0 left-0 w-[55%]" />
+            </span>
             <span className="sr-only">{joinAccessibleLabel}</span>
           </button>
         </div>
@@ -98,25 +110,45 @@ export const JoinJourneyBannerArtwork: React.FC<JoinJourneyBannerArtworkProps> =
             type="button"
             data-testid={`join-journey-cta-${contextLabel}`}
             onClick={onJoinClick}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] font-extrabold text-sm border border-[#0A1B42]/20 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="bva-join-glow-btn relative inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] rounded-xl bg-[#FFF033] hover:bg-[#f2e200] text-[#0A1B42] font-extrabold text-sm border border-[#0A1B42]/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <span>Join BVA</span>
-            <ArrowRight className="w-4 h-4" />
+            <span
+              aria-hidden="true"
+              className="bva-join-glow-ring absolute inset-0 rounded-[inherit]"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 overflow-hidden rounded-[inherit] pointer-events-none"
+            >
+              <span className="bva-join-glow-shimmer absolute inset-y-0 left-0 w-[55%]" />
+            </span>
+            <span className="relative z-10">Join BVA</span>
+            <ArrowRight className="relative z-10 w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Thumb-friendly mobile CTA strip (<640px) so tapping Join BVA on small phones exceeds 44px touch target */}
       {!imageError && (
-        <div className="sm:hidden bg-[#FAF6E8] border-t border-[#E6D9B2] px-4 py-3 flex items-center justify-center">
+        <div className="sm:hidden bg-[#FAF6E8] border-t border-[#E6D9B2] px-4 py-3.5 flex items-center justify-center">
           <button
             type="button"
             data-testid={`join-journey-mobile-cta-${contextLabel}`}
             onClick={onJoinClick}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#FFF033] active:bg-[#f2e200] text-[#0A1B42] font-extrabold text-sm border border-[#0A1B42]/20 shadow-xs transition-colors cursor-pointer"
+            className="bva-join-glow-btn relative w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#FFF033] active:bg-[#f2e200] text-[#0A1B42] font-extrabold text-sm border border-[#0A1B42]/20 transition-colors cursor-pointer"
           >
-            <span>{mobileCtaText}</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
+            <span
+              aria-hidden="true"
+              className="bva-join-glow-ring absolute inset-0 rounded-[inherit]"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 overflow-hidden rounded-[inherit] pointer-events-none"
+            >
+              <span className="bva-join-glow-shimmer absolute inset-y-0 left-0 w-[55%]" />
+            </span>
+            <span className="relative z-10">{mobileCtaText}</span>
+            <ArrowRight className="relative z-10 w-4 h-4 shrink-0" />
           </button>
         </div>
       )}
